@@ -385,24 +385,25 @@ function ConversationView(props: { pull: PullDetail; onChanged: () => void }) {
   )
 }
 
-export function PullView(props: { ref: ItemRef; session?: MountedSession }) {
+// The prop is `item`, not `ref`: Solid's compiler turns a prop named `ref` into a ref-forwarding function, so the value never arrives.
+export function PullView(props: { item: ItemRef; session?: MountedSession }) {
   const ctx = usePlugin<typeof definition>()
   const state = useState()
   const ui = ctx.ui
-  const key = () => itemKey(props.ref)
+  const key = () => itemKey(props.item)
   const [tab, setTab] = createSignal<Tab>("overview")
   const [reload, setReload] = createSignal(0)
   const [pending, setPending] = createSignal<DraftComment[]>([])
   const version = () => `${key()}|${state.versions[key()] ?? 0}|${reload()}`
-  const pull = createLatest(version, (_, signal) => state.gh().pull(props.ref, { signal }))
+  const pull = createLatest(version, (_, signal) => state.gh().pull(props.item, { signal }))
   const files = createLatest(
     () => (tab() === "files" ? version() : undefined),
-    (_, signal) => state.gh().pullFiles(props.ref, { signal }),
+    (_, signal) => state.gh().pullFiles(props.item, { signal }),
   )
 
   createEffect(() => {
     const value = pull.latest
-    if (value) state.setTitles(pullTabId(props.ref), `#${value.number} ${value.title}`)
+    if (value) state.setTitles(pullTabId(props.item), `#${value.number} ${value.title}`)
   })
 
   const refresh = () => setReload((value) => value + 1)

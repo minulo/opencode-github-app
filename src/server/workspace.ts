@@ -4,10 +4,11 @@ import { dirname, join } from "node:path"
 import type { Plugin } from "@opencode/plugin"
 import type { ItemRef, SessionLink, Settings, StartInput, StartResult } from "../shared/types"
 import { itemKey } from "../shared/types"
+import { chooseCheckout, isParked } from "./checkouts"
 import { CommandError, gh, git, gitOk, run, resolveGh } from "./exec"
 import { defaultBranch, issueDetail, pullDetail } from "./github"
 import { issuePrompt, pullReviewPrompt, pullWorkPrompt } from "./prompts"
-import { cloneTarget, currentBranch, isCheckoutOf, remotes, repoOf, rootCommits, scanCached, slug, worktrees } from "./repos"
+import { canonicalRoots, cloneTarget, currentBranch, isCheckoutOf, remotes, repoOf, rootCommits, scanCached, slug, worktrees } from "./repos"
 
 type Context = Plugin.Context
 
@@ -34,17 +35,21 @@ export async function allLinks(ctx: Context) {
   return links
 }
 
-/** A local checkout of `repo`: remembered, found under the search roots, or undefined. */
+/** The local checkout of `repo` to work in: the one used before or one under the search roots, or undefined. */
 export async function findLocal(ctx: Context, repo: string, settings: Settings) {
-  const remembered = await ctx.storage.get(`repo/${repo}`)
-  if (typeof remembered === "string" && (await isCheckoutOf(remembered, repo))) return remembered
+  const stored = await ctx.storage.get(`repo/${repo}`)
+  const remembered = typeof stored === "string" && (await isCheckoutOf(stored, repo)) ? stored : undefined
+  const roots = canonicalRoots(settings.searchRoots)
+  if (remembered && !isParked(remembered, roots)) return remembered
   for (const force of [false, true]) {
-    const candidates = scanCached(settings.searchRoots, force).get(repo) ?? []
-    for (const candidate of candidates) {
-      if (await isCheckoutOf(candidate, repo)) {
-        await ctx.storage.set(`repo/${repo}`, candidate)
-        return candidate
-      }
+    const candidates: string[] = []
+    for (const candidate of scanCached(settings.searchRoots, force).get(repo) ?? []) {
+      if (await isCheckoutOf(candidate, repo)) candidates.push(candidate)
+    }
+    const chosen = chooseCheckout(candidates, remembered, roots)
+    if (chosen) {
+      if (chosen !== stored) await ctx.storage.set(`repo/${repo}`, chosen)
+      return chosen
     }
   }
   return undefined
@@ -91,7 +96,7 @@ function samePath(a: string, b: string) {
  * A new worktree of `local`, detached at `start`. Created through OpenCode when this plugin instance runs at the
  * checkout's project, so it shows in the project's worktrees; with git otherwise.
  */
-async function createWorktree(ctx: Context, local: string, name: string, start: string) {
+export async function createWorktree(ctx: Context, local: string, name: string, start: string) {
   const projectID = samePath(ctx.location.project.canonical, local) ? ctx.location.project.id : undefined
   if (projectID) {
     const created = await ctx.worktree.create({ projectID, name, branch: start }).catch(() => undefined)
@@ -105,6 +110,31 @@ async function createWorktree(ctx: Context, local: string, name: string, start: 
   await git(local, ["worktree", "add", "--detach", directory, start])
   if (projectID) await ctx.worktree.refresh({ projectID }).catch(() => undefined)
   return directory
+}
+
+const branchExists = async (local: string, branch: string) =>
+  !!(await gitOk(local, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]))
+
+/**
+ * A worktree and branch for a session that isn't tied to an issue or a pull request. A new session gets a branch of
+ * its own, numbered when the name is taken, because a branch that exists may hold another session's work. A branch
+ * the caller asks for by name is used as it is: in the worktree that has it open, or in a new one.
+ */
+export async function prepareSession(ctx: Context, local: string, input: { name: string; branch?: string; start: string }) {
+  const name = input.name.replace(/[/\\]/g, "-")
+  if (input.branch) {
+    const open = (await worktrees(local)).find((entry) => entry.branch === input.branch)
+    if (open) return { directory: open.directory, branch: input.branch, reused: true }
+    const exists = await branchExists(local, input.branch)
+    const directory = await createWorktree(ctx, local, name, exists ? input.branch : input.start)
+    await git(directory, exists ? ["switch", input.branch] : ["switch", "-c", input.branch])
+    return { directory, branch: input.branch, reused: false }
+  }
+  let branch = name
+  for (let suffix = 2; await branchExists(local, branch); suffix++) branch = `${name}-${suffix}`
+  const directory = await createWorktree(ctx, local, branch, input.start)
+  await git(directory, ["switch", "-c", branch])
+  return { directory, branch, reused: false }
 }
 
 /** The command that pushes the worktree's branch to the pull request. */

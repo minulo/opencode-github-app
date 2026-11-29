@@ -2,9 +2,9 @@ import { spawn } from "node:child_process"
 import type { Context } from "@opencode/plugin/tui/context"
 import { GitHubApp, errorMessage } from "../rpc"
 import type { Item, ItemRef, MergeMethod, PromptIntent, SessionMode, StartIntent } from "../shared/types"
-import { retryUnavailable } from "../shared/format"
+import { resilient } from "../shared/resilient"
 
-export const gh = (context: Context) => context.client.rpc(GitHubApp)
+export const gh = (context: Context) => resilient(() => context.client.rpc(GitHubApp))
 
 export function openUrl(url: string) {
   const command = process.platform === "darwin" ? "open" : process.platform === "win32" ? "explorer" : "xdg-open"
@@ -77,11 +77,9 @@ export async function startSession(
       message: item.kind === "pull" ? `Checking out #${item.number} in a new worktree…` : `Creating a worktree for #${item.number}…`,
       duration: 30_000,
     })
-    const result = await retryUnavailable(() =>
-      client.start(
-        { repo: item.repo, number: item.number, kind: item.kind, intent, agent: mode, send: true },
-        { location: { directory: directory! } },
-      ),
+    const result = await client.start(
+      { repo: item.repo, number: item.number, kind: item.kind, intent, agent: mode, send: true },
+      { location: { directory: directory! } },
     )
     context.ui.toast.show({
       title: result.reused ? "Using the existing worktree" : "Session started",

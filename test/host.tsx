@@ -1,0 +1,111 @@
+import type { JSX } from "solid-js"
+import { createStore, produce } from "solid-js/store"
+import { render } from "solid-js/web"
+
+type Handler = (input: never) => unknown
+
+// OpenCode's desktop app runs a browser engine that has `Promise.try`, and the plugin SDK uses it. Node 22 does not.
+const promises = Promise as unknown as { try?: (run: () => unknown) => Promise<unknown> }
+promises.try ??= (run) => new Promise((resolve) => resolve(run()))
+
+/**
+ * A stand-in for OpenCode's desktop app, for rendering the plugin's panel in tests: the host's UI kit as plain
+ * elements, and an RPC client answered by `handlers`. Every call is recorded in `calls`.
+ */
+export function host(handlers: Record<string, Handler>) {
+  const calls: Array<{ method: string; input: unknown }> = []
+  const opened: unknown[] = []
+  const members: Record<string, unknown> = { events: { on: () => () => undefined } }
+  const rpc = new Proxy(members, {
+    get(target, name) {
+      if (typeof name !== "string" || name === "then") return undefined
+      if (name in target) return target[name]
+      return async (input: unknown) => {
+        calls.push({ method: name, input })
+        const handler = handlers[name] as ((input: unknown) => unknown) | undefined
+        if (!handler) throw { _tag: "RpcError", type: "rpc.method_not_found", message: `No handler for ${name}` }
+        return handler(input)
+      }
+    },
+  })
+
+  const [prefs, setPrefs] = createStore({ collapsed: [] as string[] })
+  type Props = { children?: JSX.Element; onClick?: () => void; disabled?: boolean; label?: string; name?: string }
+  const ui = {
+    Icon: (props: Props) => <i data-icon={props.name} />,
+    Button: (props: Props) => (
+      <button onClick={props.onClick} disabled={props.disabled}>
+        {props.children}
+      </button>
+    ),
+    IconButton: (props: Props) => <button aria-label={props.label} onClick={props.onClick} />,
+    Tooltip: (props: Props) => <>{props.children}</>,
+    Menu: (props: Props) => <button aria-label={props.label} />,
+    Loader: () => <span role="progressbar" />,
+    Dialog: (props: Props & { title?: string; footer?: JSX.Element }) => (
+      <div role="dialog" aria-label={props.title}>
+        <h2>{props.title}</h2>
+        {props.children}
+        {props.footer}
+      </div>
+    ),
+    Markdown: (props: { text?: string }) => <div>{props.text}</div>,
+    TextInput: (props: { label?: string; value?: string }) => <input aria-label={props.label} value={props.value ?? ""} />,
+    Select: (props: { label?: string }) => <select aria-label={props.label} />,
+    Switch: (props: { label?: string; checked?: boolean }) => <input type="checkbox" aria-label={props.label} checked={props.checked} />,
+  }
+
+  const ctx = {
+    id: "github-app",
+    ui,
+    icons: { pull: "pull", draft: "draft", merged: "merged", closed: "closed", issue: "issue", issueClosed: "issue-closed", agent: "agent", working: "working" },
+    stores: {
+      prefs: {
+        get value() {
+          return prefs
+        },
+        update: (change: (draft: { collapsed: string[] }) => undefined) => setPrefs(produce(change)),
+      },
+    },
+    client: { rpc: () => rpc },
+    sessions: { current: () => undefined, list: () => [] },
+    tabs: { list: () => [], open: (ref: unknown) => void opened.push(ref) },
+    layout: { open: () => undefined, state: () => "closed" as const, hide: () => undefined },
+    dialogs: {
+      // A dialog renders into the page, as the host's does, so a test can read it.
+      open: (content: (dialog: { close(): void }) => JSX.Element) => {
+        const layer = document.createElement("div")
+        document.body.append(layer)
+        const handle = { close: () => (dispose(), layer.remove()) }
+        const dispose = render(() => content(handle), layer)
+        return handle
+      },
+      confirm: async () => false,
+      select: async () => undefined,
+    },
+    toast: { show: () => ({ dismiss() {} }) },
+    system: { openExternal: () => undefined, copy: async () => undefined },
+    links: { open: () => true },
+    appearance: { font: () => "monospace", mode: () => "dark" as const },
+    attention: { notify: async () => ({ notification: false, sound: false }) },
+  }
+  return { ctx, calls, opened }
+}
+
+/** Waits until `check` returns something truthy, and returns it. */
+export async function until<T>(check: () => T | undefined | false | null, timeout = 3_000): Promise<T> {
+  const deadline = Date.now() + timeout
+  for (;;) {
+    const value = check()
+    if (value) return value
+    if (Date.now() > deadline) throw new Error(`Timed out. The page shows: ${document.body.textContent}`)
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+}
+
+/** The button whose text or accessible name is exactly `name`. */
+export function button(container: HTMLElement, name: string) {
+  return [...container.querySelectorAll("button")].find(
+    (element) => element.textContent?.trim() === name || element.getAttribute("aria-label") === name,
+  )
+}

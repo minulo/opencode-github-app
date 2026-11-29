@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs"
 import { homedir } from "node:os"
 import { basename, join, resolve } from "node:path"
 import { CommandError, gh, git, gitOk } from "./exec"
@@ -136,11 +136,22 @@ export function scan(roots: readonly string[], depth = 3): Map<string, string[]>
       } catch {}
     }
   }
-  for (const root of roots) {
-    const path = resolve(expandHome(root))
-    if (existsSync(path)) visit(path, 0)
-  }
+  for (const path of canonicalRoots(roots)) visit(path, 0)
   return found
+}
+
+/**
+ * The search roots that exist, as the file system spells them and each once: on a case-insensitive disk `~/code` and
+ * `~/Code` are one folder, and its real spelling is the one sessions and projects use.
+ */
+export function canonicalRoots(roots: readonly string[]) {
+  const paths = new Set<string>()
+  for (const root of roots) {
+    try {
+      paths.add(realpathSync.native(resolve(expandHome(root))))
+    } catch {}
+  }
+  return [...paths]
 }
 
 let scanCache: { roots: string; at: number; value: Map<string, string[]> } | undefined

@@ -155,16 +155,3 @@ export function commentAnchor(line: DiffLine): { side: "LEFT" | "RIGHT"; line: n
   if (line.type === "del") return line.oldLine ? { side: "LEFT", line: line.oldLine } : undefined
   return undefined
 }
-
-/** Retries a call while the plugin is still starting at a new location. */
-export async function retryUnavailable<T>(call: () => Promise<T>, tries = 5): Promise<T> {
-  for (let attempt = 1; ; attempt++) {
-    try {
-      return await call()
-    } catch (error) {
-      const type = error && typeof error === "object" && "type" in error ? (error as { type?: unknown }).type : undefined
-      if (type !== "rpc.unavailable" || attempt >= tries) throw error
-      await new Promise((resolve) => setTimeout(resolve, 600 * attempt))
-    }
-  }
-}

@@ -7,18 +7,24 @@ import type {
   ChangedEvent,
   Inbox,
   ItemRef,
+  NewSessionInput,
   PromptIntent,
+  RepoEntry,
+  Repositories,
+  SessionEntry,
   SessionLink,
   SessionMode,
   Settings,
 } from "./shared/types"
 import { itemKey } from "./shared/types"
 import { AgentMerge } from "./server/agent-merge"
+import { buildCatalog } from "./server/catalog"
 import { CommandError, gh, git, gitOk, setGhOverride } from "./server/exec"
 import * as github from "./server/github"
+import * as more from "./server/github-more"
 import { AUTOPILOT_SYSTEM, feedbackPrompt, fixChecksPrompt, issuePrompt, openThreads, pullReviewPrompt, pullWorkPrompt } from "./server/prompts"
-import { clone, cloneTarget, currentBranch, expandHome, forgetScan, remotes, repoOf } from "./server/repos"
-import { allLinks, findLocal, getLink, rememberCheckout, setLink, start } from "./server/workspace"
+import { clone, cloneTarget, currentBranch, expandHome, forgetScan, remotes, repoOf, slug } from "./server/repos"
+import { allLinks, findLocal, getLink, prepareSession, rememberCheckout, setLink, start } from "./server/workspace"
 
 type Context = Plugin.Context
 type Json = Parameters<Context["storage"]["set"]>[1]
@@ -35,6 +41,8 @@ type Shared = {
   inbox?: { value: Omit<Inbox, "links" | "fetchedAt">; at: number }
   inboxPending?: Promise<unknown>
   branches: Map<string, { value: BranchStatus; at: number }>
+  repositories?: { value: Repositories; at: number }
+  repositoriesPending?: Promise<unknown>
 }
 
 const shared: Shared = ((globalThis as Record<symbol, unknown>)[Symbol.for("opencode-github-app.shared")] ??= {
@@ -70,6 +78,8 @@ function defaults(options: Readonly<Record<string, unknown>>): Settings {
     mergeMethod: "squash",
     maxAttempts: 5,
     deleteBranch: true,
+    pinned: [],
+    views: [],
   }
   return sanitize(base, options as Partial<Settings>)
 }
@@ -84,11 +94,19 @@ function sanitize(base: Settings, patch: Partial<Settings>): Settings {
   if (patch.mergeMethod === "squash" || patch.mergeMethod === "merge" || patch.mergeMethod === "rebase") next.mergeMethod = patch.mergeMethod
   if (typeof patch.maxAttempts === "number" && patch.maxAttempts >= 1) next.maxAttempts = Math.round(patch.maxAttempts)
   if (typeof patch.deleteBranch === "boolean") next.deleteBranch = patch.deleteBranch
+  if (Array.isArray(patch.pinned)) next.pinned = [...new Set(patch.pinned.filter((repo) => typeof repo === "string" && /^[^/\s]+\/[^/\s]+$/.test(repo)))]
+  if (Array.isArray(patch.views))
+    next.views = patch.views
+      .filter((view) => view && typeof view.name === "string" && typeof view.query === "string" && (view.kind === "pull" || view.kind === "issue"))
+      .map((view) => ({ id: String(view.id || view.name), name: view.name.trim(), kind: view.kind, query: view.query.trim() }))
   return next
 }
 
 async function loadSettings(ctx: Context) {
-  if (shared.settings) return shared.settings
+  if (shared.settings) {
+    shared.settings = sanitize(defaults(ctx.options), shared.settings)
+    return shared.settings
+  }
   const stored = await ctx.storage.get("settings")
   shared.settings = sanitize(defaults(ctx.options), (stored && typeof stored === "object" ? stored : {}) as Partial<Settings>)
   return shared.settings
@@ -98,6 +116,7 @@ async function saveSettings(ctx: Context, patch: Partial<Settings>) {
   const next = sanitize(await loadSettings(ctx), patch)
   await ctx.storage.set("settings", next as unknown as Json)
   shared.settings = next
+  shared.repositories = undefined
   forgetScan()
   emit("changed", { scope: "settings" })
   return next
@@ -138,6 +157,137 @@ async function inbox(ctx: Context, refresh?: boolean): Promise<Inbox> {
   }
   const cached = shared.inbox!
   return { ...cached.value, links: await resolveLinks(ctx, await allLinks(ctx)), fetchedAt: cached.at }
+}
+
+/**
+ * Repositories you can work in: your GitHub repositories, the ones you contribute to, and every checkout on this
+ * machine. Cached for five minutes because it spans a GraphQL query and a disk scan.
+ */
+async function repositories(ctx: Context, refresh = false): Promise<Repositories> {
+  if (!refresh && shared.repositories && Date.now() - shared.repositories.at < 5 * 60_000) return shared.repositories.value
+  shared.repositoriesPending ??= (async () => {
+    const settings = await loadSettings(ctx)
+    const [remote, local, links] = await Promise.all([
+      more.remoteRepos().catch(() => ({ viewer: "", accessible: 0, repos: [] as RepoEntry[] })),
+      checkouts(ctx, settings),
+      allLinks(ctx),
+    ])
+    const listed = new Set(remote.repos.map((repo) => repo.repo))
+    const [lookups, branches] = await Promise.all([
+      more.reposMeta([...local.keys()].filter((repo) => !listed.has(repo)), "local").catch(() => []),
+      more.checkoutBranches(local),
+    ])
+    const repos = buildCatalog({
+      remote: remote.repos,
+      lookups,
+      local,
+      branches,
+      pinned: settings.pinned,
+      linked: Object.keys(links).map((key) => key.split("#")[0]),
+    })
+    shared.repositories = {
+      value: { viewer: remote.viewer, repos, accessible: remote.accessible, complete: false, fetchedAt: Date.now() },
+      at: Date.now(),
+    }
+  })().finally(() => {
+    shared.repositoriesPending = undefined
+  })
+  await shared.repositoriesPending
+  return shared.repositories!.value
+}
+
+/** The checkout of each cloned repository, preferring the ones used before. */
+async function checkouts(ctx: Context, settings: Settings) {
+  const remembered = new Map<string, string>()
+  const stored = await ctx.storage.scan({ prefix: "repo/", limit: 200 }).catch(() => undefined)
+  for (const entry of stored?.entries ?? []) if (typeof entry.value === "string") remembered.set(entry.key.slice(5), entry.value)
+  return more.localCheckouts(settings.searchRoots, [ctx.location.project.canonical], remembered)
+}
+
+/** Sessions grouped by repository in the UI. Only top-level sessions, newest first. */
+async function sessionEntries(ctx: Context): Promise<SessionEntry[]> {
+  const page = await ctx.session.list({ limit: 60, order: "desc" }).catch(() => undefined)
+  const local = await checkouts(ctx, await loadSettings(ctx))
+  const entries = await Promise.all(
+    (page?.data ?? [])
+      .filter((session) => !session.parentID)
+      .map(async (session): Promise<SessionEntry> => {
+        const directory = session.location.directory
+        const context = await repoOf(directory).catch(() => undefined)
+        const meta = (session.metadata as Record<string, unknown> | undefined)?.["github-app"] as
+          | { repo?: string; number?: number; kind?: string; intent?: string }
+          | undefined
+        const repo = meta?.repo ?? context?.repo
+        const main = repo ? local.get(repo) : undefined
+        const running = !!session.time.busy && (!session.time.idle || session.time.busy > session.time.idle)
+        return {
+          id: session.id,
+          title: session.title || "Untitled session",
+          directory,
+          repo,
+          branch: await currentBranch(directory).catch(() => undefined),
+          status: running ? "running" : "idle",
+          worktree: !!main && main !== directory,
+          agent: session.agent,
+          createdAt: session.time.created,
+          updatedAt: session.time.updated,
+          item:
+            meta?.kind && meta.number
+              ? { kind: meta.kind === "issue" ? "issue" : "pull", number: meta.number, intent: meta.intent }
+              : undefined,
+        }
+      }),
+  )
+  return entries.sort((a, b) => b.updatedAt - a.updatedAt)
+}
+
+/** A session in a repository checkout or a fresh worktree, with an optional first prompt. */
+async function newSession(ctx: Context, input: NewSessionInput, settings: Settings) {
+  let local = input.directory && existsSync(input.directory) ? input.directory : undefined
+  if (!local && input.repo) local = await findLocal(ctx, input.repo, settings)
+  if (!local)
+    throw new CommandError(
+      input.repo
+        ? `${input.repo} isn't cloned on this machine. Clone it into ${cloneTarget(input.repo, settings.cloneRoot)} to start a session.`
+        : "Choose a repository to start a session.",
+      "repo_not_found",
+    )
+  const context = await repoOf(local)
+  const repo = input.repo ?? context?.repo
+  if (!repo) throw new CommandError("This folder isn't a GitHub repository", "not_github")
+  const base = input.base ?? (await github.defaultBranch(repo))
+  const remote = (await remotes(local)).find((item) => item.repo === repo)?.name ?? context?.remote ?? "origin"
+  let directory = local
+  let branch = input.branch
+  let reused = false
+  if (input.workspace === "worktree") {
+    await git(local, ["fetch", remote, base], { timeout: 180_000 }).catch(() => undefined)
+    const prepared = await prepareSession(ctx, local, {
+      name: input.branch ?? `${settings.branchPrefix}session-${slug(input.title ?? input.prompt ?? "work", 30)}`,
+      branch: input.branch,
+      start: `${remote}/${base}`,
+    })
+    directory = prepared.directory
+    branch = prepared.branch
+    reused = prepared.reused
+  } else {
+    branch = await currentBranch(local)
+  }
+  const title = input.title?.trim() || (input.prompt?.trim() ? input.prompt.trim().slice(0, 72) : `${repo} session`)
+  let sessionID: string | undefined
+  if (input.send) {
+    const session = await ctx.session.create({
+      title,
+      agent: input.agent ?? settings.sessionAgent,
+      model: input.model,
+      location: { directory },
+      metadata: { "github-app": { repo, kind: "repo" } },
+    })
+    if (input.prompt?.trim()) await ctx.session.prompt({ sessionID: session.id, text: input.prompt })
+    sessionID = session.id
+  }
+  invalidate({ scope: "sessions", repo })
+  return { directory, branch: branch ?? base, title, prompt: input.prompt ?? "", sessionID, reused }
 }
 
 async function branchStatus(directory: string, refresh?: boolean): Promise<BranchStatus> {
@@ -264,7 +414,8 @@ async function buildPrompt(ref: ItemRef & { intent: PromptIntent; directory?: st
   switch (ref.intent) {
     case "fix-checks":
       return fixChecksPrompt(pull, await github.failedLogs(ref.repo, pull.checkRuns), push)
-    case "address-feedback": {
+    case "address-feedback":
+    case "fix-thread": {
       const reviews = pull.timeline.filter((entry) => entry.type === "review" && entry.state === "CHANGES_REQUESTED")
       return feedbackPrompt(pull, openThreads(pull), reviews, push)
     }
@@ -419,8 +570,77 @@ export default Plugin.define({
           const settings = await loadSettings(ctx)
           const directory = (await findLocal(ctx, input.repo, settings)) ?? (await clone(input.repo, settings.cloneRoot))
           await ctx.storage.set(`repo/${input.repo}`, directory)
+          shared.repositories = undefined
+          invalidate({ scope: "repos", repo: input.repo, directory })
           return { directory }
         }),
+      repositories: async (input, context) => guard(context, () => repositories(ctx, input.refresh)),
+      searchRepos: async (input, context) => guard(context, async () => ({ repos: await more.searchRepos(input.query) })),
+      repoItems: async (input, context) =>
+        guard(context, async () => {
+          const [overview, links] = await Promise.all([github.repository(input.repo), allLinks(ctx)])
+          return {
+            ...overview,
+            links: Object.fromEntries(Object.entries(links).filter(([key]) => key.startsWith(`${input.repo}#`))),
+          }
+        }),
+      sessions: async (_input, context) => guard(context, async () => ({ sessions: await sessionEntries(ctx) })),
+      newSession: async (input, context) =>
+        guard(context, async () => {
+          const result = await newSession(ctx, input, await loadSettings(ctx))
+          shared.repositories = undefined
+          invalidate({ scope: "sessions", repo: input.repo, directory: result.directory })
+          return result
+        }),
+      pinRepo: async (input, context) =>
+        guard(context, async () => {
+          const settings = await loadSettings(ctx)
+          const pinned = input.pinned
+            ? [...new Set([...settings.pinned, input.repo])]
+            : settings.pinned.filter((repo) => repo !== input.repo)
+          const next = await saveSettings(ctx, { pinned })
+          shared.repositories = undefined
+          return next
+        }),
+      pullAction: async (input, context) =>
+        guard(context, async () => {
+          const message = await more.pullAction(input, input.action, input.reviewers)
+          invalidate({ scope: "pull", repo: input.repo, number: input.number })
+          return { message }
+        }),
+      issueAction: async (input, context) =>
+        guard(context, async () => {
+          const message = await more.issueAction(input, input.action)
+          invalidate({ scope: "inbox", repo: input.repo, number: input.number })
+          return { message }
+        }),
+      createIssue: async (input, context) =>
+        guard(context, async () => {
+          const created = await more.createIssue(input.repo, input.title, input.body, input.labels)
+          invalidate({ scope: "inbox", repo: created.repo, number: created.number })
+          return created
+        }),
+      resolveThread: async (input, context) =>
+        guard(context, async () => {
+          await more.resolveThread(input.threadId, input.resolve)
+          return {}
+        }),
+      reply: async (input, context) =>
+        guard(context, async () => {
+          const result = await more.replyToComment(input, input.commentId, input.body)
+          invalidate({ scope: "pull", repo: input.repo, number: input.number })
+          return result
+        }),
+      notifications: async (input, context) => guard(context, async () => ({ items: await more.notifications(input.all) })),
+      markRead: async (input, context) =>
+        guard(context, async () => {
+          await more.markRead(input.id)
+          return {}
+        }),
+      activity: async (input, context) =>
+        guard(context, async () => ({
+          markdown: await more.activitySince(new Date(Date.now() - (input.hours ?? 24) * 60 * 60_000)),
+        })),
     })
 
     const emitter: Shared["emitters"][number] = (event) => {

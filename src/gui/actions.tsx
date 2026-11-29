@@ -3,7 +3,7 @@ import { usePlugin } from "@opencode/plugin/gui"
 import { errorMessage } from "../rpc"
 import type { AgentMergeJob, ItemRef, MergeMethod, PromptIntent, PullDetail, SessionMode, StartIntent } from "../shared/types"
 import { itemKey } from "../shared/types"
-import { AGENT_MERGE_LABELS, checkLabel, retryUnavailable } from "../shared/format"
+import { AGENT_MERGE_LABELS, checkLabel } from "../shared/format"
 import type { definition } from "./definition"
 import { SERVER, useState, type Ctx } from "./state"
 
@@ -80,14 +80,12 @@ function StartDialog(props: { item: StartItem; intent?: StartIntent; close: () =
         directory = (await state.gh().cloneRepo({ repo: item.repo })).directory
       }
       setBusy(item.kind === "pull" ? "Checking out the pull request in a new worktree…" : "Creating a worktree and branch…")
-      const result = await retryUnavailable(() =>
-        state
-          .gh()
-          .start(
-            { repo: item.repo, number: item.number, kind: item.kind, intent: intent(), agent: mode(), send: !edit() },
-            { location: { directory: directory! } },
-          ),
-      )
+      const result = await state
+        .gh()
+        .start(
+          { repo: item.repo, number: item.number, kind: item.kind, intent: intent(), agent: mode(), send: !edit() },
+          { location: { directory: directory! } },
+        )
       props.close()
       state.closeBrowser?.()
       if (result.sessionID) {
@@ -163,6 +161,194 @@ function StartDialog(props: { item: StartItem; intent?: StartIntent; close: () =
 
 export function startSession(ctx: Ctx, item: StartItem, intent?: StartIntent) {
   ctx.dialogs.open((dialog) => <StartDialog item={item} intent={intent} close={dialog.close} />)
+}
+
+function NewSessionDialog(props: { repo: string; close: () => void }) {
+  const ctx = usePlugin<typeof definition>()
+  const state = useState()
+  const ui = ctx.ui
+  const [mode, setMode] = createSignal<SessionMode>(state.settings()?.sessionAgent ?? "build")
+  const [workspace, setWorkspace] = createSignal<"worktree" | "checkout">("worktree")
+  const [prompt, setPrompt] = createSignal("")
+  const [title, setTitle] = createSignal("")
+  const [busy, setBusy] = createSignal<string>()
+  const [error, setError] = createSignal<string>()
+
+  const start = async () => {
+    setError(undefined)
+    try {
+      setBusy("Finding a local checkout…")
+      const found = await state.gh().resolveRepo({ repo: props.repo })
+      if (!found.directory) {
+        const clone = await ctx.dialogs.confirm({
+          title: `Clone ${props.repo}?`,
+          description: `It isn't cloned on this machine yet. Clone it into ${found.cloneTarget}?`,
+          confirm: "Clone",
+        })
+        if (!clone) return
+        setBusy(`Cloning ${props.repo}… This can take a few minutes.`)
+        await state.gh().cloneRepo({ repo: props.repo })
+      }
+      setBusy(workspace() === "worktree" ? "Creating an isolated worktree…" : "Opening the checkout…")
+      const result = await state.gh().newSession({
+        repo: props.repo,
+        workspace: workspace(),
+        agent: mode(),
+        prompt: prompt().trim() || undefined,
+        title: title().trim() || undefined,
+        send: true,
+      })
+      props.close()
+      if (result.sessionID) state.openSession(result.sessionID)
+      else ctx.layout.draft({ server: SERVER, directory: result.directory, prompt: result.prompt })
+      ctx.toast.show({
+        variant: "success",
+        title: "Session started",
+        description: `${props.repo} · ${result.branch}`,
+      })
+      void state.loadSessions(true)
+      void state.loadRepositories(true)
+    } catch (cause) {
+      setError(errorMessage(cause))
+    } finally {
+      setBusy(undefined)
+    }
+  }
+
+  return (
+    <ui.Dialog
+      title="New session"
+      description={props.repo}
+      size="normal"
+      footer={
+        <div class="gha-dialog-footer">
+          <ui.Button variant="ghost" onClick={props.close} disabled={!!busy()}>
+            Cancel
+          </ui.Button>
+          <ui.Button variant="contrast" icon="new-session" busy={!!busy()} onClick={() => void start()}>
+            Start session
+          </ui.Button>
+        </div>
+      }
+    >
+      <div class="gha-form">
+        <Field label="What should the agent do?" hint="Leave it empty to start a blank session.">
+          <textarea
+            class="gha-textarea gha-textarea-tall"
+            placeholder={`Work on something in ${props.repo}…`}
+            value={prompt()}
+            onInput={(event) => setPrompt(event.currentTarget.value)}
+            disabled={!!busy()}
+            autofocus
+          />
+        </Field>
+        <Field label="Title" hint="Optional. The first prompt becomes the title otherwise.">
+          <ui.TextInput label="Title" value={title()} onInput={setTitle} disabled={!!busy()} />
+        </Field>
+        <Field label="Workspace" hint="A worktree keeps this session off your current branch.">
+          <ui.Select<"worktree" | "checkout">
+            label="Workspace"
+            value={workspace()}
+            onChange={setWorkspace}
+            options={[
+              { value: "worktree", label: "New isolated worktree" },
+              { value: "checkout", label: "Use the existing checkout" },
+            ]}
+          />
+        </Field>
+        <Field label="Mode" hint="Sets the session's agent. You can switch it later.">
+          <ui.Select<SessionMode> label="Mode" value={mode()} onChange={setMode} options={MODES} />
+        </Field>
+        <Status busy={busy()} error={error()} />
+      </div>
+    </ui.Dialog>
+  )
+}
+
+export function newSession(ctx: Ctx, repo: string) {
+  ctx.dialogs.open((dialog) => <NewSessionDialog repo={repo} close={dialog.close} />)
+}
+
+function NewIssueDialog(props: { repo?: string; close: () => void }) {
+  const ctx = usePlugin<typeof definition>()
+  const state = useState()
+  const ui = ctx.ui
+  const session = ctx.sessions.current()
+  const [repo, setRepo] = createSignal(props.repo ?? (session ? state.branches[session.directory]?.repo : undefined) ?? "")
+  const [title, setTitle] = createSignal("")
+  const [body, setBody] = createSignal("")
+  const [busy, setBusy] = createSignal<string>()
+  const [error, setError] = createSignal<string>()
+
+  const create = async () => {
+    setError(undefined)
+    try {
+      setBusy("Creating the issue…")
+      const created = await state.gh().createIssue({ repo: repo().trim(), title: title().trim(), body: body() })
+      props.close()
+      ctx.toast.show({ variant: "success", title: `Created ${created.repo}#${created.number}`, description: title().trim() })
+      state.openIssue(created)
+    } catch (cause) {
+      setError(errorMessage(cause))
+    } finally {
+      setBusy(undefined)
+    }
+  }
+
+  return (
+    <ui.Dialog
+      title="New issue"
+      size="normal"
+      footer={
+        <div class="gha-dialog-footer">
+          <ui.Button variant="ghost" onClick={props.close} disabled={!!busy()}>
+            Cancel
+          </ui.Button>
+          <ui.Button
+            variant="contrast"
+            icon={ctx.icons.issue}
+            busy={!!busy()}
+            disabled={!repo().trim() || !title().trim()}
+            onClick={() => void create()}
+          >
+            Create issue
+          </ui.Button>
+        </div>
+      }
+    >
+      <div class="gha-form">
+        <Field label="Repository" hint="As owner/name.">
+          <ui.TextInput label="Repository" value={repo()} onInput={setRepo} disabled={!!busy()} />
+        </Field>
+        <Field label="Title">
+          <ui.TextInput label="Title" value={title()} onInput={setTitle} disabled={!!busy()} />
+        </Field>
+        <Field label="Description" hint="Markdown.">
+          <textarea
+            class="gha-textarea gha-textarea-tall"
+            value={body()}
+            onInput={(event) => setBody(event.currentTarget.value)}
+            disabled={!!busy()}
+          />
+        </Field>
+        <Status busy={busy()} error={error()} />
+      </div>
+    </ui.Dialog>
+  )
+}
+
+export function newIssue(ctx: Ctx, repo?: string) {
+  ctx.dialogs.open((dialog) => <NewIssueDialog repo={repo} close={dialog.close} />)
+}
+
+export async function pinRepo(ctx: Ctx, repo: string, pinned: boolean) {
+  const state = useState()
+  try {
+    await state.gh().pinRepo({ repo, pinned })
+    void state.loadRepositories(true)
+  } catch (error) {
+    ctx.toast.show({ variant: "error", title: pinned ? "Couldn't pin the repository" : "Couldn't unpin the repository", description: errorMessage(error) })
+  }
 }
 
 function CreatePullDialog(props: { directory: string; close: () => void }) {
@@ -263,7 +449,7 @@ export function createPull(ctx: Ctx, directory: string) {
   ctx.dialogs.open((dialog) => <CreatePullDialog directory={directory} close={dialog.close} />)
 }
 
-function MergeDialog(props: { ref: ItemRef; close: () => void }) {
+function MergeDialog(props: { item: ItemRef; close: () => void }) {
   const ctx = usePlugin<typeof definition>()
   const state = useState()
   const ui = ctx.ui
@@ -279,7 +465,7 @@ function MergeDialog(props: { ref: ItemRef; close: () => void }) {
   onMount(() => {
     state
       .gh()
-      .pull(props.ref)
+      .pull(props.item)
       .then((value) => {
         setPull(value)
         const preferred = state.settings()?.mergeMethod ?? "squash"
@@ -294,9 +480,9 @@ function MergeDialog(props: { ref: ItemRef; close: () => void }) {
     setError(undefined)
     setBusy(auto() ? "Turning on auto-merge…" : "Merging…")
     try {
-      const result = await state.gh().merge({ ...props.ref, method: method(), deleteBranch: deleteBranch(), auto: auto() })
+      const result = await state.gh().merge({ ...props.item, method: method(), deleteBranch: deleteBranch(), auto: auto() })
       props.close()
-      ctx.toast.show({ variant: "success", title: result.merged ? `Merged #${props.ref.number}` : "Auto-merge on", description: result.message })
+      ctx.toast.show({ variant: "success", title: result.merged ? `Merged #${props.item.number}` : "Auto-merge on", description: result.message })
     } catch (cause) {
       setError(errorMessage(cause))
     } finally {
@@ -306,7 +492,7 @@ function MergeDialog(props: { ref: ItemRef; close: () => void }) {
 
   return (
     <ui.Dialog
-      title={`Merge #${props.ref.number}`}
+      title={`Merge #${props.item.number}`}
       description={pull()?.title}
       size="normal"
       footer={
@@ -355,14 +541,14 @@ function MergeDialog(props: { ref: ItemRef; close: () => void }) {
 }
 
 export function mergePull(ctx: Ctx, ref: ItemRef) {
-  ctx.dialogs.open((dialog) => <MergeDialog ref={ref} close={dialog.close} />)
+  ctx.dialogs.open((dialog) => <MergeDialog item={ref} close={dialog.close} />)
 }
 
-function AgentMergeDialog(props: { ref: ItemRef; target: { sessionID: string; directory: string }; close: () => void }) {
+function AgentMergeDialog(props: { item: ItemRef; target: { sessionID: string; directory: string }; close: () => void }) {
   const ctx = usePlugin<typeof definition>()
   const state = useState()
   const ui = ctx.ui
-  const existing = (): AgentMergeJob | undefined => state.jobs[itemKey(props.ref)]
+  const existing = (): AgentMergeJob | undefined => state.jobs[itemKey(props.item)]
   const [fixChecks, setFixChecks] = createSignal(existing()?.fixChecks ?? true)
   const [addressFeedback, setAddressFeedback] = createSignal(existing()?.addressFeedback ?? true)
   const [merge, setMerge] = createSignal(existing()?.merge ?? true)
@@ -376,7 +562,7 @@ function AgentMergeDialog(props: { ref: ItemRef; target: { sessionID: string; di
     setBusy("Turning on Agent Merge…")
     try {
       const job = await state.gh().agentMerge({
-        ...props.ref,
+        ...props.item,
         sessionID: props.target.sessionID,
         directory: props.target.directory,
         fixChecks: fixChecks(),
@@ -397,7 +583,7 @@ function AgentMergeDialog(props: { ref: ItemRef; target: { sessionID: string; di
   const disable = async () => {
     setBusy("Turning off Agent Merge…")
     try {
-      await state.gh().stopAgentMerge(props.ref)
+      await state.gh().stopAgentMerge(props.item)
       props.close()
       ctx.toast.show({ title: "Agent Merge is off" })
     } catch (cause) {
@@ -409,7 +595,7 @@ function AgentMergeDialog(props: { ref: ItemRef; target: { sessionID: string; di
 
   return (
     <ui.Dialog
-      title={`Agent Merge for #${props.ref.number}`}
+      title={`Agent Merge for #${props.item.number}`}
       description="Carries the pull request to merge: the session's agent fixes failing checks and review feedback, then it merges once every requirement passes."
       size="normal"
       footer={
@@ -468,7 +654,7 @@ function AgentMergeDialog(props: { ref: ItemRef; target: { sessionID: string; di
 }
 
 export function agentMerge(ctx: Ctx, ref: ItemRef, target: { sessionID: string; directory: string }) {
-  ctx.dialogs.open((dialog) => <AgentMergeDialog ref={ref} target={target} close={dialog.close} />)
+  ctx.dialogs.open((dialog) => <AgentMergeDialog item={ref} target={target} close={dialog.close} />)
 }
 
 /** The session working on a pull request: the routed session when its branch is the PR's, else the linked one. */

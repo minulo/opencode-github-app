@@ -10,25 +10,25 @@ import { CommentCard, CommentEditor } from "./diff"
 import { issueTabId, useState } from "./state"
 import { itemIcon, itemTone } from "./work"
 
-export function IssueView(props: { ref: ItemRef }) {
+export function IssueView(props: { item: ItemRef }) {
   const ctx = usePlugin<typeof definition>()
   const state = useState()
   const ui = ctx.ui
-  const key = () => itemKey(props.ref)
+  const key = () => itemKey(props.item)
   const [reload, setReload] = createSignal(0)
   const [busy, setBusy] = createSignal(false)
   const issue = createLatest(
     () => `${key()}|${state.versions[key()] ?? 0}|${reload()}`,
-    (_, signal) => state.gh().issue(props.ref, { signal }),
+    (_, signal) => state.gh().issue(props.item, { signal }),
   )
   createEffect(() => {
     const value = issue.latest
-    if (value) state.setTitles(issueTabId(props.ref), `#${value.number} ${value.title}`)
+    if (value) state.setTitles(issueTabId(props.item), `#${value.number} ${value.title}`)
   })
   const comment = async (body: string) => {
     setBusy(true)
     try {
-      await state.gh().comment({ ...props.ref, body })
+      await state.gh().comment({ ...props.item, body })
       setReload((value) => value + 1)
     } catch (cause) {
       ctx.toast.show({ variant: "error", title: "Couldn't comment", description: errorMessage(cause) })

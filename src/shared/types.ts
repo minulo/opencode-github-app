@@ -214,6 +214,9 @@ export type AgentMergeJob = AgentMergeOptions & {
 
 export type SessionMode = "build" | "plan" | "autopilot"
 
+/** A saved GitHub search, shown as a view in the Pull requests or Issues list. */
+export type SavedView = { id: string; name: string; kind: "pull" | "issue"; query: string }
+
 export type Settings = {
   searchRoots: string[]
   cloneRoot: string
@@ -223,6 +226,8 @@ export type Settings = {
   mergeMethod: MergeMethod
   maxAttempts: number
   deleteBranch: boolean
+  pinned: string[]
+  views: SavedView[]
 }
 
 export type GhStatus = {
@@ -252,9 +257,112 @@ export type StartResult = {
   reused: boolean
 }
 
-export type PromptIntent = "fix-checks" | "address-feedback" | "review" | "continue"
+export type PromptIntent = "fix-checks" | "address-feedback" | "review" | "continue" | "fix-thread"
 
-export type ChangedEvent = { scope: "inbox" | "pull" | "branch" | "settings"; repo?: string; number?: number; directory?: string }
+export type RepoSource = "local" | "owned" | "contributed" | "member" | "pinned" | "search"
+
+export type RepoEntry = {
+  repo: string
+  url: string
+  description?: string
+  isPrivate: boolean
+  isFork: boolean
+  isArchived: boolean
+  pushedAt?: string
+  defaultBranch?: string
+  permission?: string
+  openIssues?: number
+  openPulls?: number
+  /** The main checkout on this machine, when the repository is cloned. */
+  local?: { directory: string; branch?: string }
+  sources: RepoSource[]
+  pinned: boolean
+  sessions: number
+}
+
+export type Repositories = {
+  viewer: string
+  repos: RepoEntry[]
+  /** How many repositories you can access on GitHub. */
+  accessible: number
+  /** Whether every accessible repository is listed, not just yours and the ones you contribute to. */
+  complete: boolean
+  fetchedAt: number
+}
+
+export type SessionEntry = {
+  id: string
+  title: string
+  directory: string
+  repo?: string
+  branch?: string
+  status: "running" | "idle"
+  worktree: boolean
+  agent?: string
+  createdAt: number
+  updatedAt: number
+  item?: { kind: "issue" | "pull"; number: number; intent?: string }
+  automation?: boolean
+}
+
+export type NewSessionInput = {
+  repo?: string
+  directory?: string
+  workspace: "worktree" | "checkout"
+  base?: string
+  branch?: string
+  agent?: SessionMode
+  model?: { providerID: string; id: string; variant?: string }
+  prompt?: string
+  title?: string
+  /** Create the session and send the prompt. When false, only the workspace is prepared. */
+  send: boolean
+}
+
+export type PullAction = "ready" | "draft" | "close" | "reopen" | "update-branch" | "rerun-failed" | "copilot-review" | "add-reviewers"
+
+export type IssueAction = "close" | "reopen" | "assign-me" | "assign-copilot"
+
+export type GitHubNotification = {
+  id: string
+  reason: string
+  unread: boolean
+  updatedAt: string
+  repo: string
+  title: string
+  kind: "pull" | "issue" | "release" | "discussion" | "checks" | "commit" | "other"
+  number?: number
+  url: string
+}
+
+export type AutomationEntry = {
+  id: string
+  name: string
+  directory: string
+  repo?: string
+  schedule: string
+  trigger: { type: string; at?: string; every?: string; cron?: string }
+  status: "active" | "paused" | "done"
+  nextDueAt?: number
+  lastRunAt?: number
+  lastOutcome?: string
+  lastOutput?: string
+  runCount: number
+  prompt?: string
+  sessionID?: string
+}
+
+export type AutomationTrigger =
+  | { type: "every"; every: string }
+  | { type: "cron"; cron: string }
+  | { type: "at"; at: string }
+
+export type ChangedEvent = {
+  scope: "inbox" | "pull" | "branch" | "settings" | "repos" | "sessions" | "automations" | "notifications"
+  repo?: string
+  number?: number
+  directory?: string
+}
 
 export type AgentMergeEvent = { job: AgentMergeJob }
 

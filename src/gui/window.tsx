@@ -23,7 +23,7 @@ import { IssueView } from "./issue"
 import { PullView } from "./pull"
 import { SettingsView } from "./settings"
 import { createState, parseTabId, useState, type Ctx } from "./state"
-import { WorkView } from "./work"
+import { Hub } from "./hub"
 import css from "./style.css?inline"
 
 type View = { kind: "work" } | ({ kind: "pull" | "issue" } & ItemRef)
@@ -32,7 +32,7 @@ const ACTIVE = new Set(["watching", "fixing", "waiting-review", "ready", "mergin
 
 function tabLabel(ctx: Ctx, state: ReturnType<typeof useState>, id: string) {
   const icon = () => (id === "work" ? "github" : id.startsWith("pr/") ? ctx.icons.pull : ctx.icons.issue)
-  const title = () => (id === "work" ? "My Work" : (state.titles[id] ?? `#${parseTabId(id)?.number ?? ""}`))
+  const title = () => (id === "work" ? "GitHub" : (state.titles[id] ?? `#${parseTabId(id)?.number ?? ""}`))
   return () => (
     <span class="gha-tab-label">
       <ctx.ui.Icon name={icon()} size="small" />
@@ -46,25 +46,26 @@ function open(state: ReturnType<typeof useState>, item: { kind?: "pull" | "issue
   else state.openPull(item, session)
 }
 
-function PanelContent(props: { tab: PanelTab; session: MountedSession }) {
+export function PanelContent(props: { tab: PanelTab; session: MountedSession }) {
   const state = useState()
   const ref = createMemo(() => parseTabId(props.tab.id))
   return (
     <Switch>
-      <Match when={props.tab.id === "work"}>
-        <WorkView session={props.session} onOpen={(item) => open(state, item, props.session)} />
+      {/* On a narrow window the host shows the panel as one view, whose tab carries the panel's id. */}
+      <Match when={props.tab.id === "work" || props.tab.id === "github"}>
+        <Hub onOpen={(item) => open(state, item, props.session)} />
       </Match>
       <Match when={ref()?.kind === "pull" && ref()}>
         {(value) => (
           <Show when={itemKey(value())} keyed>
-            <PullView ref={value()} session={props.session} />
+            <PullView item={value()} session={props.session} />
           </Show>
         )}
       </Match>
       <Match when={ref()?.kind === "issue" && ref()}>
         {(value) => (
           <Show when={itemKey(value())} keyed>
-            <IssueView ref={value()} />
+            <IssueView item={value()} />
           </Show>
         )}
       </Match>
@@ -72,7 +73,7 @@ function PanelContent(props: { tab: PanelTab; session: MountedSession }) {
   )
 }
 
-function Browser(props: { stack: () => View[]; back: () => void; push: (view: View) => void; onDispose: () => void }) {
+export function Browser(props: { stack: () => View[]; back: () => void; push: (view: View) => void; onDispose: () => void }) {
   const ctx = usePlugin<typeof definition>()
   onCleanup(props.onDispose)
   const view = () => props.stack().at(-1)!
@@ -88,19 +89,19 @@ function Browser(props: { stack: () => View[]; back: () => void; push: (view: Vi
         </Show>
         <Switch>
           <Match when={view().kind === "work"}>
-            <WorkView onOpen={(item) => props.push({ kind: item.kind === "issue" ? "issue" : "pull", repo: item.repo, number: item.number })} />
+            <Hub onOpen={(item) => props.push({ kind: item.kind === "issue" ? "issue" : "pull", repo: item.repo, number: item.number })} />
           </Match>
           <Match when={view().kind === "pull" && (view() as ItemRef)}>
             {(value) => (
               <Show when={itemKey(value())} keyed>
-                <PullView ref={value()} />
+                <PullView item={value()} />
               </Show>
             )}
           </Match>
           <Match when={view().kind === "issue" && (view() as ItemRef)}>
             {(value) => (
               <Show when={itemKey(value())} keyed>
-                <IssueView ref={value()} />
+                <IssueView item={value()} />
               </Show>
             )}
           </Match>
@@ -142,10 +143,17 @@ export const setup: Plugin.Setup<typeof definition> = (ctx) => {
   }
 
   const session = () => ctx.sessions.current()
+  const hubKey = `${ctx.id}:work`
+  /** The hub is the tab on screen in the current session's side panel. */
+  const hubShown = () => {
+    const current = session()
+    return !!current && ctx.layout.state(hubKey, current) === "visible"
+  }
+  /** Shows the hub, or hides the side panel when the hub is already what it shows. */
   const toggleWork = () => {
     const current = session()
-    if (!current) return state.fallback?.({ kind: "work" })
-    ctx.layout.toggle(`${ctx.id}:work`, current)
+    if (current && hubShown()) ctx.layout.hide(hubKey, current)
+    else state.openWork()
   }
 
   const tabs = new Map<string, PanelTab>()
@@ -155,10 +163,11 @@ export const setup: Plugin.Setup<typeof definition> = (ctx) => {
     const tab: PanelTab = {
       id,
       get title() {
-        return id === "work" ? "My Work" : (state.titles[id] ?? `#${parseTabId(id)?.number ?? ""}`)
+        return id === "work" ? "GitHub" : (state.titles[id] ?? `#${parseTabId(id)?.number ?? ""}`)
       },
       label: tabLabel(ctx, state, id),
-      closable: "hover",
+      // The hub is always there, first in the strip, like a sidebar. Pull requests and issues come and go.
+      ...(id === "work" ? { pinned: true, closable: false as const, draggable: false } : { closable: "hover" as const }),
     }
     tabs.set(id, tab)
     return tab
@@ -169,7 +178,7 @@ export const setup: Plugin.Setup<typeof definition> = (ctx) => {
     region: "side",
     wide: true,
     mobile: { title: "GitHub", order: 60, kind: "menu", icon: "github" },
-    list: (input) => input.open.filter((id) => id === "work" || !!parseTabId(id)).map(tabFor),
+    list: (input) => [tabFor("work"), ...input.open.filter((id) => !!parseTabId(id)).map(tabFor)],
     render: (props) => <PanelContent tab={props.tab} session={props.session} />,
     closed: (input) => ({ title: input.tab.title, icon: "github", data: input.tab.id }),
     restore: (input) => ctx.layout.open(`${ctx.id}:${input.data ?? input.id}`, input.session, { tab: "select" }),
@@ -177,13 +186,12 @@ export const setup: Plugin.Setup<typeof definition> = (ctx) => {
 
   ctx.add(TitlebarItem, (): TitlebarItem => {
     const reviews = state.inbox()?.reviewRequests.length ?? 0
-    const current = session()
     return {
       id: "work",
-      label: reviews ? `My Work · ${reviews} review${reviews === 1 ? "" : "s"}` : "My Work",
-      title: "GitHub: My Work",
+      label: reviews ? `GitHub · ${reviews} review${reviews === 1 ? "" : "s"}` : "GitHub",
+      title: "GitHub: sessions, pull requests and issues",
       icon: "github",
-      pressed: current ? ctx.layout.state(`${ctx.id}:work`, current) === "visible" : false,
+      pressed: hubShown(),
       run: toggleWork,
     }
   })
@@ -351,9 +359,9 @@ export const setup: Plugin.Setup<typeof definition> = (ctx) => {
 
   ctx.add(Command, (): Command => ({
     id: "work",
-    title: "GitHub: My Work",
-    description: "Your pull requests, review requests and assigned issues",
-    keywords: "github inbox pull requests issues reviews copilot",
+    title: "GitHub: Sessions, pull requests and issues",
+    description: "The GitHub panel: sessions by repository, your pull requests, review requests and issues",
+    keywords: "github inbox pull requests issues reviews copilot repositories sessions my work",
     group: "GitHub",
     slash: { name: "work" },
     featured: true,
@@ -465,21 +473,17 @@ export const setup: Plugin.Setup<typeof definition> = (ctx) => {
   }))
 
   ctx.add(MenuItem, () => {
-    const current = session()
     const reviews = state.inbox()?.reviewRequests.length
     return {
       menu: "session.panel" as const,
       id: "work",
-      title: "My Work",
+      title: "GitHub",
       icon: "github" as const,
       keybind: `${ctx.id}.work`,
       description: reviews ? `${reviews} reviews` : undefined,
-      opened: !!current && ctx.layout.state(`${ctx.id}:work`, current) !== "closed",
+      opened: hubShown(),
       order: 40,
-      run: () => {
-        const value = session()
-        if (value) ctx.layout.open(`${ctx.id}:work`, value, { tab: "select" })
-      },
+      run: toggleWork,
     }
   })
   ctx.add(MenuItem, () => {

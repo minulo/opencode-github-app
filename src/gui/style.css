@@ -1,4 +1,5 @@
-.gha-view {
+.gha-view,
+.gha-hub {
   --gha-text: var(--v2-text-text-base, #e8e8e8);
   --gha-muted: var(--v2-text-text-muted, #a0a0a0);
   --gha-faint: var(--v2-text-text-faint, #707070);
@@ -809,4 +810,338 @@
 
 .gha-form .gha-callout {
   --gha-layer: var(--v2-background-bg-layer-01, transparent);
+}
+
+/* The GitHub hub: a side panel tab laid out like the Copilot app's sidebar. */
+
+.gha-hub {
+  height: 100%;
+  min-height: 0;
+  background: var(--v2-background-bg-base, transparent);
+}
+
+.gha-hub-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 10px 8px 12px;
+  border-bottom: 1px solid var(--gha-border-muted);
+}
+
+.gha-hub-heading {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.2;
+}
+
+.gha-hub-title {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.gha-hub-subtitle {
+  color: var(--gha-muted);
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gha-hub-tabs {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 0 6px;
+  border-bottom: 1px solid var(--gha-border-muted);
+  overflow-x: auto;
+}
+
+.gha-hub-tab {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 7px 7px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--gha-muted);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.gha-hub-tab:hover {
+  color: var(--gha-text);
+}
+
+.gha-hub-tab-active {
+  border-bottom-color: var(--gha-accent);
+  color: var(--gha-text);
+}
+
+.gha-hub-body {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.gha-hub-search {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 10px;
+  padding: 0 8px;
+  border: 1px solid var(--gha-border);
+  border-radius: var(--gha-radius);
+  color: var(--gha-muted);
+  background: var(--gha-layer);
+}
+
+.gha-hub-search:focus-within {
+  border-color: var(--v2-border-border-focus, var(--gha-info));
+}
+
+.gha-hub-search .gha-search-input {
+  height: 28px;
+}
+
+.gha-hub-note {
+  padding: 10px 12px 16px;
+  color: var(--gha-faint);
+  font-size: 11px;
+  line-height: 1.5;
+}
+
+.gha-section-header-static {
+  cursor: default;
+}
+
+.gha-section-header-static:hover {
+  color: var(--gha-muted);
+}
+
+.gha-pin {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 4px;
+  color: var(--gha-warning);
+}
+
+.gha-repo-row {
+  align-items: flex-start;
+}
+
+.gha-repo-description {
+  margin-top: 2px;
+  color: var(--gha-muted);
+  font-size: 11px;
+  line-height: 1.4;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.gha-chip-local {
+  color: var(--gha-success);
+  border-color: color-mix(in srgb, var(--gha-success) 40%, transparent);
+}
+
+.gha-chip-remote {
+  color: var(--gha-muted);
+}
+
+.gha-chip-worktree {
+  color: var(--gha-info);
+  border-color: color-mix(in srgb, var(--gha-info) 35%, transparent);
+}
+
+.gha-hub-detail {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.gha-hub-detail-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--gha-border-muted);
+}
+
+.gha-repo-hero {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-bottom: 1px solid var(--gha-border-muted);
+}
+
+.gha-repo-hero-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 650;
+  min-width: 0;
+}
+
+.gha-repo-hero .gha-repo-description {
+  margin: 0;
+  font-size: 12px;
+}
+
+.gha-repo-path {
+  color: var(--gha-faint);
+  font-size: 11px;
+}
+
+.gha-session-row {
+  align-items: center;
+}
+
+.gha-session-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin: 0 2px;
+  border-radius: 50%;
+  background: var(--gha-faint);
+}
+
+.gha-session-running {
+  background: var(--gha-success);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gha-success) 18%, transparent);
+}
+
+.gha-session-idle {
+  background: var(--gha-faint);
+}
+
+.gha-hub-tab .gha-count {
+  color: var(--gha-text);
+}
+
+/* The lists of the Pull requests and Issues views. */
+.gha-hub-chips {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--gha-border-muted);
+}
+
+.gha-hub-chip {
+  max-width: 220px;
+  overflow: hidden;
+  padding: 3px 9px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--gha-muted);
+  font: inherit;
+  font-size: 12px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.gha-hub-chip:hover {
+  background: var(--gha-hover);
+  color: var(--gha-text);
+}
+
+.gha-hub-chip-active {
+  border-color: var(--gha-border);
+  background: var(--gha-layer-2);
+  color: var(--gha-text);
+}
+
+/* A repository in the Sessions view, with its sessions under it. */
+.gha-folder-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 0 8px 0 10px;
+  color: var(--gha-muted);
+}
+
+.gha-folder-header-static {
+  padding-left: 12px;
+}
+
+.gha-folder-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  padding: 5px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gha-folder-toggle:hover,
+.gha-folder-header:hover {
+  color: var(--gha-text);
+}
+
+.gha-folder-name {
+  color: var(--gha-text);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.gha-folder-owner {
+  flex: 1;
+  color: var(--gha-faint);
+  font-size: 11px;
+}
+
+.gha-folder-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  opacity: 0;
+}
+
+.gha-folder-header:hover .gha-folder-actions,
+.gha-folder-actions:focus-within {
+  opacity: 1;
+}
+
+.gha-folder .gha-list {
+  padding-left: 14px;
+}
+
+.gha-folder-empty {
+  padding: 2px 12px 8px 36px;
+  text-align: left;
+  font-size: 11.5px;
+}
+
+.gha-session-pull {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 4px;
+  border-radius: var(--gha-radius);
+  color: var(--gha-muted);
+  cursor: pointer;
+}
+
+.gha-session-pull:hover {
+  background: var(--gha-hover);
+  color: var(--gha-text);
 }

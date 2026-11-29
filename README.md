@@ -7,8 +7,13 @@ It works in the OpenCode desktop app and in the terminal UI, and talks to GitHub
 
 ## Features
 
-- **My Work**: review requests, your open pull requests, assigned issues, and the open issues and pull requests of
-  the current repository, with check status, review state, search, and a marker on items that already have a session.
+- **GitHub panel**: a tab in the session's side panel, laid out like the Copilot app's sidebar.
+  - **Sessions**: chats, then every repository with its sessions under it. A session on the branch of one of your open
+    pull requests shows that pull request. Repositories you have cloned but not used yet are one click away, and the
+    filter also searches GitHub for repositories to clone.
+  - **Pull requests**: Authored by me, Assigned to me, Involves me, and Review requests, with check status and review
+    state, plus a GitHub search.
+  - **Issues**: Assigned to me, Created by me, Mentioning me, and Done, with **New issue** and a GitHub search.
 - **Sessions from issues and pull requests**: each session gets its own git worktree, so parallel work never collides.
   Issues get a new branch (`issue-<number>-<title>`); pull requests check out their head branch with `gh pr checkout`.
   The first prompt carries the issue or PR context: description, discussion, unresolved review threads, and failing
@@ -51,12 +56,22 @@ The desktop app loads plugin GUIs from the global config only. OpenCode reloads 
 
 Run `npm run dev` while developing: it rebuilds the desktop bundle on every change, and the desktop app reloads it.
 
+Before a change is done, run all three:
+
+```bash
+npm test          # the plugin's logic and its desktop views, with Vitest
+npm run typecheck
+npm run build
+```
+
 ## Desktop
 
-- **Titlebar**: **My Work** opens the GitHub panel in the session's side region (or a dialog outside a session).
+- **Titlebar**: **GitHub** shows the GitHub panel in the session's side region, or hides the region when the panel is
+  already showing. Outside a session it opens the panel in a dialog.
 - **Composer pill**: the session branch's pull request and checks, with a menu to open it, fix checks, address
   feedback, turn on Agent Merge, and merge. On a branch without a pull request, it offers to create one.
-- **Side panel tabs**: My Work, pull requests, and issues open as tabs you can keep beside the conversation.
+- **Side panel tabs**: the GitHub tab is pinned first in every session; pull requests and issues open as tabs beside
+  it.
 - **Settings → GitHub**: session mode, branch prefix, where to look for clones, where to clone, and Agent Merge
   defaults.
 
@@ -64,7 +79,7 @@ Run `npm run dev` while developing: it rebuilds the desktop bundle on every chan
 
 | Desktop and terminal | What it does |
 | --- | --- |
-| `/work` | Open My Work |
+| `/work` | Open the GitHub panel |
 | `/pr` | Open this branch's pull request |
 | `/issue [number or URL]` | Start a session from an issue |
 | `/pr-session [number or URL]` | Start a session from a pull request |
@@ -119,14 +134,15 @@ src/
 ├── server/         gh and git, GitHub queries, worktrees, prompts, Agent Merge
 ├── shared/         Types and formatting shared by the UIs
 ├── gui.tsx         Desktop entry (built to dist/gui-experimental.cjs)
-├── gui/            Desktop panels, dialogs, composer pill, settings
+├── gui/            Desktop panel (hub.tsx, with its logic in model.ts), dialogs, composer pill, settings
 ├── tui.tsx         Terminal entry
 └── tui/            Terminal pages, sidebar, session panel
+test/               Tests that need no running OpenCode: the logic, and the desktop views against a stand-in host (host.tsx)
 ```
 
 ## Limits
 
-- OpenCode plugins can't add items to the desktop app's left sidebar or add full pages, so My Work lives in the side
-  region and the titlebar. The left sidebar already groups sessions by project.
+- OpenCode plugins can't add a left sidebar or full pages, so the GitHub panel is a tab in the side region. The plugin
+  uses only the registries OpenCode documents and never reads or changes the app's own page structure.
 - The GUI plugin API is experimental and may change between OpenCode releases.
 - Cloud sessions and canvases from the Copilot app aren't part of this plugin.

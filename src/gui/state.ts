@@ -2,9 +2,23 @@ import { createSignal, onCleanup } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
 import { createKeyed, type Plugin, type SessionRef } from "@opencode/plugin/gui"
 import { GitHubApp, errorMessage } from "../rpc"
-import type { AgentMergeJob, BranchStatus, Inbox, ItemRef, RepoOverview, Settings } from "../shared/types"
+import type {
+  AgentMergeJob,
+  BranchStatus,
+  Inbox,
+  Item,
+  ItemRef,
+  RepoEntry,
+  RepoOverview,
+  Repositories,
+  SessionEntry,
+  SessionLink,
+  Settings,
+} from "../shared/types"
 import { itemKey } from "../shared/types"
 import { AGENT_MERGE_LABELS } from "../shared/format"
+import { resilient } from "../shared/resilient"
+import type { ListView } from "./model"
 import type { definition } from "./definition"
 
 export type Ctx = Parameters<Plugin.Setup<typeof definition>>[0]
@@ -35,7 +49,8 @@ export function parseTabId(id: string): ({ kind: "pull" | "issue" } & ItemRef) |
 }
 
 export function createState(ctx: Ctx) {
-  const gh = () => ctx.client.rpc(GitHubApp)
+  const rpc = resilient(() => ctx.client.rpc(GitHubApp))
+  const gh = () => rpc
 
   const [inbox, setInbox] = createSignal<Inbox>()
   const [inboxLoading, setInboxLoading] = createSignal(false)
@@ -105,6 +120,116 @@ export function createState(ctx: Ctx) {
     return request
   }
 
+  type RepoItems = { defaultBranch: string; pulls: Item[]; issues: Item[]; links: Record<string, SessionLink> }
+
+  const [repositories, setRepositories] = createSignal<Repositories>()
+  const [repositoriesLoading, setRepositoriesLoading] = createSignal(false)
+  const [repositoriesError, setRepositoriesError] = createSignal<string>()
+  let repositoriesRequest: Promise<void> | undefined
+
+  const loadRepositories = (refresh = false) => {
+    if (repositoriesRequest && !refresh) return repositoriesRequest
+    setRepositoriesLoading(true)
+    const request = gh()
+      .repositories({ refresh })
+      .then((value) => {
+        setRepositories(value)
+        setRepositoriesError(undefined)
+      })
+      .catch((error) => {
+        setRepositoriesError(errorMessage(error))
+      })
+      .finally(() => {
+        setRepositoriesLoading(false)
+        if (repositoriesRequest === request) repositoriesRequest = undefined
+      })
+    repositoriesRequest = request
+    return request
+  }
+
+  const [repoItems, setRepoItems] = createStore<Record<string, (RepoItems & { at: number }) | { error: string; at: number }>>({})
+  const repoItemRequests = new Map<string, Promise<void>>()
+
+  const loadRepoItems = (repo: string, refresh = false) => {
+    const pending = repoItemRequests.get(repo)
+    if (pending && !refresh) return pending
+    const request = gh()
+      .repoItems({ repo })
+      .then((value) => {
+        setRepoItems(repo, reconcile({ ...value, at: Date.now() }))
+      })
+      .catch((error) => {
+        setRepoItems(repo, reconcile({ error: errorMessage(error), at: Date.now() }))
+      })
+      .finally(() => {
+        if (repoItemRequests.get(repo) === request) repoItemRequests.delete(repo)
+      })
+    repoItemRequests.set(repo, request)
+    return request
+  }
+
+  const [sessions, setSessions] = createSignal<SessionEntry[]>([])
+  const [sessionsLoading, setSessionsLoading] = createSignal(false)
+  let sessionsRequest: Promise<void> | undefined
+
+  const loadSessions = (refresh = false) => {
+    if (sessionsRequest && !refresh) return sessionsRequest
+    setSessionsLoading(true)
+    const request = gh()
+      .sessions({})
+      .then((value) => {
+        setSessions(value.sessions)
+      })
+      .catch(() => undefined)
+      .finally(() => {
+        setSessionsLoading(false)
+        if (sessionsRequest === request) sessionsRequest = undefined
+      })
+    sessionsRequest = request
+    return request
+  }
+
+  const [repoResults, setRepoResults] = createSignal<RepoEntry[]>()
+  const [repoSearching, setRepoSearching] = createSignal(false)
+  const [repoSearchError, setRepoSearchError] = createSignal<string>()
+
+  const searchRepositories = async (query: string) => {
+    const text = query.trim()
+    if (!text) return setRepoResults(undefined)
+    setRepoSearching(true)
+    setRepoSearchError(undefined)
+    try {
+      setRepoResults((await gh().searchRepos({ query: text })).repos)
+    } catch (error) {
+      setRepoSearchError(errorMessage(error))
+    } finally {
+      setRepoSearching(false)
+    }
+  }
+
+  /** The lists of the Pull requests and Issues views, by `kind/view id`. A failed list keeps its error apart from the others. */
+  const [lists, setLists] = createStore<Record<string, { items: Item[]; at: number } | { error: string; at: number }>>({})
+  const [listsLoading, setListsLoading] = createStore<Record<string, boolean>>({})
+  const listRequests = new Map<string, Promise<void>>()
+
+  const loadList = (kind: "pull" | "issue", view: ListView, refresh = false) => {
+    const key = `${kind}/${view.id}`
+    const pending = listRequests.get(key)
+    if (pending && !refresh) return pending
+    setListsLoading(key, true)
+    const request = gh()
+      .search({ query: view.query })
+      .then((value) => setLists(key, reconcile({ items: value.items.filter((item) => item.kind === kind), at: Date.now() })))
+      .catch((error) => setLists(key, reconcile({ error: errorMessage(error), at: Date.now() })))
+      .finally(() => {
+        if (listRequests.get(key) !== request) return
+        listRequests.delete(key)
+        setListsLoading(key, false)
+      })
+    listRequests.set(key, request)
+    return request
+  }
+
   const [jobs, setJobs] = createStore<Record<string, AgentMergeJob>>({})
   const loadJobs = () =>
     gh()
@@ -158,11 +283,19 @@ export function createState(ctx: Ctx) {
       const rpc = client.rpc(GitHubApp)
       const offChanged = rpc.events.on("changed", (event) => {
         const data = event.data
-        if (data.scope === "inbox" || data.scope === "pull") void loadInbox()
+        if (data.scope === "inbox" || data.scope === "pull") {
+          void loadInbox()
+          for (const key of Object.keys(lists)) setLists(key, "at", 0)
+        }
         if (data.repo && data.number) bump(itemKey({ repo: data.repo, number: data.number }))
         if (data.directory) void loadBranch(data.directory, true)
         else if (data.scope === "pull") for (const directory of Object.keys(branches)) void loadBranch(directory, true)
         if (data.scope === "settings") void loadSettings()
+        if (data.scope === "repos") {
+          void loadRepositories(true)
+          void loadSessions(true)
+        }
+        if (data.scope === "sessions") void loadSessions(true)
       })
       const offJobs = rpc.events.on("agentMerge", (event) => onJob(event.data.job))
       onCleanup(() => {
@@ -210,6 +343,22 @@ export function createState(ctx: Ctx) {
     loadBranch,
     repos,
     loadRepo,
+    repositories,
+    repositoriesLoading,
+    repositoriesError,
+    loadRepositories,
+    repoItems,
+    loadRepoItems,
+    sessions,
+    sessionsLoading,
+    loadSessions,
+    repoResults,
+    repoSearching,
+    repoSearchError,
+    searchRepositories,
+    lists,
+    listLoading: (key: string) => !!listsLoading[key],
+    loadList,
     jobs,
     loadJobs,
     settings,
@@ -223,7 +372,7 @@ export function createState(ctx: Ctx) {
     openTab,
     openPull: (ref: ItemRef, session?: SessionRef | string) => openPull(ref, session),
     openIssue: (ref: ItemRef, session?: SessionRef | string) => openIssue(ref, session),
-    openWork: (session?: SessionRef) => openWork(session),
+    openWork: () => openWork(),
     fallback: undefined as undefined | ((view: { kind: "work" } | ({ kind: "pull" | "issue" } & ItemRef)) => void),
     closeBrowser: undefined as undefined | (() => void),
   }
@@ -236,8 +385,9 @@ export function createState(ctx: Ctx) {
     if (!state.openTab(issueTabId(ref), session)) state.fallback?.({ kind: "issue", ...ref })
   }
 
-  function openWork(session?: SessionRef) {
-    if (!state.openTab("work", session)) state.fallback?.({ kind: "work" })
+  /** Shows the hub: in the session's side panel, or in a dialog when no session is open. */
+  function openWork() {
+    if (!state.openTab("work")) state.fallback?.({ kind: "work" })
   }
 
   current = state
