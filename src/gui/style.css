@@ -747,6 +747,22 @@
   font-size: 12px;
 }
 
+/* A switch row: the host's switch shows no text of its own here (hideLabel). */
+.gha-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.gha-toggle-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  cursor: pointer;
+}
+
 .gha-form .gha-muted {
   color: var(--v2-text-text-muted, #999);
   margin: 0;

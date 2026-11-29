@@ -40,6 +40,12 @@
 ## Found while checking in the desktop app
 
 - [x] `PullView`, `IssueView`, `MergeDialog` and `AgentMergeDialog` took their pull request or issue in a prop named `ref`. Solid's compiler turns a prop of that name on a component into a ref-forwarding function, so the value never arrived: every pull request tab, issue tab and merge dialog failed ("Couldn't load undefined#undefined"), in v0.1.0 as well. The prop is now `item`. `test/details.test.tsx` renders all four through the panel, the no-session window and the dialogs, and checks what the server is asked for.
+- [x] A dialog that holds a form was cut off below its first field: the host's `normal` size is a fixed 480 by 368 box. In the new session dialog only the prompt box showed, with the title, workspace and mode below the fold. Form dialogs now use `fit`, which is as tall as its content; the notifications list keeps `normal`.
+- [x] A switch in a dialog put its name in a narrow column beside its description. Each one is now a row of the plugin's own (`Toggle`): name and description on the left, the host's switch with `hideLabel` on the right, and the text flips the switch.
+- [x] "Edit the prompt before sending" made the worktree and then opened an app draft for it, and OpenCode 2.4.2 ran that draft in the project's main checkout on its current branch. Seen with issue 8 of the lab repository: the draft's location bar showed the main checkout, and the session it created had that directory. `launch` now creates the session in the worktree whether or not the prompt is sent, and the panel puts a held-back prompt into that session's composer (`fillComposer`). `test/start.test.ts` and `test/details.test.tsx` cover both halves.
+- [x] The create pull request dialog showed its title and base branch fields without names: the host's text input keeps its label for screen readers only. Both are wrapped in `Field` now.
+- [x] Archived sessions stayed in the panel's session tree. `listed` (`src/server/sessions.ts`) leaves them out, as OpenCode's session search does.
+- [x] The repository list counted links whose worktree had been removed ("2 linked" with no worktree left), while the work lists already left them out. `liveLinks` (`src/server/workspace.ts`) is now the one rule for which stored links count.
 
 ### Task 1: View model
 
@@ -103,7 +109,15 @@
 ### Task 5: Verify on the Mac and document
 
 - [x] **Step 1:** `npm install` (adds Vitest to the lockfile), `npm test`, `npm run typecheck`, `npm run build`.
-- [x] **Step 2:** In the desktop app (OpenCode 2.4.2, macOS): the pinned GitHub tab shows in a session's side panel; Sessions, Pull requests (Authored by me, Review requests) and Issues (Assigned to me) load; a pull request opens as its own tab with Overview, Files and Checks; an issue opens as its own tab; the merge dialog opens (cancelled, nothing merged); Agent Merge without a session shows its notice; the titlebar button shows and hides the panel, and on Home opens the GitHub window with a pull request page inside it.
+- [x] **Step 2:** In the desktop app (OpenCode 2.4.2, macOS), against the lab repository `minulo-lab/merge-queue-lab`:
+  - the pinned GitHub tab; every list of Sessions, Pull requests and Issues; both GitHub search boxes; a repository's detail; the notifications dialog;
+  - a pull request tab with Overview, Files and Checks, and an issue tab;
+  - the title-bar button, which shows and hides the panel and, on Home, opens the GitHub window with a pull request page inside it;
+  - two blank sessions in a row, which got the branches `issue-session-work` and `issue-session-work-2` in worktrees of their own;
+  - a session from a pull request with the prompt held back: worktree on the pull request's branch, session in that worktree, prompt in its composer, nothing sent;
+  - "Go to its session", the session's pull request chip in the tree and in the composer;
+  - the new session, new issue, start, merge, Agent Merge, review and create pull request dialogs, each opened and cancelled.
+  - the test sessions archived and their worktrees removed: they leave the session tree, and the repository list stops counting their links.
 - [x] **Step 3:** Update `README.md` (Desktop section, Limits) to describe the right-side hub.
 
-Not exercised in the desktop app, because each of them changes something: starting a session (creates a worktree and a session), sending a prompt to an agent, submitting a review or a comment, merging, Agent Merge with a session, creating an issue. Also not looked at there: the notifications dialog, a repository's detail, the two GitHub search boxes, and the terminal UI.
+Not exercised in the desktop app, because each of them changes something on GitHub: submitting a review or a comment, creating an issue or a pull request, merging, and Agent Merge turned on. Sending a prompt to an agent was not tested on purpose either. Not looked at: the settings page, the terminal UI, and the create pull request dialog after its two field names were added (a view test covers them).

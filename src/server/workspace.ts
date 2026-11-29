@@ -35,6 +35,11 @@ export async function allLinks(ctx: Context) {
   return links
 }
 
+/** The links whose worktree is still on disk: a link stays stored when its worktree is removed. */
+export function liveLinks(links: Record<string, SessionLink>) {
+  return Object.fromEntries(Object.entries(links).filter(([, link]) => existsSync(link.directory)))
+}
+
 /** The local checkout of `repo` to work in: the one used before or one under the search roots, or undefined. */
 export async function findLocal(ctx: Context, repo: string, settings: Settings) {
   const stored = await ctx.storage.get(`repo/${repo}`)
@@ -207,30 +212,26 @@ async function preparePull(ctx: Context, input: StartInput, settings: Settings) 
  */
 export async function start(ctx: Context, input: StartInput, settings: Settings): Promise<StartResult> {
   const prepared = input.kind === "issue" ? await prepareIssue(ctx, input, settings) : await preparePull(ctx, input, settings)
-  const previous = await getLink(ctx, input)
-  const link: SessionLink = {
-    directory: prepared.directory,
-    branch: prepared.branch,
-    sessionID: previous?.directory === prepared.directory ? previous.sessionID : undefined,
-    updatedAt: Date.now(),
-  }
-  let sessionID: string | undefined
-  if (input.send) {
-    const agent = input.agent ?? (input.intent === "review" ? "plan" : settings.sessionAgent)
-    const session = await ctx.session.create({
-      title: prepared.title,
-      agent,
-      location: { directory: prepared.directory },
-      metadata: {
-        "github-app": { repo: input.repo, number: input.number, kind: input.kind, intent: input.intent ?? "work" },
-      },
-    })
-    await ctx.session.prompt({ sessionID: session.id, text: prepared.prompt })
-    sessionID = session.id
-    link.sessionID = session.id
-  }
-  await setLink(ctx, input, link)
-  return { ...prepared, sessionID }
+  return launch(ctx, input, prepared, settings)
+}
+
+type Prepared = { directory: string; branch: string; prompt: string; title: string; reused: boolean }
+
+/** Opens the session of a prepared worktree and remembers which issue or pull request it belongs to. */
+export async function launch(ctx: Context, input: StartInput, prepared: Prepared, settings: Settings): Promise<StartResult> {
+  // The session is created here even when its prompt is held back for editing: that is what ties it to the worktree.
+  // A draft opened through the app for the same directory runs in the project's main checkout (OpenCode 2.4.2).
+  const session = await ctx.session.create({
+    title: prepared.title,
+    agent: input.agent ?? (input.intent === "review" ? "plan" : settings.sessionAgent),
+    location: { directory: prepared.directory },
+    metadata: {
+      "github-app": { repo: input.repo, number: input.number, kind: input.kind, intent: input.intent ?? "work" },
+    },
+  })
+  if (input.send) await ctx.session.prompt({ sessionID: session.id, text: prepared.prompt })
+  await setLink(ctx, input, { directory: prepared.directory, branch: prepared.branch, sessionID: session.id, updatedAt: Date.now() })
+  return { ...prepared, sessionID: session.id }
 }
 
 export { cloneTarget }

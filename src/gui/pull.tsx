@@ -82,7 +82,7 @@ function ReviewDialog(props: { pull: PullDetail; pending: DraftComment[]; viewer
     <ui.Dialog
       title={`Review #${props.pull.number}`}
       description={props.pending.length ? `${props.pending.length} pending line comments will be included.` : props.pull.title}
-      size="normal"
+      size="fit"
       footer={
         <div class="gha-dialog-footer">
           <ui.Button variant="ghost" onClick={props.close}>

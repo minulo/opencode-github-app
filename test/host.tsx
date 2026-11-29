@@ -15,6 +15,11 @@ promises.try ??= (run) => new Promise((resolve) => resolve(run()))
 export function host(handlers: Record<string, Handler>) {
   const calls: Array<{ method: string; input: unknown }> = []
   const opened: unknown[] = []
+  const drafts: unknown[] = []
+  /** The text put in each session's composer, by session id. */
+  const composed: Record<string, string> = {}
+  /** The session on screen. Opening a tab does not route to it by itself: a test says when the app gets there. */
+  let routed: { id: string } | undefined
   const members: Record<string, unknown> = { events: { on: () => () => undefined } }
   const rpc = new Proxy(members, {
     get(target, name) {
@@ -42,8 +47,8 @@ export function host(handlers: Record<string, Handler>) {
     Tooltip: (props: Props) => <>{props.children}</>,
     Menu: (props: Props) => <button aria-label={props.label} />,
     Loader: () => <span role="progressbar" />,
-    Dialog: (props: Props & { title?: string; footer?: JSX.Element }) => (
-      <div role="dialog" aria-label={props.title}>
+    Dialog: (props: Props & { title?: string; footer?: JSX.Element; size?: string }) => (
+      <div role="dialog" aria-label={props.title} data-size={props.size ?? "fit"}>
         <h2>{props.title}</h2>
         {props.children}
         {props.footer}
@@ -52,7 +57,19 @@ export function host(handlers: Record<string, Handler>) {
     Markdown: (props: { text?: string }) => <div>{props.text}</div>,
     TextInput: (props: { label?: string; value?: string }) => <input aria-label={props.label} value={props.value ?? ""} />,
     Select: (props: { label?: string }) => <select aria-label={props.label} />,
-    Switch: (props: { label?: string; checked?: boolean }) => <input type="checkbox" aria-label={props.label} checked={props.checked} />,
+    // As the host does: the switch shows its label and description itself unless it is told to hide them.
+    Switch: (props: { label?: string; description?: string; hideLabel?: boolean; checked?: boolean; onChange?: (checked: boolean) => void }) => (
+      <span data-switch data-hide-label={props.hideLabel ? "" : undefined}>
+        {props.hideLabel ? undefined : <span>{props.label}</span>}
+        {props.hideLabel ? undefined : <span>{props.description}</span>}
+        <input
+          type="checkbox"
+          aria-label={props.label}
+          checked={props.checked}
+          onChange={(event) => props.onChange?.(event.currentTarget.checked)}
+        />
+      </span>
+    ),
   }
 
   const ctx = {
@@ -68,9 +85,20 @@ export function host(handlers: Record<string, Handler>) {
       },
     },
     client: { rpc: () => rpc },
-    sessions: { current: () => undefined, list: () => [] },
+    sessions: { current: () => routed, list: () => [] },
+    screen: {
+      current: () => {
+        const session = routed
+        return session && { composer: { setText: (text: string) => void (composed[session.id] = text) } }
+      },
+    },
     tabs: { list: () => [], open: (ref: unknown) => void opened.push(ref) },
-    layout: { open: () => undefined, state: () => "closed" as const, hide: () => undefined },
+    layout: {
+      open: () => undefined,
+      state: () => "closed" as const,
+      hide: () => undefined,
+      draft: (input: unknown) => void drafts.push(input),
+    },
     dialogs: {
       // A dialog renders into the page, as the host's does, so a test can read it.
       open: (content: (dialog: { close(): void }) => JSX.Element) => {
@@ -89,7 +117,8 @@ export function host(handlers: Record<string, Handler>) {
     appearance: { font: () => "monospace", mode: () => "dark" as const },
     attention: { notify: async () => ({ notification: false, sound: false }) },
   }
-  return { ctx, calls, opened }
+  const route = (id: string | undefined) => void (routed = id ? { id } : undefined)
+  return { ctx, calls, opened, drafts, composed, route }
 }
 
 /** Waits until `check` returns something truthy, and returns it. */

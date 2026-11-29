@@ -24,7 +24,8 @@ import * as github from "./server/github"
 import * as more from "./server/github-more"
 import { AUTOPILOT_SYSTEM, feedbackPrompt, fixChecksPrompt, issuePrompt, openThreads, pullReviewPrompt, pullWorkPrompt } from "./server/prompts"
 import { clone, cloneTarget, currentBranch, expandHome, forgetScan, remotes, repoOf, slug } from "./server/repos"
-import { allLinks, findLocal, getLink, prepareSession, rememberCheckout, setLink, start } from "./server/workspace"
+import { listed } from "./server/sessions"
+import { allLinks, findLocal, getLink, liveLinks, prepareSession, rememberCheckout, setLink, start } from "./server/workspace"
 
 type Context = Plugin.Context
 type Json = Parameters<Context["storage"]["set"]>[1]
@@ -126,8 +127,7 @@ async function saveSettings(ctx: Context, patch: Partial<Settings>) {
 async function resolveLinks(ctx: Context, links: Record<string, SessionLink>) {
   const resolved: Record<string, SessionLink> = {}
   let lookups = 0
-  for (const [key, link] of Object.entries(links)) {
-    if (!existsSync(link.directory)) continue
+  for (const [key, link] of Object.entries(liveLinks(links))) {
     if (!link.sessionID && lookups < 20) {
       lookups++
       const page = await ctx.session.list({ directory: link.directory, limit: 1, order: "desc" }).catch(() => undefined)
@@ -183,7 +183,7 @@ async function repositories(ctx: Context, refresh = false): Promise<Repositories
       local,
       branches,
       pinned: settings.pinned,
-      linked: Object.keys(links).map((key) => key.split("#")[0]),
+      linked: Object.keys(liveLinks(links)).map((key) => key.split("#")[0]),
     })
     shared.repositories = {
       value: { viewer: remote.viewer, repos, accessible: remote.accessible, complete: false, fetchedAt: Date.now() },
@@ -210,7 +210,7 @@ async function sessionEntries(ctx: Context): Promise<SessionEntry[]> {
   const local = await checkouts(ctx, await loadSettings(ctx))
   const entries = await Promise.all(
     (page?.data ?? [])
-      .filter((session) => !session.parentID)
+      .filter(listed)
       .map(async (session): Promise<SessionEntry> => {
         const directory = session.location.directory
         const context = await repoOf(directory).catch(() => undefined)
@@ -581,7 +581,7 @@ export default Plugin.define({
           const [overview, links] = await Promise.all([github.repository(input.repo), allLinks(ctx)])
           return {
             ...overview,
-            links: Object.fromEntries(Object.entries(links).filter(([key]) => key.startsWith(`${input.repo}#`))),
+            links: Object.fromEntries(Object.entries(liveLinks(links)).filter(([key]) => key.startsWith(`${input.repo}#`))),
           }
         }),
       sessions: async (_input, context) => guard(context, async () => ({ sessions: await sessionEntries(ctx) })),

@@ -244,7 +244,7 @@ export type StartInput = ItemRef & {
   kind: "issue" | "pull"
   intent?: StartIntent
   agent?: SessionMode
-  /** Create the session and send the prompt. When false, only the worktree is prepared and the prompt returned. */
+  /** Send the prompt to the new session. When false, the session is created without it and the prompt is returned. */
   send: boolean
 }
 

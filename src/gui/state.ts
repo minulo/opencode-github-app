@@ -320,6 +320,28 @@ export function createState(ctx: Ctx) {
 
   const openSession = (sessionID: string) => ctx.tabs.open({ server: SERVER, id: sessionID }, { focus: true })
 
+  const pending = new Set<ReturnType<typeof setTimeout>>()
+  onCleanup(() => pending.forEach(clearTimeout))
+
+  /**
+   * Puts text in a session's composer, for the user to edit and send, once that session is the one on screen. The
+   * composer belongs to the screen and follows whichever session is routed, so it is only written while it shows this one.
+   */
+  const fillComposer = (sessionID: string, text: string, tries = 40) => {
+    const screen = ctx.sessions.current()?.id === sessionID ? ctx.screen.current() : undefined
+    if (screen) return screen.composer.setText(text)
+    if (tries > 0) {
+      const timer = setTimeout(() => (pending.delete(timer), fillComposer(sessionID, text, tries - 1)), 250)
+      return void pending.add(timer)
+    }
+    ctx.toast.show({
+      variant: "error",
+      title: "Couldn't fill in the prompt",
+      description: "The session didn't come on screen in time. Copy the prompt and paste it there.",
+      actions: [{ label: "Copy prompt", run: () => void ctx.system.copy(text) }],
+    })
+  }
+
   /** Opens a panel tab in a session, waiting for a session that was just opened to get its shell tab. */
   const openTab = (tabId: string, session?: SessionRef | string) => {
     const key = `${ctx.id}:${tabId}`
@@ -369,6 +391,7 @@ export function createState(ctx: Ctx) {
     setTitles,
     sessionRef,
     openSession,
+    fillComposer,
     openTab,
     openPull: (ref: ItemRef, session?: SessionRef | string) => openPull(ref, session),
     openIssue: (ref: ItemRef, session?: SessionRef | string) => openIssue(ref, session),

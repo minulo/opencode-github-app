@@ -33,6 +33,22 @@ function Field(props: { label: string; hint?: string; children: unknown }) {
   )
 }
 
+/** A switch as a row of its own: its name and what it does on the left, the host's switch on the right. */
+function Toggle(props: { label: string; description?: string; checked: boolean; onChange: (checked: boolean) => void }) {
+  const ctx = usePlugin<typeof definition>()
+  return (
+    <div class="gha-toggle">
+      <span class="gha-toggle-text" onClick={() => props.onChange(!props.checked)}>
+        <span class="gha-field-label">{props.label}</span>
+        <Show when={props.description}>
+          <span class="gha-field-hint">{props.description}</span>
+        </Show>
+      </span>
+      <ctx.ui.Switch label={props.label} hideLabel checked={props.checked} onChange={props.onChange} />
+    </div>
+  )
+}
+
 function Status(props: { busy?: string; error?: string }) {
   const ctx = usePlugin<typeof definition>()
   return (
@@ -90,14 +106,15 @@ function StartDialog(props: { item: StartItem; intent?: StartIntent; close: () =
       state.closeBrowser?.()
       if (result.sessionID) {
         state.openSession(result.sessionID)
+        // Held back for editing: the session exists in its worktree, and its composer gets the prompt. An app draft
+        // for the worktree's directory would run in the project's main checkout instead.
+        if (edit()) state.fillComposer(result.sessionID, result.prompt)
         if (item.kind === "pull") state.openPull(item, result.sessionID)
         else state.openIssue(item, result.sessionID)
-      } else {
-        ctx.layout.draft({ server: SERVER, directory: result.directory, prompt: result.prompt })
       }
       ctx.toast.show({
         variant: "success",
-        title: result.reused ? "Using the existing worktree" : result.sessionID ? "Session started" : "Draft ready",
+        title: result.reused ? "Using the existing worktree" : edit() ? "Prompt ready to edit" : "Session started",
         description: `Branch ${result.branch}`,
       })
       void state.loadInbox()
@@ -112,7 +129,7 @@ function StartDialog(props: { item: StartItem; intent?: StartIntent; close: () =
     <ui.Dialog
       title={props.item.kind === "pull" ? `Start a session from #${props.item.number}` : `Work on #${props.item.number}`}
       description={`${props.item.repo} · ${props.item.title}`}
-      size="normal"
+      size="fit"
       footer={
         <div class="gha-dialog-footer">
           <ui.Button variant="ghost" onClick={props.close} disabled={!!busy()}>
@@ -144,7 +161,7 @@ function StartDialog(props: { item: StartItem; intent?: StartIntent; close: () =
         <Field label="Mode" hint="Sets the session's agent. You can switch it later.">
           <ui.Select<SessionMode> label="Mode" value={mode()} onChange={setMode} options={MODES} />
         </Field>
-        <ui.Switch
+        <Toggle
           label="Edit the prompt before sending"
           description="Opens a draft with the prompt filled in instead of starting right away."
           checked={edit()}
@@ -219,7 +236,7 @@ function NewSessionDialog(props: { repo: string; close: () => void }) {
     <ui.Dialog
       title="New session"
       description={props.repo}
-      size="normal"
+      size="fit"
       footer={
         <div class="gha-dialog-footer">
           <ui.Button variant="ghost" onClick={props.close} disabled={!!busy()}>
@@ -298,7 +315,7 @@ function NewIssueDialog(props: { repo?: string; close: () => void }) {
   return (
     <ui.Dialog
       title="New issue"
-      size="normal"
+      size="fit"
       footer={
         <div class="gha-dialog-footer">
           <ui.Button variant="ghost" onClick={props.close} disabled={!!busy()}>
@@ -429,7 +446,9 @@ function CreatePullDialog(props: { directory: string; close: () => void }) {
       }
     >
       <div class="gha-form">
-        <ui.TextInput label="Title" value={title()} onInput={setTitle} disabled={!!busy()} autofocus />
+        <Field label="Title">
+          <ui.TextInput label="Title" value={title()} onInput={setTitle} disabled={!!busy()} autofocus />
+        </Field>
         <Field label="Description">
           <textarea
             class="gha-textarea gha-textarea-tall"
@@ -438,7 +457,9 @@ function CreatePullDialog(props: { directory: string; close: () => void }) {
             disabled={!!busy()}
           />
         </Field>
-        <ui.TextInput label="Base branch" value={base()} onInput={setBase} disabled={!!busy()} />
+        <Field label="Base branch" hint="The branch the pull request merges into.">
+          <ui.TextInput label="Base branch" value={base()} onInput={setBase} disabled={!!busy()} />
+        </Field>
         <Status busy={busy()} error={error()} />
       </div>
     </ui.Dialog>
@@ -494,7 +515,7 @@ function MergeDialog(props: { item: ItemRef; close: () => void }) {
     <ui.Dialog
       title={`Merge #${props.item.number}`}
       description={pull()?.title}
-      size="normal"
+      size="fit"
       footer={
         <div class="gha-dialog-footer">
           <ui.Button variant="ghost" onClick={props.close}>
@@ -527,8 +548,8 @@ function MergeDialog(props: { item: ItemRef; close: () => void }) {
             options={methods().map((value) => ({ value, label: METHOD_LABELS[value] }))}
           />
         </Field>
-        <ui.Switch label="Delete the branch after merging" checked={deleteBranch()} onChange={setDeleteBranch} />
-        <ui.Switch
+        <Toggle label="Delete the branch after merging" checked={deleteBranch()} onChange={setDeleteBranch} />
+        <Toggle
           label="Merge when ready (auto-merge)"
           description="GitHub merges once required checks and reviews pass. The repository must allow auto-merge."
           checked={auto()}
@@ -597,7 +618,7 @@ function AgentMergeDialog(props: { item: ItemRef; target: { sessionID: string; d
     <ui.Dialog
       title={`Agent Merge for #${props.item.number}`}
       description="Carries the pull request to merge: the session's agent fixes failing checks and review feedback, then it merges once every requirement passes."
-      size="normal"
+      size="fit"
       footer={
         <div class="gha-dialog-footer">
           <Show when={existing()}>
@@ -627,9 +648,9 @@ function AgentMergeDialog(props: { item: ItemRef; target: { sessionID: string; d
             </div>
           )}
         </Show>
-        <ui.Switch label="Fix failing checks and merge conflicts" checked={fixChecks()} onChange={setFixChecks} />
-        <ui.Switch label="Address review feedback" checked={addressFeedback()} onChange={setAddressFeedback} />
-        <ui.Switch label="Merge when everything passes" checked={merge()} onChange={setMerge} />
+        <Toggle label="Fix failing checks and merge conflicts" checked={fixChecks()} onChange={setFixChecks} />
+        <Toggle label="Address review feedback" checked={addressFeedback()} onChange={setAddressFeedback} />
+        <Toggle label="Merge when everything passes" checked={merge()} onChange={setMerge} />
         <Field label="Merge method">
           <ui.Select<MergeMethod>
             label="Merge method"

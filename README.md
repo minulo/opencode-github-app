@@ -56,6 +56,13 @@ The desktop app loads plugin GUIs from the global config only. OpenCode reloads 
 
 Run `npm run dev` while developing: it rebuilds the desktop bundle on every change, and the desktop app reloads it.
 
+OpenCode reloads the server part (`src/index.ts` and the files it imports) whenever one of them is saved. If a reload
+fails with `Export named '…' not found in module '…'`, the entry file was loaded before the module that gained the
+export was saved, and OpenCode 2.4.2 goes on failing after that module is saved too: the runtime keeps its old copy.
+Save `src/index.ts` once without that import and then with it again, or restart OpenCode. OpenCode's log
+(`~/.local/share/opencode/log/opencode.log` on macOS) shows each attempt as `loading plugin` and each failure as
+`failed to load plugin`.
+
 Before a change is done, run all three:
 
 ```bash
