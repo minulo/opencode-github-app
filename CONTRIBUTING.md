@@ -1,0 +1,71 @@
+# Contributing
+
+Thanks for helping. This page is everything you need to go from a fresh clone to a merged pull request.
+
+## Set up (once)
+
+You need [Node.js](https://nodejs.org) 24 (24.15 or later; 22.22.2 or later also works), OpenCode 2.4 or later, and
+the [GitHub CLI](https://cli.github.com) signed in with `gh auth login`.
+
+```bash
+git clone https://github.com/minulo/opencode-github-app.git
+cd opencode-github-app
+npm run setup
+```
+
+`npm run setup` installs the dependencies, builds the desktop bundle, and prints the one line to add to your global
+OpenCode config, with this folder's path already filled in. Paste it, and OpenCode loads the plugin.
+
+## Work on it
+
+```bash
+npm run dev
+```
+
+That rebuilds the desktop panel whenever a file changes, and the desktop app reloads it. OpenCode reloads the server
+part (`src/index.ts` and what it imports) by itself when you save. If it ever stops reloading, the
+[README](README.md#install) says why and how to get it going again.
+
+The [README's layout section](README.md#layout) shows where things live. In short: `src/server/` talks to `gh` and
+`git`, `src/gui/` is the desktop panel, `src/tui/` is the terminal UI, and `test/` holds the tests.
+
+## Check your change
+
+```bash
+npm run check
+```
+
+This runs what CI runs: the docs lint, the type check, the tests and the build. Each one also runs alone:
+
+| Command | What it checks |
+| --- | --- |
+| `npm run lint:docs` | Markdown files, with markdownlint. `npx markdownlint-cli2 --fix` repairs most findings. |
+| `npm run typecheck` | Types, with the TypeScript compiler. |
+| `npm test` | The plugin's logic and its desktop views, with Vitest. No running OpenCode is needed. |
+| `npm run build` | That the desktop bundle still builds. |
+
+A change in behaviour comes with a test. Tests for logic are `test/*.test.ts`; tests for desktop views are
+`test/*.test.tsx` and render against a stand-in for OpenCode (`test/host.tsx`).
+
+## Open a pull request
+
+1. Create a branch from `main`. Nothing is pushed to `main` directly.
+2. Commit with a short prefix that says what kind of change it is: `feat:`, `fix:`, `docs:`, `test:` or `chore:`.
+3. Push the branch and open a pull request against `main`.
+4. Wait for the `ci` check. A pull request can be merged once it is green.
+
+What `ci` runs depends on what you changed:
+
+| Your pull request changes | CI runs |
+| --- | --- |
+| Only docs: Markdown files, `LICENSE`, or anything under `docs/` | The docs lint |
+| Anything else | The docs lint, the type check, the tests and the build |
+
+## Trying things against GitHub
+
+Parts of this plugin change things on GitHub: they comment, review, open issues and pull requests, and merge. Try
+those against a repository you can throw away, not against a project other people depend on.
+
+## Licence
+
+By contributing you agree that your contribution is licensed under the [MIT License](LICENSE).
