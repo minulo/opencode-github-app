@@ -35,14 +35,14 @@ It works in the OpenCode desktop app and in the terminal UI, and talks to GitHub
 
 - OpenCode 2.4 or later
 - The [GitHub CLI](https://cli.github.com), signed in with `gh auth login`
+- [Node.js](https://nodejs.org) 24 (24.15 or later; 22.22.2 or later also works) to build it
 
 ## Install
 
 Build the desktop bundle, then add the plugin to your global `~/.config/opencode/opencode.jsonc`:
 
 ```bash
-npm install
-npm run build
+npm run setup     # npm install, npm run build, then prints the line below with this folder's path filled in
 ```
 
 ```jsonc
@@ -63,13 +63,8 @@ Save `src/index.ts` once without that import and then with it again, or restart 
 (`~/.local/share/opencode/log/opencode.log` on macOS) shows each attempt as `loading plugin` and each failure as
 `failed to load plugin`.
 
-Before a change is done, run all three:
-
-```bash
-npm test          # the plugin's logic and its desktop views, with Vitest
-npm run typecheck
-npm run build
-```
+Before a change is done, run `npm run check`: the docs lint, the type check, the tests and the build, which is what CI
+runs on a pull request. [CONTRIBUTING.md](CONTRIBUTING.md) has the whole path from a clone to a merged pull request.
 
 ## Desktop
 
@@ -145,7 +140,12 @@ src/
 ├── tui.tsx         Terminal entry
 └── tui/            Terminal pages, sidebar, session panel
 test/               Tests that need no running OpenCode: the logic, and the desktop views against a stand-in host (host.tsx)
+scripts/            What `npm run setup` prints
 ```
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md). The code is under the [MIT License](LICENSE).
 
 ## Limits
 
