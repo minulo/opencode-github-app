@@ -1,0 +1,38 @@
+import { Schema } from "effect"
+import { Plugin, Store } from "@opencode/plugin/gui"
+
+const svg = (body: string) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`
+
+const pull = svg(
+  '<circle cx="4" cy="3.5" r="1.5"/><circle cx="4" cy="12.5" r="1.5"/><circle cx="12" cy="12.5" r="1.5"/><path d="M4 5v6"/><path d="M12 11V6.5a2 2 0 0 0-2-2H7.5"/><path d="M9 3 7.5 4.5 9 6"/>',
+)
+const draft = svg(
+  '<circle cx="4" cy="3.5" r="1.5"/><circle cx="4" cy="12.5" r="1.5"/><circle cx="12" cy="12.5" r="1.5"/><path d="M4 5v6"/><path d="M12 4.5v.01M12 7.5v.01"/>',
+)
+const merged = svg(
+  '<circle cx="4" cy="3.5" r="1.5"/><circle cx="4" cy="12.5" r="1.5"/><circle cx="12" cy="8.5" r="1.5"/><path d="M4 5v6"/><path d="M4 5c0 2.2 1.8 3.5 4 3.5h2.5"/>',
+)
+const closed = svg(
+  '<circle cx="4" cy="3.5" r="1.5"/><circle cx="4" cy="12.5" r="1.5"/><circle cx="12" cy="12.5" r="1.5"/><path d="M4 5v6"/><path d="m10.5 3.5 3 3m0-3-3 3"/><path d="M12 9v2"/>',
+)
+const issue = svg('<circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="1.1" fill="currentColor"/>')
+const issueClosed = svg('<circle cx="8" cy="8" r="6"/><path d="m5.5 8 1.75 1.75L10.5 6.5"/>')
+const agent = svg(
+  '<path d="M7 2.5 8.2 5.8 11.5 7 8.2 8.2 7 11.5 5.8 8.2 2.5 7l3.3-1.2Z"/><path d="M12 10.5l.6 1.4 1.4.6-1.4.6-.6 1.4-.6-1.4-1.4-.6 1.4-.6Z"/>',
+)
+const working = svg(
+  '<circle cx="8" cy="8" r="6" opacity="0.35"/><path d="M8 2a6 6 0 0 1 6 6"><animateTransform attributeName="transform" type="rotate" from="0 8 8" to="360 8 8" dur="1.2s" repeatCount="indefinite"/></path>',
+)
+
+export const definition = Plugin.define({
+  icons: { pull, draft, merged, closed, issue, issueClosed, agent, working },
+  stores: {
+    prefs: Store.global(
+      Schema.Struct({
+        collapsed: Schema.Array(Schema.String),
+      }),
+      { collapsed: [] },
+    ),
+  },
+})

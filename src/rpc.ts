@@ -1,0 +1,98 @@
+import { Rpc } from "@opencode/plugin/rpc"
+import type { StandardSchemaV1 } from "@standard-schema/spec"
+import type {
+  AgentMergeEvent,
+  AgentMergeJob,
+  AgentMergeOptions,
+  BranchStatus,
+  ChangedEvent,
+  DraftComment,
+  GhStatus,
+  Inbox,
+  IssueDetail,
+  Item,
+  ItemRef,
+  MergeMethod,
+  PromptIntent,
+  PullDetail,
+  PullFiles,
+  RepoOverview,
+  ReviewEvent,
+  Settings,
+  StartInput,
+  StartResult,
+} from "./shared/types"
+
+export type * from "./shared/types"
+
+/** A typed schema that accepts any value. The server part produces every value, so it only carries the type. */
+function shape<T>(): StandardSchemaV1<T, T> {
+  return {
+    "~standard": {
+      version: 1,
+      vendor: "opencode-github-app",
+      validate: (value) => ({ value: value as T }),
+    },
+  }
+}
+
+function method<Input, Output>() {
+  return {
+    input: shape<Input>(),
+    output: shape<Output>(),
+    errors: { failed: shape<{ code: string }>() },
+  }
+}
+
+type Empty = Record<string, never>
+
+export const GitHubApp = Rpc.define({
+  id: "github-app",
+  methods: {
+    status: method<Empty, GhStatus>(),
+    settings: method<Empty, Settings>(),
+    updateSettings: method<Partial<Settings>, Settings>(),
+    inbox: method<{ refresh?: boolean }, Inbox>(),
+    search: method<{ query: string; repo?: string }, { items: Item[] }>(),
+    repository: method<{ directory: string; refresh?: boolean }, RepoOverview>(),
+    branch: method<{ directory: string; refresh?: boolean }, BranchStatus>(),
+    pull: method<ItemRef, PullDetail>(),
+    pullFiles: method<ItemRef, PullFiles>(),
+    issue: method<ItemRef, IssueDetail>(),
+    review: method<ItemRef & { event: ReviewEvent; body: string; comments: DraftComment[] }, { url: string }>(),
+    comment: method<ItemRef & { body: string }, { url: string }>(),
+    merge: method<ItemRef & { method: MergeMethod; deleteBranch?: boolean; auto?: boolean }, { merged: boolean; message: string }>(),
+    draftPull: method<{ directory: string }, { title: string; body: string; base: string; branch: string; repo: string }>(),
+    createPull: method<
+      { directory: string; title: string; body: string; base?: string; draft?: boolean },
+      { number: number; url: string; repo: string }
+    >(),
+    start: method<StartInput, StartResult>(),
+    prompt: method<ItemRef & { intent: PromptIntent; directory?: string }, { prompt: string }>(),
+    send: method<{ sessionID: string; text: string }, Empty>(),
+    agentMerge: method<ItemRef & Partial<AgentMergeOptions> & { sessionID: string; directory: string }, AgentMergeJob>(),
+    stopAgentMerge: method<ItemRef, Empty>(),
+    agentMergeJobs: method<Empty, { jobs: AgentMergeJob[] }>(),
+    resolveRepo: method<{ repo: string }, { directory: string | null; cloneTarget: string }>(),
+    cloneRepo: method<{ repo: string }, { directory: string }>(),
+  },
+  events: {
+    changed: { schema: shape<ChangedEvent>() },
+    agentMerge: { schema: shape<AgentMergeEvent>() },
+  },
+})
+
+export type GitHubApp = typeof GitHubApp
+
+/** The message of an error thrown by an RPC call or by any other code. */
+export function errorMessage(error: unknown): string {
+  if (error && typeof error === "object" && "message" in error && typeof error.message === "string") return error.message
+  return String(error)
+}
+
+/** The code of a `failed` RPC error, such as `repo_not_found`. */
+export function errorCode(error: unknown): string | undefined {
+  if (!error || typeof error !== "object" || !("data" in error)) return undefined
+  const data = (error as { data?: { code?: unknown } }).data
+  return typeof data?.code === "string" ? data.code : undefined
+}

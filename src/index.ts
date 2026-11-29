@@ -1,0 +1,567 @@
+import { existsSync } from "node:fs"
+import { Plugin } from "@opencode/plugin"
+import { GitHubApp, errorMessage } from "./rpc"
+import type {
+  AgentMergeJob,
+  BranchStatus,
+  ChangedEvent,
+  Inbox,
+  ItemRef,
+  PromptIntent,
+  SessionLink,
+  SessionMode,
+  Settings,
+} from "./shared/types"
+import { itemKey } from "./shared/types"
+import { AgentMerge } from "./server/agent-merge"
+import { CommandError, gh, git, gitOk, setGhOverride } from "./server/exec"
+import * as github from "./server/github"
+import { AUTOPILOT_SYSTEM, feedbackPrompt, fixChecksPrompt, issuePrompt, openThreads, pullReviewPrompt, pullWorkPrompt } from "./server/prompts"
+import { clone, cloneTarget, currentBranch, expandHome, forgetScan, remotes, repoOf } from "./server/repos"
+import { allLinks, findLocal, getLink, rememberCheckout, setLink, start } from "./server/workspace"
+
+type Context = Plugin.Context
+type Json = Parameters<Context["storage"]["set"]>[1]
+
+/** Distinguishes this module's code from an earlier copy that is still loaded during a hot reload. */
+const BUILD = `${Date.now()}-${Math.random()}`
+
+type Shared = {
+  contexts: Context[]
+  emitters: Array<(event: { name: "changed"; data: ChangedEvent } | { name: "agentMerge"; data: { job: AgentMergeJob } }) => void>
+  runner?: AgentMerge
+  runnerBuild?: string
+  settings?: Settings
+  inbox?: { value: Omit<Inbox, "links" | "fetchedAt">; at: number }
+  inboxPending?: Promise<unknown>
+  branches: Map<string, { value: BranchStatus; at: number }>
+}
+
+const shared: Shared = ((globalThis as Record<symbol, unknown>)[Symbol.for("opencode-github-app.shared")] ??= {
+  contexts: [],
+  emitters: [],
+  branches: new Map(),
+}) as Shared
+
+const live = () => shared.contexts.at(-1)
+
+function emit(name: "changed", data: ChangedEvent): void
+function emit(name: "agentMerge", data: { job: AgentMergeJob }): void
+function emit(name: "changed" | "agentMerge", data: ChangedEvent | { job: AgentMergeJob }) {
+  shared.emitters.at(-1)?.({ name, data } as Parameters<Shared["emitters"][number]>[0])
+}
+
+function invalidate(event: ChangedEvent) {
+  if (event.scope === "inbox" || event.scope === "pull") shared.inbox = undefined
+  if (event.directory) shared.branches.delete(event.directory)
+  if (event.scope === "pull" || event.scope === "branch") shared.branches.clear()
+  emit("changed", event)
+}
+
+function defaults(options: Readonly<Record<string, unknown>>): Settings {
+  const roots = ["~/code", "~/Developer", "~/src", "~/dev", "~/projects", "~/Projects", "~/GitHub", "~/git", "~/repos", "~/workspace", "~/Documents"]
+  const cloneRoot = ["~/code", "~/Developer", "~/src", "~/dev", "~/projects"].find((root) => existsSync(expandHome(root))) ?? "~/Documents/GitHub"
+  const base: Settings = {
+    searchRoots: roots,
+    cloneRoot,
+    branchPrefix: "issue-",
+    sessionAgent: "build",
+    pollSeconds: 60,
+    mergeMethod: "squash",
+    maxAttempts: 5,
+    deleteBranch: true,
+  }
+  return sanitize(base, options as Partial<Settings>)
+}
+
+function sanitize(base: Settings, patch: Partial<Settings>): Settings {
+  const next = { ...base }
+  if (Array.isArray(patch.searchRoots)) next.searchRoots = patch.searchRoots.filter((root) => typeof root === "string" && root.trim())
+  if (typeof patch.cloneRoot === "string" && patch.cloneRoot.trim()) next.cloneRoot = patch.cloneRoot.trim()
+  if (typeof patch.branchPrefix === "string") next.branchPrefix = patch.branchPrefix.trim()
+  if (patch.sessionAgent === "build" || patch.sessionAgent === "plan" || patch.sessionAgent === "autopilot") next.sessionAgent = patch.sessionAgent
+  if (typeof patch.pollSeconds === "number" && patch.pollSeconds >= 20) next.pollSeconds = Math.round(patch.pollSeconds)
+  if (patch.mergeMethod === "squash" || patch.mergeMethod === "merge" || patch.mergeMethod === "rebase") next.mergeMethod = patch.mergeMethod
+  if (typeof patch.maxAttempts === "number" && patch.maxAttempts >= 1) next.maxAttempts = Math.round(patch.maxAttempts)
+  if (typeof patch.deleteBranch === "boolean") next.deleteBranch = patch.deleteBranch
+  return next
+}
+
+async function loadSettings(ctx: Context) {
+  if (shared.settings) return shared.settings
+  const stored = await ctx.storage.get("settings")
+  shared.settings = sanitize(defaults(ctx.options), (stored && typeof stored === "object" ? stored : {}) as Partial<Settings>)
+  return shared.settings
+}
+
+async function saveSettings(ctx: Context, patch: Partial<Settings>) {
+  const next = sanitize(await loadSettings(ctx), patch)
+  await ctx.storage.set("settings", next as unknown as Json)
+  shared.settings = next
+  forgetScan()
+  emit("changed", { scope: "settings" })
+  return next
+}
+
+/** Fills in the session of links whose session was started from a draft, and drops links to deleted worktrees. */
+async function resolveLinks(ctx: Context, links: Record<string, SessionLink>) {
+  const resolved: Record<string, SessionLink> = {}
+  let lookups = 0
+  for (const [key, link] of Object.entries(links)) {
+    if (!existsSync(link.directory)) continue
+    if (!link.sessionID && lookups < 20) {
+      lookups++
+      const page = await ctx.session.list({ directory: link.directory, limit: 1, order: "desc" }).catch(() => undefined)
+      const session = page?.data[0]
+      if (session) {
+        link.sessionID = session.id
+        const [repo, number] = key.split("#")
+        await setLink(ctx, { repo, number: Number(number) }, link)
+      }
+    }
+    resolved[key] = link
+  }
+  return resolved
+}
+
+async function inbox(ctx: Context, refresh?: boolean): Promise<Inbox> {
+  if (refresh || !shared.inbox || Date.now() - shared.inbox.at > 60_000) {
+    shared.inboxPending ??= github
+      .inbox()
+      .then((value) => {
+        shared.inbox = { value, at: Date.now() }
+      })
+      .finally(() => {
+        shared.inboxPending = undefined
+      })
+    await shared.inboxPending
+  }
+  const cached = shared.inbox!
+  return { ...cached.value, links: await resolveLinks(ctx, await allLinks(ctx)), fetchedAt: cached.at }
+}
+
+async function branchStatus(directory: string, refresh?: boolean): Promise<BranchStatus> {
+  const cached = shared.branches.get(directory)
+  if (!refresh && cached && Date.now() - cached.at < 45_000) return cached.value
+  let value: BranchStatus
+  const context = existsSync(directory) ? await repoOf(directory) : undefined
+  if (!context) value = { directory }
+  else {
+    const [branch, base] = await Promise.all([currentBranch(directory), github.defaultBranch(context.repo).catch(() => undefined)])
+    try {
+      const pull = branch && branch !== base ? await github.pullForBranch(context.candidates, branch, context.owners) : undefined
+      const agentMerge = pull ? await shared.runner?.get(pull) : undefined
+      value = { directory, repo: pull?.repo ?? context.repo, branch, defaultBranch: base, pull, agentMerge }
+    } catch (error) {
+      value = { directory, repo: context.repo, branch, defaultBranch: base, error: errorMessage(error) }
+    }
+  }
+  shared.branches.set(directory, { value, at: Date.now() })
+  return value
+}
+
+async function pushRemote(directory: string, branch: string) {
+  return (
+    (await gitOk(directory, ["config", `branch.${branch}.pushRemote`])) ||
+    (await gitOk(directory, ["config", "remote.pushDefault"])) ||
+    (await gitOk(directory, ["config", `branch.${branch}.remote`])) ||
+    (await repoOf(directory))?.remote ||
+    "origin"
+  )
+}
+
+async function draftPull(ctx: Context, directory: string) {
+  const context = await repoOf(directory)
+  if (!context) throw new CommandError("This folder isn't a GitHub repository", "not_github")
+  const branch = await currentBranch(directory)
+  const base = await github.defaultBranch(context.repo)
+  if (!branch || branch === base) throw new CommandError(`Switch to a feature branch first: you're on ${branch ?? "a detached HEAD"}`, "no_branch")
+  const remote = (await remotes(directory)).find((item) => item.repo === context.repo)?.name ?? context.remote
+  await git(directory, ["fetch", remote, base], { timeout: 120_000 }).catch(() => undefined)
+  const range = `${remote}/${base}...HEAD`
+  const [log, stat] = await Promise.all([
+    gitOk(directory, ["log", "--reverse", "--format=- %s%n%b", `${remote}/${base}..HEAD`]),
+    gitOk(directory, ["diff", "--stat", range]),
+  ])
+  const subjects = (log ?? "")
+    .split("\n")
+    .filter((line) => line.startsWith("- "))
+    .map((line) => line.slice(2))
+  const links = await allLinks(ctx)
+  const issue = Object.entries(links).find(([key, link]) => link.directory === directory && key.startsWith(`${context.repo}#`))
+  const closes = issue ? `\n\nCloses #${issue[0].split("#")[1]}` : ""
+  const fallback = {
+    title: subjects.at(-1) ?? branch.replace(/[-_/]+/g, " "),
+    body: `${subjects.map((subject) => `- ${subject}`).join("\n")}${closes}`.trim(),
+  }
+  const diff = (await gitOk(directory, ["diff", range]))?.slice(0, 24_000) ?? ""
+  try {
+    const generated = await ctx.experimental.generate.text({
+      prompt: [
+        "Write a GitHub pull request title and description for the change below.",
+        'Answer with JSON only: {"title": string, "body": string}.',
+        "The title is imperative, under 70 characters, and may use a conventional commit prefix if the commits do.",
+        "The body is Markdown: a short summary paragraph, then a bulleted list of the notable changes, then how it was tested if the commits say. Don't invent facts.",
+        `Commits:\n${log ?? ""}`,
+        `Diff stat:\n${stat ?? ""}`,
+        `Diff (may be truncated):\n${diff}`,
+      ].join("\n\n"),
+    })
+    const json = generated.text.match(/\{[\s\S]*\}/)?.[0]
+    const parsed = json ? (JSON.parse(json) as { title?: unknown; body?: unknown }) : {}
+    if (typeof parsed.title === "string" && parsed.title.trim()) {
+      return {
+        title: parsed.title.trim(),
+        body: `${typeof parsed.body === "string" ? parsed.body.trim() : fallback.body}${closes && !String(parsed.body).includes("Closes #") ? closes : ""}`,
+        base,
+        branch,
+        repo: context.repo,
+      }
+    }
+  } catch {}
+  return { ...fallback, base, branch, repo: context.repo }
+}
+
+async function createPull(
+  ctx: Context,
+  input: { directory: string; title: string; body: string; base?: string; draft?: boolean },
+) {
+  const context = await repoOf(input.directory)
+  if (!context) throw new CommandError("This folder isn't a GitHub repository", "not_github")
+  const branch = await currentBranch(input.directory)
+  const base = input.base ?? (await github.defaultBranch(context.repo))
+  if (!branch || branch === base) throw new CommandError("Switch to a feature branch before opening a pull request", "no_branch")
+  if (!input.title.trim()) throw new CommandError("The pull request needs a title", "invalid")
+  const remote = await pushRemote(input.directory, branch)
+  await git(input.directory, ["push", "--set-upstream", remote, `HEAD:refs/heads/${branch}`], { timeout: 180_000 })
+  const pushRepo = (await remotes(input.directory)).find((item) => item.name === remote)?.repo ?? context.repo
+  const head = pushRepo === context.repo ? branch : `${pushRepo.split("/")[0]}:${branch}`
+  const args = ["pr", "create", "--repo", context.repo, "--base", base, "--head", head, "--title", input.title, "--body", input.body]
+  if (input.draft) args.push("--draft")
+  const output = await gh(args, { cwd: input.directory, timeout: 120_000 })
+  const url = output.trim().split("\n").at(-1) ?? ""
+  const number = Number(url.match(/\/pull\/(\d+)/)?.[1])
+  if (!number) throw new CommandError(`gh didn't return a pull request URL: ${output.trim()}`, "command_failed")
+  const sessions = await ctx.session.list({ directory: input.directory, limit: 1, order: "desc" }).catch(() => undefined)
+  await setLink(ctx, { repo: context.repo, number }, {
+    directory: input.directory,
+    branch,
+    sessionID: sessions?.data[0]?.id,
+    updatedAt: Date.now(),
+  })
+  invalidate({ scope: "pull", repo: context.repo, number, directory: input.directory })
+  return { number, url, repo: context.repo }
+}
+
+async function buildPrompt(ref: ItemRef & { intent: PromptIntent; directory?: string }) {
+  const pull = await github.pullDetail(ref)
+  const directory = ref.directory
+  let push = "git push"
+  if (directory) {
+    const branch = await currentBranch(directory)
+    if (branch && branch !== pull.headRef) push = `git push ${(await gitOk(directory, ["config", `branch.${branch}.remote`])) || "origin"} HEAD:${pull.headRef}`
+  }
+  switch (ref.intent) {
+    case "fix-checks":
+      return fixChecksPrompt(pull, await github.failedLogs(ref.repo, pull.checkRuns), push)
+    case "address-feedback": {
+      const reviews = pull.timeline.filter((entry) => entry.type === "review" && entry.state === "CHANGES_REQUESTED")
+      return feedbackPrompt(pull, openThreads(pull), reviews, push)
+    }
+    case "review":
+      return pullReviewPrompt(pull)
+    case "continue":
+      return pullWorkPrompt(pull, { branch: pull.headRef, push })
+  }
+}
+
+function codeOf(error: unknown) {
+  return error instanceof CommandError ? error.code : "error"
+}
+
+/** RPC values must be JSON: drop undefined fields. */
+function plain<T>(value: T): T {
+  return JSON.parse(JSON.stringify(value)) as T
+}
+
+async function guard<T, E>(
+  context: { error: (type: "failed", message: string, data: { code: string }) => E },
+  fn: () => Promise<T>,
+): Promise<T | E> {
+  try {
+    return plain(await fn())
+  } catch (error) {
+    return context.error("failed", errorMessage(error), { code: codeOf(error) })
+  }
+}
+
+async function sessionDirectory(ctx: Context, sessionID: string) {
+  const session = await ctx.session.get({ sessionID })
+  return session.location.directory as string
+}
+
+async function note(ctx: Context, sessionID: string, text: string) {
+  await ctx.session.synthetic({ sessionID, text, description: "GitHub", resume: false }).catch(() => undefined)
+}
+
+export default Plugin.define({
+  id: "github-app",
+  async setup(ctx) {
+    shared.contexts.push(ctx)
+    if (typeof ctx.options.gh === "string") setGhOverride(ctx.options.gh)
+
+    const registration = await ctx.rpc.register(GitHubApp, {
+      status: async (_input, context) =>
+        guard(context, async () => {
+          try {
+            const status = await github.ghStatus()
+            return { ok: true, gh: status.path, version: status.version, user: status.user }
+          } catch (error) {
+            return { ok: false, error: errorMessage(error) }
+          }
+        }),
+      settings: async (_input, context) => guard(context, () => loadSettings(ctx)),
+      updateSettings: async (input, context) => guard(context, () => saveSettings(ctx, input)),
+      inbox: async (input, context) => guard(context, () => inbox(ctx, input.refresh)),
+      search: async (input, context) => guard(context, async () => ({ items: await github.search(input.query, input.repo) })),
+      repository: async (input, context) =>
+        guard(context, async () => {
+          const repo = await repoOf(input.directory)
+          if (!repo) throw new CommandError("This folder isn't a GitHub repository", "not_github")
+          const overview = await github.repository(repo.repo)
+          const links = await resolveLinks(ctx, await allLinks(ctx))
+          return {
+            repo: repo.repo,
+            directory: input.directory,
+            ...overview,
+            links: Object.fromEntries(Object.entries(links).filter(([key]) => key.startsWith(`${repo.repo}#`))),
+          }
+        }),
+      branch: async (input, context) => guard(context, () => branchStatus(input.directory, input.refresh)),
+      pull: async (input, context) =>
+        guard(context, async () => {
+          const [pull, link, agentMerge] = await Promise.all([
+            github.pullDetail(input),
+            getLink(ctx, input),
+            shared.runner?.get(input),
+          ])
+          return { ...pull, link: link && existsSync(link.directory) ? link : undefined, agentMerge }
+        }),
+      pullFiles: async (input, context) => guard(context, () => github.pullFiles(input)),
+      issue: async (input, context) =>
+        guard(context, async () => {
+          const [issue, link] = await Promise.all([github.issueDetail(input), getLink(ctx, input)])
+          return { ...issue, link: link && existsSync(link.directory) ? link : undefined }
+        }),
+      review: async (input, context) =>
+        guard(context, async () => {
+          if (input.event !== "APPROVE" && !input.body.trim() && !input.comments.length)
+            throw new CommandError("Write a comment before submitting the review", "invalid")
+          const result = await github.submitReview(input, input.event, input.body, input.comments)
+          invalidate({ scope: "pull", repo: input.repo, number: input.number })
+          return result
+        }),
+      comment: async (input, context) =>
+        guard(context, async () => {
+          if (!input.body.trim()) throw new CommandError("The comment is empty", "invalid")
+          const result = await github.addComment(input, input.body)
+          invalidate({ scope: "pull", repo: input.repo, number: input.number })
+          return result
+        }),
+      merge: async (input, context) =>
+        guard(context, async () => {
+          const settings = await loadSettings(ctx)
+          const result = await github.mergePull(input, input.method, {
+            deleteBranch: input.deleteBranch ?? settings.deleteBranch,
+            auto: input.auto,
+          })
+          invalidate({ scope: "pull", repo: input.repo, number: input.number })
+          return result
+        }),
+      draftPull: async (input, context) => guard(context, () => draftPull(ctx, input.directory)),
+      createPull: async (input, context) => guard(context, () => createPull(ctx, input)),
+      start: async (input, context) =>
+        guard(context, async () => {
+          const result = await start(ctx, input, await loadSettings(ctx))
+          invalidate({ scope: "inbox", repo: input.repo, number: input.number })
+          return result
+        }),
+      prompt: async (input, context) => guard(context, async () => ({ prompt: await buildPrompt(input) })),
+      send: async (input, context) =>
+        guard(context, async () => {
+          await ctx.session.prompt({ sessionID: input.sessionID, text: input.text })
+          return {}
+        }),
+      agentMerge: async (input, context) =>
+        guard(context, async () => {
+          if (!shared.runner) throw new CommandError("Agent Merge isn't running", "unavailable")
+          const job = await shared.runner.enable(input)
+          shared.branches.delete(input.directory)
+          return job
+        }),
+      stopAgentMerge: async (input, context) =>
+        guard(context, async () => {
+          await shared.runner?.disable(input)
+          shared.branches.clear()
+          return {}
+        }),
+      agentMergeJobs: async (_input, context) => guard(context, async () => ({ jobs: (await shared.runner?.list()) ?? [] })),
+      resolveRepo: async (input, context) =>
+        guard(context, async () => {
+          const settings = await loadSettings(ctx)
+          return {
+            directory: (await findLocal(ctx, input.repo, settings)) ?? null,
+            cloneTarget: cloneTarget(input.repo, settings.cloneRoot),
+          }
+        }),
+      cloneRepo: async (input, context) =>
+        guard(context, async () => {
+          const settings = await loadSettings(ctx)
+          const directory = (await findLocal(ctx, input.repo, settings)) ?? (await clone(input.repo, settings.cloneRoot))
+          await ctx.storage.set(`repo/${input.repo}`, directory)
+          return { directory }
+        }),
+    })
+
+    const emitter: Shared["emitters"][number] = (event) => {
+      void registration.events.emit(event.name, plain(event.data) as never).catch(() => undefined)
+    }
+    shared.emitters.push(emitter)
+
+    if (!shared.runner || shared.runnerBuild !== BUILD) {
+      shared.runner?.stop()
+      shared.runner = new AgentMerge(
+        live,
+        async () => (live() ? loadSettings(live()!) : defaults({})),
+        (job) => {
+          if (job.directory) shared.branches.delete(job.directory)
+          if (job.status === "merged") shared.inbox = undefined
+          emit("agentMerge", { job })
+        },
+      )
+      shared.runnerBuild = BUILD
+      shared.runner.start()
+    }
+
+    await ctx.agent.transform((editor) => {
+      const build = editor.get("build")
+      editor.update("autopilot", (agent) => {
+        agent.name = "Autopilot" as typeof agent.name
+        agent.description = "Works on its own until the task is done: never stops to ask questions."
+        agent.mode = "primary"
+        agent.hidden = false
+        agent.system = AUTOPILOT_SYSTEM
+        agent.permissions = [
+          ...(build?.permissions ?? [{ action: "*", resource: "*", effect: "allow" as const }]),
+          { action: "question", resource: "*", effect: "deny" as const },
+        ]
+      })
+    })
+
+    const requirePull = async (sessionID: string) => {
+      const directory = await sessionDirectory(ctx, sessionID)
+      const status = await branchStatus(directory, true)
+      if (!status.pull) throw new CommandError(`No open pull request for ${status.branch ? `branch ${status.branch}` : "this session"}`, "no_pull")
+      return { directory, status, pull: status.pull }
+    }
+
+    const command = (
+      name: string,
+      description: string,
+      run: (sessionID: string, text: string, delivery: "steer" | "queue") => Promise<void>,
+    ) => ({
+      name,
+      description,
+      execute: async (input: { sessionID: string; prompt: { text: string }; delivery: "steer" | "queue" }) => {
+        try {
+          await run(input.sessionID, input.prompt.text.trim(), input.delivery)
+        } catch (error) {
+          await note(ctx, input.sessionID, `GitHub: ${errorMessage(error)}`)
+        }
+      },
+    })
+
+    await ctx.command.transform((editor) => {
+      editor.add(
+        command("github-fix-checks", "Ask the agent to fix the failing checks of this branch's pull request", async (sessionID, _text, delivery) => {
+          const { directory, pull } = await requirePull(sessionID)
+          const text = await buildPrompt({ repo: pull.repo, number: pull.number, intent: "fix-checks", directory })
+          await ctx.session.prompt({ sessionID, text, delivery })
+        }),
+      )
+      editor.add(
+        command("github-address-feedback", "Ask the agent to address the review comments on this branch's pull request", async (sessionID, _text, delivery) => {
+          const { directory, pull } = await requirePull(sessionID)
+          const text = await buildPrompt({ repo: pull.repo, number: pull.number, intent: "address-feedback", directory })
+          await ctx.session.prompt({ sessionID, text, delivery })
+        }),
+      )
+      editor.add(
+        command("github-review", "Review this branch's pull request, or #number, with the agent", async (sessionID, text, delivery) => {
+          const directory = await sessionDirectory(ctx, sessionID)
+          const number = Number(text.match(/#?(\d+)/)?.[1])
+          const repo = (await repoOf(directory))?.repo
+          const ref = number && repo ? { repo, number } : (await requirePull(sessionID)).pull
+          const prompt = await buildPrompt({ repo: ref.repo, number: ref.number, intent: "review", directory })
+          await ctx.session.prompt({ sessionID, text: prompt, delivery })
+        }),
+      )
+      editor.add(
+        command("github-create-pr", "Push this branch and open a pull request with a generated description (add 'draft' for a draft)", async (sessionID, text) => {
+          const directory = await sessionDirectory(ctx, sessionID)
+          const draft = await draftPull(ctx, directory)
+          const created = await createPull(ctx, { directory, title: draft.title, body: draft.body, base: draft.base, draft: /\bdraft\b/i.test(text) })
+          await note(ctx, sessionID, `Opened pull request ${created.repo}#${created.number}: ${created.url}`)
+        }),
+      )
+      editor.add(
+        command("github-agent-merge", "Turn on Agent Merge for this branch's pull request ('off' turns it off)", async (sessionID, text) => {
+          const { directory, pull } = await requirePull(sessionID)
+          if (/\boff\b/i.test(text)) {
+            await shared.runner?.disable(pull)
+            await note(ctx, sessionID, `Agent Merge is off for ${pull.repo}#${pull.number}.`)
+            return
+          }
+          const job = await shared.runner!.enable({ repo: pull.repo, number: pull.number, sessionID, directory })
+          await note(ctx, sessionID, `Agent Merge is on for ${pull.repo}#${pull.number}: it fixes failing checks and review feedback in this session, then merges with ${job.method} when everything passes.`)
+        }),
+      )
+      editor.add(
+        command("github-issue", "Bring a GitHub issue (#number or URL) into this session", async (sessionID, text, delivery) => {
+          const directory = await sessionDirectory(ctx, sessionID)
+          const url = text.match(/github\.com\/([^/\s]+\/[^/\s]+)\/issues\/(\d+)/)
+          const repo = url?.[1] ?? (await repoOf(directory))?.repo
+          const number = Number(url?.[2] ?? text.match(/#?(\d+)/)?.[1])
+          if (!repo || !number) throw new CommandError("Give an issue number, like /github-issue 42", "invalid")
+          const issue = await github.issueDetail({ repo, number })
+          const branch = (await currentBranch(directory)) ?? "HEAD"
+          await ctx.session.prompt({ sessionID, text: issuePrompt(issue, { branch, base: branch }), delivery })
+          await setLink(ctx, { repo, number }, { directory, branch, sessionID, updatedAt: Date.now() })
+        }),
+      )
+    })
+
+    await ctx.session.hook("experimental.idle", async ({ sessionID }) => {
+      await shared.runner?.poke(sessionID)
+      const directory = await sessionDirectory(ctx, sessionID).catch(() => undefined)
+      if (directory && shared.branches.has(directory)) {
+        shared.branches.delete(directory)
+        emit("changed", { scope: "branch", directory })
+      }
+    })
+
+    void rememberCheckout(ctx, ctx.location.project.canonical).catch(() => undefined)
+
+    return async () => {
+      shared.contexts = shared.contexts.filter((item) => item !== ctx)
+      shared.emitters = shared.emitters.filter((item) => item !== emitter)
+      if (!shared.contexts.length) {
+        shared.runner?.stop()
+        shared.runner = undefined
+        shared.runnerBuild = undefined
+      }
+    }
+  },
+})
+
+export type { SessionMode }
