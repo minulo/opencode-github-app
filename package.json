@@ -4,6 +4,9 @@
   "description": "The GitHub Copilot app experience for OpenCode: My Work, issues and PRs, reviews, CI, and Agent Merge.",
   "type": "module",
   "license": "MIT",
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  },
   "exports": {
     ".": "./src/index.ts",
     "./tui": "./src/tui.tsx",
@@ -15,10 +18,13 @@
     "dist"
   ],
   "scripts": {
-    "build": "vite build",
+    "setup": "npm install && npm run build && node scripts/setup-hint.mjs",
     "dev": "vite build --watch",
+    "check": "npm run lint:docs && npm run typecheck && npm test && npm run build",
+    "build": "vite build",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "test": "vitest run"
+    "test": "vitest run",
+    "lint:docs": "markdownlint-cli2"
   },
   "dependencies": {
     "@opencode/plugin": "2.4.1"
@@ -35,6 +41,7 @@
     "@standard-schema/spec": "^1.1.0",
     "@types/node": "24.12.2",
     "jsdom": "31.0.1",
+    "markdownlint-cli2": "0.24.2",
     "solid-js": "1.9.17",
     "typescript": "5.9.3",
     "vite": "7.3.7",
