@@ -50,10 +50,12 @@
 ### Task 1: View model
 
 **Files:**
+
 - Create: `src/gui/model.ts`
 - Test: `test/model.test.ts`
 
 **Interfaces:**
+
 - Produces:
   - `type SessionNode = SessionEntry & { pull?: PullSummary }`
   - `type Folder = { repo: string; entry?: RepoEntry; sessions: SessionNode[] }`
@@ -70,9 +72,11 @@
 ### Task 2: Hub state
 
 **Files:**
+
 - Modify: `src/gui/state.ts`
 
 **Interfaces:**
+
 - Consumes: `ListView` from Task 1.
 - Produces on the state object: `lists: Record<string, { items: Item[]; at: number } | { error: string; at: number }>`, `listLoading(key: string): boolean`, `loadList(kind: "pull" | "issue", view: ListView, refresh?: boolean): Promise<void>` (key is `` `${kind}/${view.id}` ``, calls `gh().search({ query: view.query })`, keeps items of that kind), and `openWork(): void` (opens the hub tab of the current session, or the dialog when there is none).
 - Removes: `dockOpen`, `setDockOpen`, `toggleDock`.
@@ -82,12 +86,14 @@
 ### Task 3: Hub component
 
 **Files:**
+
 - Create: `src/gui/hub.tsx` (takes over the rows, repository detail and notifications dialog from `src/gui/dock.tsx`)
 - Delete: `src/gui/dock.tsx`
 - Modify: `src/gui/actions.tsx` (add `newIssue(ctx: Ctx, repo?: string): void`, a dialog over the existing `createIssue` RPC)
 - Modify: `src/gui/style.css` (remove `.gha-dock-host`, `.gha-dock-resize` and the dock width variable; add hub navigation and tree rules)
 
 **Interfaces:**
+
 - Consumes: `sessionTree`, `PULL_VIEWS`, `ISSUE_VIEWS` (Task 1); `lists`, `loadList`, `listLoading` (Task 2).
 - Produces: `Hub(props: { onOpen: (item: Item) => void }): JSX.Element`.
 
@@ -100,6 +106,7 @@
 ### Task 4: Panel wiring
 
 **Files:**
+
 - Modify: `src/gui/window.tsx`
 
 - [ ] **Step 1:** List the hub as tab `work` in the existing `Panel` (`pinned: true`, `closable: false`) and render `Hub` for it. The panel keeps `wide: true` and sets no width of its own, because pull request diffs share the panel and want the room.
