@@ -7,6 +7,8 @@ import { relativeTime, repoName } from "../shared/format"
 import type { definition } from "./definition"
 import { newIssue, newSession, pinRepo } from "./actions"
 import { ISSUE_VIEWS, PULL_VIEWS, sessionTree, type Folder, type ListView, type SessionNode } from "./model"
+import { NavArrows } from "./navbar"
+import { remember } from "./remember"
 import { useState } from "./state"
 import { Chips, ItemRow, JobRow } from "./work"
 
@@ -15,21 +17,6 @@ type HubView = "sessions" | "pulls" | "issues"
 const VIEW_LABELS: Record<HubView, string> = { sessions: "Sessions", pulls: "Pull requests", issues: "Issues" }
 
 const ACTIVE_JOBS = new Set(["watching", "fixing", "waiting-review", "ready", "merging", "blocked"])
-
-/** A choice the hub remembers between windows and restarts. Storage can be unavailable, so it never throws. */
-function remembered(key: string) {
-  try {
-    return localStorage.getItem(key) ?? undefined
-  } catch {
-    return undefined
-  }
-}
-
-function remember(key: string, value: string) {
-  try {
-    localStorage.setItem(key, value)
-  } catch {}
-}
 
 function Badge(props: { children: JSX.Element; tone?: string }) {
   return <span class={`gha-chip${props.tone ? ` gha-chip-${props.tone}` : ""}`}>{props.children}</span>
@@ -179,185 +166,7 @@ function RepoGroup(props: { title: string; repos: RepoEntry[]; empty?: string; o
   )
 }
 
-function RepoDetail(props: { repo: RepoEntry; onBack: () => void; onOpen: (repo: RepoEntry) => void }) {
-  const ctx = usePlugin<typeof definition>()
-  const state = useState()
-  const ui = ctx.ui
-  const [busy, setBusy] = createSignal(false)
-  const data = () => {
-    const value = state.repoItems[props.repo.repo]
-    return value && "pulls" in value ? value : undefined
-  }
-  const error = () => {
-    const value = state.repoItems[props.repo.repo]
-    return value && "error" in value ? value.error : undefined
-  }
-  const sessions = () => state.sessions().filter((session) => session.repo === props.repo.repo)
-
-  onMount(() => {
-    void state.loadRepoItems(props.repo.repo)
-    void state.loadSessions()
-  })
-
-  const clone = async () => {
-    setBusy(true)
-    try {
-      const found = await state.gh().resolveRepo({ repo: props.repo.repo })
-      const ok = await ctx.dialogs.confirm({
-        title: `Clone ${props.repo.repo}?`,
-        description: `Clone it into ${found.cloneTarget}?`,
-        confirm: "Clone",
-      })
-      if (!ok) return
-      await state.gh().cloneRepo({ repo: props.repo.repo })
-      void state.loadRepositories(true)
-      ctx.toast.show({ variant: "success", title: `Cloned ${props.repo.repo}` })
-    } catch (cause) {
-      ctx.toast.show({ variant: "error", title: "Couldn't clone the repository", description: errorMessage(cause) })
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <div class="gha-hub-detail">
-      <div class="gha-hub-detail-header">
-        <ui.Button variant="ghost" size="small" icon="arrow-left" onClick={props.onBack}>
-          Sessions
-        </ui.Button>
-        <span class="gha-spacer" />
-        <ui.IconButton
-          icon="refresh"
-          label="Refresh"
-          variant="ghost"
-          size="small"
-          busy={state.sessionsLoading()}
-          onClick={() => {
-            void state.loadRepoItems(props.repo.repo, true)
-            void state.loadSessions(true)
-            void state.loadRepositories(true)
-          }}
-        />
-      </div>
-      <div class="gha-scroll">
-        <div class="gha-repo-hero">
-          <div class="gha-repo-hero-title">
-            <ui.Icon name={props.repo.isPrivate ? "lock" : "folder"} />
-            <span class="gha-ellipsis">{props.repo.repo}</span>
-            <Show when={props.repo.pinned}>
-              <span class="gha-pin" title="Pinned">
-                <ui.Icon name="check" size="small" />
-              </span>
-            </Show>
-          </div>
-          <Show when={props.repo.description}>
-            <p class="gha-repo-description">{props.repo.description}</p>
-          </Show>
-          <div class="gha-row-meta">
-            <Show when={props.repo.local}>
-              <Badge tone="local">local</Badge>
-            </Show>
-            <Show when={props.repo.isPrivate}>
-              <Badge>private</Badge>
-            </Show>
-            <Show when={props.repo.isFork}>
-              <Badge>fork</Badge>
-            </Show>
-            <Show when={props.repo.defaultBranch}>
-              <span class="gha-mono">{props.repo.defaultBranch}</span>
-            </Show>
-            <Show when={props.repo.permission}>
-              <span>· {props.repo.permission?.toLowerCase()}</span>
-            </Show>
-          </div>
-          <Show when={props.repo.local}>
-            <div class="gha-repo-path gha-mono gha-ellipsis" title={props.repo.local!.directory}>
-              {props.repo.local!.directory}
-              <Show when={props.repo.local!.branch}> · {props.repo.local!.branch}</Show>
-            </div>
-          </Show>
-          <div class="gha-actions">
-            <Show
-              when={props.repo.local}
-              fallback={
-                <ui.Button size="small" icon="download" busy={busy()} onClick={() => void clone()}>
-                  Clone
-                </ui.Button>
-              }
-            >
-              <ui.Button size="small" variant="contrast" icon="new-session" onClick={() => newSession(ctx, props.repo.repo)}>
-                New session
-              </ui.Button>
-            </Show>
-            <ui.Button size="small" icon="square-arrow-top-right" onClick={() => ctx.system.openExternal(props.repo.url)}>
-              GitHub
-            </ui.Button>
-            <ui.Button size="small" variant="ghost" icon="check" onClick={() => void pinRepo(ctx, props.repo.repo, !props.repo.pinned)}>
-              {props.repo.pinned ? "Unpin" : "Pin"}
-            </ui.Button>
-          </div>
-        </div>
-
-        <Show when={error()}>
-          <div class="gha-error">
-            <strong>Couldn't load {props.repo.repo}.</strong>
-            <span>{error()}</span>
-            <ui.Button size="small" onClick={() => void state.loadRepoItems(props.repo.repo, true)}>
-              Try again
-            </ui.Button>
-          </div>
-        </Show>
-
-        <Show when={sessions().length > 0}>
-          <section class="gha-section">
-            <div class="gha-section-header gha-section-header-static">
-              <span class="gha-section-title">Sessions</span>
-              <span class="gha-count">{sessions().length}</span>
-            </div>
-            <div class="gha-list">
-              <For each={sessions()}>{(session) => <SessionRow session={session} />}</For>
-            </div>
-          </section>
-        </Show>
-
-        <Show when={data()} fallback={<Show when={!error()}>{<div class="gha-empty gha-center"><ctx.ui.Loader size="large" /></div>}</Show>}>
-          {(value) => (
-            <>
-              <Show when={value().pulls.length > 0} fallback={<div class="gha-empty">No open pull requests.</div>}>
-                <section class="gha-section">
-                  <div class="gha-section-header gha-section-header-static">
-                    <span class="gha-section-title">Pull requests</span>
-                    <span class="gha-count">{value().pulls.length}</span>
-                  </div>
-                  <div class="gha-list">
-                    <For each={value().pulls}>
-                      {(item) => <ItemRow item={item as Item} showRepo={false} onOpen={(picked) => state.openPull(picked)} />}
-                    </For>
-                  </div>
-                </section>
-              </Show>
-              <Show when={value().issues.length > 0}>
-                <section class="gha-section">
-                  <div class="gha-section-header gha-section-header-static">
-                    <span class="gha-section-title">Issues</span>
-                    <span class="gha-count">{value().issues.length}</span>
-                  </div>
-                  <div class="gha-list">
-                    <For each={value().issues}>
-                      {(item) => <ItemRow item={item as Item} showRepo={false} onOpen={(picked) => state.openIssue(picked)} />}
-                    </For>
-                  </div>
-                </section>
-              </Show>
-            </>
-          )}
-        </Show>
-      </div>
-    </div>
-  )
-}
-
-function SessionRow(props: { session: SessionNode; showRepo?: boolean }) {
+export function SessionRow(props: { session: SessionNode; showRepo?: boolean }) {
   const ctx = usePlugin<typeof definition>()
   const state = useState()
   return (
@@ -387,7 +196,7 @@ function SessionRow(props: { session: SessionNode; showRepo?: boolean }) {
                 title={`Open pull request #${pull().number}: ${pull().title}`}
                 onClick={(event) => {
                   event.stopPropagation()
-                  state.openPull(pull(), props.session.id)
+                  state.openPull(pull())
                 }}
               >
                 <ctx.ui.Icon name={pull().isDraft ? ctx.icons.draft : ctx.icons.pull} size="small" />#{pull().number}
@@ -422,6 +231,14 @@ function NotificationsDialog(props: { close: () => void }) {
   }
 
   onMount(() => void load())
+
+  /** A pull request or an issue opens in the panel. Anything else, such as a release, is a page for the browser. */
+  const open = (item: GitHubNotification) => {
+    if (!item.number || (item.kind !== "pull" && item.kind !== "issue")) return ctx.system.openExternal(item.url)
+    props.close()
+    if (item.kind === "pull") state.openPull({ repo: item.repo, number: item.number })
+    else state.openIssue({ repo: item.repo, number: item.number })
+  }
 
   const markAll = async () => {
     try {
@@ -463,7 +280,7 @@ function NotificationsDialog(props: { close: () => void }) {
           <div class="gha-list">
             <For each={items()}>
               {(item) => (
-                <div class="gha-row" role="button" tabIndex={0} onClick={() => ctx.system.openExternal(item.url)}>
+                <div class="gha-row" role="button" tabIndex={0} onClick={() => open(item)}>
                   <span class={`gha-session-dot ${item.unread ? "gha-session-running" : "gha-session-idle"}`} />
                   <div class="gha-row-main">
                     <div class="gha-row-title">{item.title}</div>
@@ -540,9 +357,10 @@ function SessionsView() {
   const ctx = usePlugin<typeof definition>()
   const state = useState()
   const ui = ctx.ui
-  const [filter, setFilter] = createSignal("")
-  const [selected, setSelected] = createSignal<RepoEntry>()
-  const [more, setMore] = createSignal(remembered("gha.hub.more") === "open")
+  const filter = () => state.hub.filter
+  const setFilter = (value: string) => state.setHub("filter", value)
+  const setSelected = (repo: RepoEntry) => state.nav.go({ page: "repo", repo: repo.repo })
+  const more = () => state.hub.more
 
   onMount(() => {
     void state.loadSessions()
@@ -562,7 +380,7 @@ function SessionsView() {
   const empty = () => !tree().chats.length && !tree().folders.length && !tree().more.length && !state.repoResults()
 
   return (
-    <Show when={!selected()} fallback={<RepoDetail repo={selected()!} onBack={() => setSelected(undefined)} onOpen={setSelected} />}>
+    <>
       <div class="gha-hub-search">
         <ui.Icon name="magnifying-glass" size="small" />
         <input
@@ -621,7 +439,7 @@ function SessionsView() {
               class="gha-section-header"
               aria-expanded={showMore()}
               onClick={() => {
-                setMore(!more())
+                state.setHub("more", !more())
                 remember("gha.hub.more", more() ? "open" : "closed")
               }}
             >
@@ -650,7 +468,7 @@ function SessionsView() {
           </div>
         </Show>
       </div>
-    </Show>
+    </>
   )
 }
 
@@ -660,10 +478,13 @@ function ListsView(props: { kind: "pull" | "issue"; views: readonly ListView[]; 
   const state = useState()
   const ui = ctx.ui
   const stored = `gha.hub.${props.kind}.view`
-  const [active, setActive] = createSignal(remembered(stored) ?? props.views[0].id)
-  const [text, setText] = createSignal("")
+  const active = () => state.hub[props.kind].active ?? props.views[0].id
+  const setActive = (id: string) => state.setHub(props.kind, "active", id)
+  const text = () => state.hub[props.kind].text
+  const setText = (value: string) => state.setHub(props.kind, "text", value)
   /** A search typed into the box: one more list, next to the fixed ones. */
-  const [found, setFound] = createSignal<ListView>()
+  const found = () => state.hub[props.kind].found
+  const setFound = (view: ListView | undefined) => state.setHub(props.kind, "found", view)
   const view = () => (active() === "search" && found()) || props.views.find((entry) => entry.id === active()) || props.views[0]
   const search = () => {
     const query = text().trim()
@@ -808,8 +629,8 @@ export function Hub(props: { onOpen: (item: Item) => void }) {
   const ctx = usePlugin<typeof definition>()
   const state = useState()
   const ui = ctx.ui
-  const initial = remembered("gha.hub.view")
-  const [view, setView] = createSignal<HubView>(initial === "pulls" || initial === "issues" ? initial : "sessions")
+  const view = () => state.hub.view
+  const setView = (value: HubView) => state.setHub("view", value)
   const [status, setStatus] = createSignal<GhStatus>()
 
   const check = () =>
@@ -841,6 +662,7 @@ export function Hub(props: { onOpen: (item: Item) => void }) {
   return (
     <div class="gha-hub">
       <header class="gha-hub-header">
+        <NavArrows />
         <ui.Icon name="github" />
         <div class="gha-hub-heading">
           <span class="gha-hub-title">GitHub</span>

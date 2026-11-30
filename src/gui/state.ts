@@ -19,6 +19,8 @@ import { itemKey } from "../shared/types"
 import { AGENT_MERGE_LABELS } from "../shared/format"
 import { resilient } from "../shared/resilient"
 import type { ListView } from "./model"
+import { back, canBack, canForward, current as currentRoute, forward, initial, replace, visit, type History, type Route } from "./nav"
+import { remembered } from "./remember"
 import type { definition } from "./definition"
 
 export type Ctx = Parameters<Plugin.Setup<typeof definition>>[0]
@@ -218,7 +220,7 @@ export function createState(ctx: Ctx) {
     if (pending && !refresh) return pending
     setListsLoading(key, true)
     const request = gh()
-      .search({ query: view.query })
+      .search({ query: view.query, repo: view.repo })
       .then((value) => setLists(key, reconcile({ items: value.items.filter((item) => item.kind === kind), at: Date.now() })))
       .catch((error) => setLists(key, reconcile({ error: errorMessage(error), at: Date.now() })))
       .finally(() => {
@@ -266,7 +268,7 @@ export function createState(ctx: Ctx) {
       title,
       description: job.status === "merged" ? job.title : job.detail,
       icon: job.status === "merged" ? ctx.icons.merged : ctx.icons.agent,
-      actions: [{ label: "Open", run: () => openPull(job) }],
+      actions: [{ label: "Open", run: () => state.openPull(job) }],
     })
     void ctx.attention.notify({
       title,
@@ -314,11 +316,41 @@ export function createState(ctx: Ctx) {
     },
   )
 
+  /** Where the panel is, and where it has been: one history for the window, whichever session is on screen. */
+  const [history, setHistory] = createSignal<History>(initial)
+  const nav = {
+    route: () => currentRoute(history()),
+    go: (route: Route) => void setHistory((value) => visit(value, route)),
+    replace: (route: Route) => void setHistory((value) => replace(value, route)),
+    back: () => void setHistory(back),
+    forward: () => void setHistory(forward),
+    canBack: () => canBack(history()),
+    canForward: () => canForward(history()),
+  }
+
+  /** What the home page shows. It lives here so it is the same when the page comes back, in this session or another. */
+  const view = remembered("gha.hub.view")
+  const [hub, setHub] = createStore({
+    view: (view === "pulls" || view === "issues" ? view : "sessions") as "sessions" | "pulls" | "issues",
+    filter: "",
+    more: remembered("gha.hub.more") === "open",
+    pull: { active: remembered("gha.hub.pull.view"), text: "", found: undefined as ListView | undefined },
+    issue: { active: remembered("gha.hub.issue.view"), text: "", found: undefined as ListView | undefined },
+  })
+
+  /** The last value each page loaded, so a page you come back to shows at once while it loads again. */
+  const pages = new Map<string, unknown>()
+
   const sessionRef = (sessionID: string) =>
     ctx.tabs.list().find((tab) => tab.session?.id === sessionID)?.session ??
     ctx.sessions.list().find((session) => session.id === sessionID)
 
-  const openSession = (sessionID: string) => ctx.tabs.open({ server: SERVER, id: sessionID }, { focus: true })
+  /** Shows a session, with the GitHub panel beside it: the page you were on stays with you. */
+  const openSession = (sessionID: string) => {
+    state.closeBrowser?.()
+    ctx.tabs.open({ server: SERVER, id: sessionID }, { focus: true })
+    openTab("work", sessionID)
+  }
 
   const pending = new Set<ReturnType<typeof setTimeout>>()
   onCleanup(() => pending.forEach(clearTimeout))
@@ -393,24 +425,32 @@ export function createState(ctx: Ctx) {
     openSession,
     fillComposer,
     openTab,
-    openPull: (ref: ItemRef, session?: SessionRef | string) => openPull(ref, session),
-    openIssue: (ref: ItemRef, session?: SessionRef | string) => openIssue(ref, session),
+    nav,
+    hub,
+    setHub,
+    pages,
+    openPull: (ref: ItemRef) => open({ page: "pull", repo: ref.repo, number: ref.number }),
+    openIssue: (ref: ItemRef) => open({ page: "issue", repo: ref.repo, number: ref.number }),
+    open: (route: Route) => open(route),
+    /** Opens a pull request or issue as a tab of its own in the side panel, next to the GitHub tab. */
+    popOut: (route: Route) => {
+      if (route.page === "pull") state.openTab(pullTabId(route))
+      if (route.page === "issue") state.openTab(issueTabId(route))
+    },
     openWork: () => openWork(),
-    fallback: undefined as undefined | ((view: { kind: "work" } | ({ kind: "pull" | "issue" } & ItemRef)) => void),
+    fallback: undefined as undefined | (() => void),
     closeBrowser: undefined as undefined | (() => void),
   }
 
-  function openPull(ref: ItemRef, session?: SessionRef | string) {
-    if (!state.openTab(pullTabId(ref), session)) state.fallback?.({ kind: "pull", ...ref })
+  /** Goes to a page and shows the GitHub panel, wherever the request came from. */
+  function open(route: Route) {
+    nav.go(route)
+    openWork()
   }
 
-  function openIssue(ref: ItemRef, session?: SessionRef | string) {
-    if (!state.openTab(issueTabId(ref), session)) state.fallback?.({ kind: "issue", ...ref })
-  }
-
-  /** Shows the hub: in the session's side panel, or in a dialog when no session is open. */
+  /** Shows the GitHub panel: in the session's side panel, or in a dialog when no session is open. */
   function openWork() {
-    if (!state.openTab("work")) state.fallback?.({ kind: "work" })
+    if (!state.openTab("work")) state.fallback?.()
   }
 
   current = state

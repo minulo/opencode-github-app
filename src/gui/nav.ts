@@ -43,6 +43,13 @@ export function visit(history: History, route: Route): History {
   return { entries, index: entries.length - 1 }
 }
 
+/** Puts a page in the place of the one on screen, as a redirect does: back does not return to the page it replaced. */
+export function replace(history: History, route: Route): History {
+  const entries = [...history.entries]
+  entries[history.index] = route
+  return { entries, index: history.index }
+}
+
 export function canBack(history: History) {
   return history.index > 0
 }

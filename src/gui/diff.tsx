@@ -42,12 +42,26 @@ export function CommentCard(props: { author: string; body: string; time?: string
   )
 }
 
-export function CommentEditor(props: { placeholder?: string; submit: string; onSubmit: (body: string) => void; onCancel?: () => void; busy?: boolean }) {
+/** A second thing the text of an editor can go to, such as closing the issue with it. It also runs with no text. */
+export type EditorAside = { label: (hasText: boolean) => string; run: (body: string) => void; busy?: boolean }
+
+export function CommentEditor(props: {
+  placeholder?: string
+  submit: string
+  onSubmit: (body: string) => void
+  onCancel?: () => void
+  busy?: boolean
+  aside?: EditorAside
+}) {
   const ctx = usePlugin<typeof definition>()
   const [body, setBody] = createSignal("")
   const submit = () => {
     if (!body().trim()) return
     props.onSubmit(body())
+    setBody("")
+  }
+  const aside = () => {
+    props.aside!.run(body().trim())
     setBody("")
   }
   return (
@@ -70,6 +84,13 @@ export function CommentEditor(props: { placeholder?: string; submit: string; onS
           <ctx.ui.Button variant="ghost" size="small" onClick={() => props.onCancel!()}>
             Cancel
           </ctx.ui.Button>
+        </Show>
+        <Show when={props.aside}>
+          {(value) => (
+            <ctx.ui.Button size="small" busy={value().busy} onClick={aside}>
+              {value().label(!!body().trim())}
+            </ctx.ui.Button>
+          )}
         </Show>
         <ctx.ui.Button variant="contrast" size="small" busy={props.busy} disabled={!body().trim()} onClick={submit}>
           {props.submit}

@@ -103,14 +103,13 @@ function StartDialog(props: { item: StartItem; intent?: StartIntent; close: () =
           { location: { directory: directory! } },
         )
       props.close()
-      state.closeBrowser?.()
       if (result.sessionID) {
+        // The session opens with the GitHub panel beside it, on the page of what it was started from.
+        state.nav.go({ page: item.kind === "pull" ? "pull" : "issue", repo: item.repo, number: item.number })
         state.openSession(result.sessionID)
         // Held back for editing: the session exists in its worktree, and its composer gets the prompt. An app draft
         // for the worktree's directory would run in the project's main checkout instead.
         if (edit()) state.fillComposer(result.sessionID, result.prompt)
-        if (item.kind === "pull") state.openPull(item, result.sessionID)
-        else state.openIssue(item, result.sessionID)
       }
       ctx.toast.show({
         variant: "success",
@@ -697,6 +696,8 @@ export async function sendPrompt(
   ref: ItemRef & { title: string },
   intent: PromptIntent,
   link?: { sessionID?: string; directory: string },
+  /** The one review thread a `fix-thread` prompt is about. */
+  threadId?: string,
 ) {
   const state = useState()
   const target = targetSession(ctx, ref, link)
@@ -706,7 +707,7 @@ export async function sendPrompt(
   }
   const progress = ctx.toast.show({ variant: "loading", title: "Preparing the prompt…", persistent: true })
   try {
-    const { prompt } = await state.gh().prompt({ repo: ref.repo, number: ref.number, intent, directory: target.directory })
+    const { prompt } = await state.gh().prompt({ repo: ref.repo, number: ref.number, intent, directory: target.directory, threadId })
     await state.gh().send({ sessionID: target.sessionID, text: prompt })
     progress.dismiss()
     ctx.toast.show({

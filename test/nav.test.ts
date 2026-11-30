@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import { back, canBack, canForward, crumbs, current, forward, HOME, initial, parseUrl, urlOf, visit, type Route } from "../src/gui/nav"
+import { back, canBack, canForward, crumbs, current, forward, HOME, initial, parseUrl, replace, urlOf, visit, type Route } from "../src/gui/nav"
 
 const pull: Route = { page: "pull", repo: "acme/app", number: 7 }
 const issue: Route = { page: "issue", repo: "acme/app", number: 3 }
@@ -42,6 +42,13 @@ describe("the panel's history", () => {
     expect(back(initial)).toEqual(initial)
     const history = visit(initial, pull)
     expect(forward(history)).toEqual(history)
+  })
+
+  test("a redirect takes the place of the page it came from", () => {
+    const history = replace(visit(visit(initial, repo), issue), pull)
+    expect(current(history)).toEqual(pull)
+    expect(current(back(history))).toEqual(repo)
+    expect(canForward(history)).toBe(false)
   })
 
   test("it keeps the last fifty pages", () => {

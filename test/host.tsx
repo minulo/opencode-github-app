@@ -57,7 +57,15 @@ export function host(handlers: Record<string, Handler>) {
         {props.footer}
       </div>
     ),
-    Markdown: (props: { text?: string }) => <div>{props.text}</div>,
+    // Links are real links, as the host's are, so a test can click one. The rest of the Markdown stays as written.
+    Markdown: (props: { text?: string }) => (
+      <div>
+        {(props.text ?? "").split(/(\[[^\]]*\]\([^)]*\))/).map((part) => {
+          const link = part.match(/^\[([^\]]*)\]\(([^)]*)\)$/)
+          return link ? <a href={link[2]}>{link[1]}</a> : part
+        })}
+      </div>
+    ),
     TextInput: (props: { label?: string; value?: string }) => <input aria-label={props.label} value={props.value ?? ""} />,
     Select: (props: { label?: string }) => <select aria-label={props.label} />,
     // As the host does: the switch shows its label and description itself unless it is told to hide them.
@@ -78,7 +86,7 @@ export function host(handlers: Record<string, Handler>) {
   const ctx = {
     id: "github-app",
     ui,
-    icons: { pull: "pull", draft: "draft", merged: "merged", closed: "closed", issue: "issue", issueClosed: "issue-closed", agent: "agent", working: "working" },
+    icons: { pull: "pull", draft: "draft", merged: "merged", closed: "closed", issue: "issue", issueClosed: "issue-closed", commit: "commit", agent: "agent", working: "working" },
     stores: {
       prefs: {
         get value() {
@@ -95,7 +103,10 @@ export function host(handlers: Record<string, Handler>) {
         return session && { composer: { setText: (text: string) => void (composed[session.id] = text) } }
       },
     },
-    tabs: { list: () => [], open: (ref: unknown) => void opened.push(ref) },
+    tabs: {
+      list: () => opened.map((ref) => ({ session: { id: (ref as { id: string }).id } })),
+      open: (ref: unknown) => void opened.push(ref),
+    },
     // The side panel is kept per session, as the host keeps it.
     layout: {
       open: (key: string, session: { id: string }, options?: unknown) => {
