@@ -236,8 +236,9 @@ function NotificationsDialog(props: { close: () => void }) {
   const open = (item: GitHubNotification) => {
     if (!item.number || (item.kind !== "pull" && item.kind !== "issue")) return ctx.system.openExternal(item.url)
     props.close()
-    if (item.kind === "pull") state.openPull({ repo: item.repo, number: item.number })
-    else state.openIssue({ repo: item.repo, number: item.number })
+    const ref = { repo: item.repo, number: item.number, title: item.title }
+    if (item.kind === "pull") state.openPull(ref)
+    else state.openIssue(ref)
   }
 
   const markAll = async () => {

@@ -12,7 +12,7 @@ export default defineConfig({
       {
         plugins: [solid()],
         resolve: { conditions: ["development", "browser"] },
-        test: { name: "panel", include: ["test/**/*.test.tsx"], environment: "jsdom" },
+        test: { name: "panel", include: ["test/**/*.test.tsx"], environment: "jsdom", setupFiles: ["test/setup-panel.ts"] },
       },
     ],
   },

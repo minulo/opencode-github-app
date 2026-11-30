@@ -1,5 +1,6 @@
 import { createSignal, For, Match, Show, Switch } from "solid-js"
 import { usePlugin } from "@opencode/plugin/gui"
+import { errorMessage } from "../rpc"
 import { relativeTime } from "../shared/format"
 import type { definition } from "./definition"
 import { hunkTail, type Entry, type ThreadView } from "./conversation"
@@ -9,7 +10,8 @@ import { useState } from "./state"
 
 /** What can be done with a review thread. A page that only shows threads passes none. */
 export type ThreadActions = {
-  reply: (thread: ThreadView, body: string) => Promise<void>
+  /** Answers `false` when the reply was not sent, so the box keeps it. */
+  reply: (thread: ThreadView, body: string) => Promise<boolean>
   resolve: (thread: ThreadView, resolved: boolean) => Promise<void>
   /** Hands the thread to the agent of the pull request's session. Left out when the pull request is not open. */
   fix?: (thread: ThreadView) => void
@@ -60,11 +62,13 @@ export function Thread(props: { repo: string; thread: ThreadView; actions?: Thre
   const [replying, setReplying] = createSignal(false)
   const [busy, setBusy] = createSignal<"reply" | "resolve">()
   const lines = () => hunkTail(props.thread.diffHunk, 4)
-  const run = async (what: "reply" | "resolve", action: () => Promise<void>) => {
+  /** Runs one thing at a time, and puts the reply box away unless the reply was not sent. */
+  const run = async (what: "reply" | "resolve", action: () => Promise<boolean | void>) => {
     setBusy(what)
     try {
-      await action()
-      setReplying(false)
+      const done = (await action()) !== false
+      if (done) setReplying(false)
+      return done
     } finally {
       setBusy(undefined)
     }
@@ -130,7 +134,8 @@ export function Thread(props: { repo: string; thread: ThreadView; actions?: Thre
                 placeholder="Reply (Markdown)"
                 submit="Reply"
                 busy={busy() === "reply"}
-                onSubmit={(body) => void run("reply", () => actions().reply(props.thread, body))}
+                draft={`gha.draft.reply:${props.thread.id}`}
+                onSubmit={(body) => run("reply", () => actions().reply(props.thread, body))}
                 onCancel={() => setReplying(false)}
               />
             </Show>
@@ -236,6 +241,22 @@ export function Timeline(props: { repo: string; entries: readonly Entry[]; actio
           </Switch>
         )}
       </For>
+    </div>
+  )
+}
+
+/** Says that the timeline could not be read, so what is on the page is not all of it, and offers to read it again. */
+export function Incomplete(props: { what: string; cause: unknown; onRetry: () => void }) {
+  const ctx = usePlugin<typeof definition>()
+  return (
+    <div class="gha-notice" role="status">
+      <ctx.ui.Icon name="warning" size="small" />
+      <span class="gha-notice-text">
+        Some of this {props.what}'s history couldn't be loaded. <span class="gha-muted">{errorMessage(props.cause)}</span>
+      </span>
+      <ctx.ui.Button variant="ghost" size="small" onClick={props.onRetry}>
+        Try again
+      </ctx.ui.Button>
     </div>
   )
 }

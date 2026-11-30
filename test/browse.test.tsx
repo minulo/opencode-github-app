@@ -59,6 +59,18 @@ describe("going from page to page inside the panel", () => {
     expect(trail).toEqual(["GitHub", "acme/app", "Pull requests", "#7"])
   })
 
+  test("what the list already said about it is on the page at once, while the rest loads", async () => {
+    const never = () => new Promise<never>(() => {})
+    const { state, container } = mount(undefined, { pull: never, issue: never })
+
+    state.openPull({ repo: "acme/app", number: 7, title: "Retry the upload when the connection drops" })
+    const heading = await until(() => container.querySelector(".gha-view .gha-pull-header h3"))
+    expect(heading.textContent).toBe("Retry the upload when the connection drops #7")
+
+    state.openIssue({ repo: "acme/app", number: 3, title: "Uploads give up too early" })
+    await until(() => container.querySelector(".gha-view .gha-pull-header h3")?.textContent === "Uploads give up too early #3")
+  })
+
   test("it opens in the GitHub tab, not as a tab of its own", async () => {
     const { state, shown } = mount()
 
@@ -166,6 +178,20 @@ describe("a pull request's conversation", () => {
     expect(text()).toContain("src/upload/retry.ts:42")
   })
 
+  test("and the page says the history is incomplete, with a way to read it again", async () => {
+    let fail = true
+    const conversationOr = (input: never) => (fail ? failed("github_api", "TLS handshake timeout")() : handlers.conversation(input))
+    const { text, press, called } = mount(PULL, { conversation: conversationOr })
+    await until(() => text().includes("Some of this pull request's history couldn't be loaded"))
+    expect(text()).toContain("TLS handshake timeout")
+
+    fail = false
+    await press("Try again")
+
+    await until(() => called("conversation").length === 2)
+    await until(() => !text().includes("couldn't be loaded"))
+  })
+
   test("Reply answers the thread's first comment", async () => {
     const { container, press, called } = mount(PULL, { reply: () => ({ url: "https://example.test/r" }) })
     await press("Reply")
@@ -177,6 +203,33 @@ describe("a pull request's conversation", () => {
 
     await until(() => called("reply").length)
     expect(called("reply")).toEqual([{ repo: "acme/app", number: 7, commentId: 71, body: "Done in the last commit." }])
+  })
+
+  test("a reply that couldn't be sent stays in its box", async () => {
+    const { container, press, calls } = mount(PULL, { reply: failed("github_api", "TLS handshake timeout") })
+    await press("Reply")
+    const box = await until(() => container.querySelector<HTMLTextAreaElement>(".gha-thread textarea"))
+    box.value = "Typed on a train."
+    box.dispatchEvent(new InputEvent("input", { bubbles: true }))
+
+    await press("Reply", () => container.querySelector<HTMLElement>(".gha-thread .gha-editor")!)
+    await until(() => calls.some((call) => call.method === "reply"))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+
+    expect(container.querySelector<HTMLTextAreaElement>(".gha-thread textarea")?.value).toBe("Typed on a train.")
+  })
+
+  test("a comment that couldn't be sent stays in its box", async () => {
+    const { container, press, calls } = mount(PULL, { comment: failed("github_api", "TLS handshake timeout") })
+    const box = await until(() => container.querySelector<HTMLTextAreaElement>(".gha-conversation > .gha-editor textarea"))
+    box.value = "Typed on a train."
+    box.dispatchEvent(new InputEvent("input", { bubbles: true }))
+
+    await press("Comment")
+    await until(() => calls.some((call) => call.method === "comment"))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+
+    expect(container.querySelector<HTMLTextAreaElement>(".gha-conversation > .gha-editor textarea")?.value).toBe("Typed on a train.")
   })
 
   test("Resolve conversation settles the thread", async () => {
@@ -259,6 +312,72 @@ describe("a pull request's conversation", () => {
     expect(container.querySelector(".gha-mergebox")).toBeNull()
     expect(button(container, "Close pull request")).toBeUndefined()
     expect(button(container, "Review")).toBeUndefined()
+  })
+})
+
+describe("a panel that OpenCode sets up again", () => {
+  const again = () => {
+    dispose?.()
+    document.body.replaceChildren()
+    return mount()
+  }
+
+  test("opens on the page it was on, with the way back still behind it", async () => {
+    const first = mount()
+    first.state.openPull({ repo: "acme/app", number: 7 })
+    first.state.nav.replace({ ...PULL, tab: "commits" })
+    await until(() => first.text().includes("Wait longer before each retry"))
+
+    const second = again()
+
+    await until(() => second.text().includes("Wait longer before each retry"))
+    await second.press("Back")
+    await until(() => second.container.querySelector(".gha-page-hidden") === null)
+  })
+
+  test("still has the comment that was being written", async () => {
+    const first = mount(PULL)
+    const box = await until(() => first.container.querySelector<HTMLTextAreaElement>(".gha-conversation > .gha-editor textarea"))
+    box.value = "Half a thought"
+    box.dispatchEvent(new InputEvent("input", { bubbles: true }))
+
+    const second = again()
+
+    const back = await until(() => second.container.querySelector<HTMLTextAreaElement>(".gha-conversation > .gha-editor textarea"))
+    expect(back.value).toBe("Half a thought")
+  })
+
+  test("a comment that was sent is not kept as a draft", async () => {
+    const first = mount(PULL, { comment: () => ({ url: "https://example.test/c" }) })
+    const box = await until(() => first.container.querySelector<HTMLTextAreaElement>(".gha-conversation > .gha-editor textarea"))
+    box.value = "Sent this one"
+    box.dispatchEvent(new InputEvent("input", { bubbles: true }))
+    await first.press("Comment")
+    await until(() => first.calls.some((call) => call.method === "comment"))
+
+    const second = again()
+
+    const back = await until(() => second.container.querySelector<HTMLTextAreaElement>(".gha-conversation > .gha-editor textarea"))
+    expect(back.value).toBe("")
+  })
+
+  test("still has the line comments waiting for a review", async () => {
+    const files = {
+      headSha: "0f5571e",
+      comments: [],
+      files: [{ path: "src/upload/retry.ts", status: "modified", additions: 1, deletions: 0, patch: "@@ -1,2 +1,3 @@\n export const tries = 3\n+export const wait = 500\n export default tries" }],
+    }
+    const first = mount({ ...PULL, tab: "files" }, { pullFiles: () => files })
+    ;(await until(() => first.container.querySelector<HTMLButtonElement>('button[title="Comment on this line"]'))).click()
+    const box = await until(() => first.container.querySelector<HTMLTextAreaElement>(".gha-diff .gha-editor textarea"))
+    box.value = "Why 500?"
+    box.dispatchEvent(new InputEvent("input", { bubbles: true }))
+    await first.press("Add to review")
+    await until(() => first.text().includes("1 pending comment"))
+
+    const second = again()
+
+    await until(() => second.text().includes("1 pending comment"))
   })
 })
 

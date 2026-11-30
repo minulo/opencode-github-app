@@ -1,5 +1,21 @@
 import { describe, expect, test } from "vitest"
-import { back, canBack, canForward, crumbs, current, forward, HOME, initial, parseUrl, replace, urlOf, visit, type Route } from "../src/gui/nav"
+import {
+  back,
+  canBack,
+  canForward,
+  crumbs,
+  current,
+  decode,
+  encode,
+  forward,
+  HOME,
+  initial,
+  parseUrl,
+  replace,
+  urlOf,
+  visit,
+  type Route,
+} from "../src/gui/nav"
 
 const pull: Route = { page: "pull", repo: "acme/app", number: 7 }
 const issue: Route = { page: "issue", repo: "acme/app", number: 3 }
@@ -130,5 +146,39 @@ describe("the trail above a page", () => {
 
   test("a repository sits under home", () => {
     expect(crumbs({ ...repo, tab: "issues" }).map((crumb) => crumb.label)).toEqual(["GitHub", "acme/app"])
+  })
+})
+
+describe("a history written down and read back", () => {
+  const pull: Route = { page: "pull", repo: "acme/app", number: 7, tab: "files" }
+  const visited = visit(visit(visit(initial, { page: "repo", repo: "acme/app", tab: "issues" }), pull), { page: "issue", repo: "acme/app", number: 3 })
+
+  test("comes back as it was, place on screen included", () => {
+    const history = back(visited)
+
+    expect(decode(encode(history))).toEqual(history)
+    expect(current(decode(encode(history)))).toEqual(pull)
+  })
+
+  test.each([
+    ["nothing", undefined],
+    ["an empty text", ""],
+    ["text that is not JSON", "{nope"],
+    ["JSON of another shape", JSON.stringify({ entries: "home", index: 0 })],
+    ["no pages at all", JSON.stringify({ entries: [], index: 0 })],
+    ["a place past the last page", JSON.stringify({ entries: [HOME], index: 3 })],
+    ["a place that is not a whole number", JSON.stringify({ entries: [HOME], index: 0.5 })],
+    ["a page it does not know", JSON.stringify({ entries: [HOME, { page: "wiki", repo: "acme/app" }], index: 1 })],
+    ["a repository that is not owner/name", JSON.stringify({ entries: [{ page: "repo", repo: "../../etc" }], index: 0 })],
+    ["a pull request without a number", JSON.stringify({ entries: [{ page: "pull", repo: "acme/app" }], index: 0 })],
+    ["a tab the page does not have", JSON.stringify({ entries: [{ page: "pull", repo: "acme/app", number: 7, tab: "wiki" }], index: 0 })],
+  ])("%s reads as a fresh history", (_, text) => {
+    expect(decode(text)).toEqual(initial)
+  })
+
+  test("only what a page's address is made of is read", () => {
+    const text = JSON.stringify({ entries: [{ page: "issue", repo: "acme/app", number: 3, extra: "<script>" }], index: 0 })
+
+    expect(decode(text).entries).toEqual([{ page: "issue", repo: "acme/app", number: 3 }])
   })
 })

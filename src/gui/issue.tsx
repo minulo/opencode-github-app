@@ -9,7 +9,8 @@ import { startSession } from "./actions"
 import { issueEntries } from "./conversation"
 import { CommentEditor } from "./diff"
 import { issueTabId, useState } from "./state"
-import { Comment, Timeline } from "./timeline"
+import { Opening } from "./pull"
+import { Comment, Incomplete, Timeline } from "./timeline"
 import { itemIcon, itemTone } from "./work"
 
 /**
@@ -59,8 +60,10 @@ export function IssueView(props: { item: ItemRef; onPull?: (ref: ItemRef) => voi
     try {
       await state.gh().comment({ ...item(), body })
       refresh()
+      return true
     } catch (cause) {
       fail("Couldn't comment", cause)
+      return false
     } finally {
       setBusy(undefined)
     }
@@ -71,8 +74,10 @@ export function IssueView(props: { item: ItemRef; onPull?: (ref: ItemRef) => voi
     try {
       if (body) await state.gh().comment({ ...item(), body })
       await act(value.state === "OPEN" ? "close" : "reopen")
+      return true
     } catch (cause) {
       fail("Couldn't comment", cause)
+      return false
     } finally {
       setBusy(undefined)
     }
@@ -95,17 +100,20 @@ export function IssueView(props: { item: ItemRef; onPull?: (ref: ItemRef) => voi
       <Show
         when={shown()}
         fallback={
-          <div class="gha-empty gha-center">
-            <Show when={issue.error && !(props.onPull && errorCode(issue.error) === "not_found")} fallback={<ui.Loader size="large" />}>
-              <div class="gha-error">
-                <strong>Couldn't load {key()}.</strong>
-                <span>{errorMessage(issue.error)}</span>
-                <ui.Button size="small" onClick={refresh}>
-                  Try again
-                </ui.Button>
-              </div>
-            </Show>
-          </div>
+          <>
+            <Opening item={props.item} />
+            <div class="gha-empty gha-center">
+              <Show when={issue.error && !(props.onPull && errorCode(issue.error) === "not_found")} fallback={<ui.Loader size="large" />}>
+                <div class="gha-error">
+                  <strong>Couldn't load {key()}.</strong>
+                  <span>{errorMessage(issue.error)}</span>
+                  <ui.Button size="small" onClick={refresh}>
+                    Try again
+                  </ui.Button>
+                </div>
+              </Show>
+            </div>
+          </>
         }
       >
         {(value) => (
@@ -162,16 +170,20 @@ export function IssueView(props: { item: ItemRef; onPull?: (ref: ItemRef) => voi
                   </dl>
                 </Show>
                 <Comment repo={value().repo} author={value().author} body={value().body} url={value().url} note="opened this issue" />
+                <Show when={conversation.error}>
+                  <Incomplete what="issue" cause={conversation.error} onRetry={refresh} />
+                </Show>
                 <Timeline repo={value().repo} entries={entries()} />
                 <CommentEditor
                   submit="Comment"
                   busy={busy() === "comment"}
-                  onSubmit={(body) => void comment(body)}
+                  draft={`gha.draft.comment:${key()}`}
+                  onSubmit={comment}
                   aside={{
                     busy: busy() === "state",
                     label: (hasText) =>
                       value().state === "OPEN" ? (hasText ? "Close with comment" : "Close issue") : hasText ? "Reopen with comment" : "Reopen issue",
-                    run: (body) => void toggle(value(), body),
+                    run: (body) => toggle(value(), body),
                   }}
                 />
               </div>

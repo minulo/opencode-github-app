@@ -1435,3 +1435,20 @@ button.gha-thread-path:hover {
   flex: 1;
   height: auto;
 }
+
+/* A line saying that part of a page could not be loaded, with a way to load it again. */
+.gha-notice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: 1px solid color-mix(in srgb, var(--gha-warning) 45%, transparent);
+  border-radius: var(--gha-radius);
+  background: color-mix(in srgb, var(--gha-warning) 8%, transparent);
+  color: var(--gha-text);
+  font-size: 12px;
+}
+.gha-notice-text {
+  flex: 1;
+  min-width: 0;
+}

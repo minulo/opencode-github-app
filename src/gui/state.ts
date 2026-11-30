@@ -19,8 +19,8 @@ import { itemKey } from "../shared/types"
 import { AGENT_MERGE_LABELS } from "../shared/format"
 import { resilient } from "../shared/resilient"
 import type { ListView } from "./model"
-import { back, canBack, canForward, current as currentRoute, forward, initial, replace, visit, type History, type Route } from "./nav"
-import { remembered } from "./remember"
+import { back, canBack, canForward, current as currentRoute, decode, encode, forward, replace, visit, type History, type Route } from "./nav"
+import { keep, kept, remembered } from "./remember"
 import type { definition } from "./definition"
 
 export type Ctx = Parameters<Plugin.Setup<typeof definition>>[0]
@@ -317,13 +317,15 @@ export function createState(ctx: Ctx) {
   )
 
   /** Where the panel is, and where it has been: one history for the window, whichever session is on screen. */
-  const [history, setHistory] = createSignal<History>(initial)
+  const [history, setHistory] = createSignal<History>(decode(kept("gha.nav")))
+  /** Every move is written down, so a panel that is set up again opens where it was. */
+  const move = (step: (value: History) => History) => keep("gha.nav", encode(setHistory(step)))
   const nav = {
     route: () => currentRoute(history()),
-    go: (route: Route) => void setHistory((value) => visit(value, route)),
-    replace: (route: Route) => void setHistory((value) => replace(value, route)),
-    back: () => void setHistory(back),
-    forward: () => void setHistory(forward),
+    go: (route: Route) => move((value) => visit(value, route)),
+    replace: (route: Route) => move((value) => replace(value, route)),
+    back: () => move(back),
+    forward: () => move(forward),
     canBack: () => canBack(history()),
     canForward: () => canForward(history()),
   }
@@ -340,6 +342,8 @@ export function createState(ctx: Ctx) {
 
   /** The last value each page loaded, so a page you come back to shows at once while it loads again. */
   const pages = new Map<string, unknown>()
+  /** Titles the lists have shown, by `owner/name#number`. */
+  const listed = new Map<string, string>()
 
   const sessionRef = (sessionID: string) =>
     ctx.tabs.list().find((tab) => tab.session?.id === sessionID)?.session ??
@@ -429,8 +433,16 @@ export function createState(ctx: Ctx) {
     hub,
     setHub,
     pages,
-    openPull: (ref: ItemRef) => open({ page: "pull", repo: ref.repo, number: ref.number }),
-    openIssue: (ref: ItemRef) => open({ page: "issue", repo: ref.repo, number: ref.number }),
+    openPull: (ref: ItemRef & { title?: string }) => {
+      if (ref.title) listed.set(itemKey(ref), ref.title)
+      open({ page: "pull", repo: ref.repo, number: ref.number })
+    },
+    openIssue: (ref: ItemRef & { title?: string }) => {
+      if (ref.title) listed.set(itemKey(ref), ref.title)
+      open({ page: "issue", repo: ref.repo, number: ref.number })
+    },
+    /** The title a list showed for a pull request or issue, for its page to show while the page itself loads. */
+    titleOf: (ref: ItemRef) => listed.get(itemKey(ref)),
     open: (route: Route) => open(route),
     /** Opens a pull request or issue as a tab of its own in the side panel, next to the GitHub tab. */
     popOut: (route: Route) => {

@@ -3,6 +3,7 @@ import { usePlugin, type MountedSession } from "@opencode/plugin/gui"
 import type { DraftComment, PullFile, PullFiles, ReviewComment } from "../shared/types"
 import { commentAnchor, parsePatch, relativeTime, type DiffLine } from "../shared/format"
 import type { definition } from "./definition"
+import { keep, kept } from "./remember"
 
 const STATUS: Record<string, { letter: string; tone: string }> = {
   added: { letter: "A", tone: "add" },
@@ -43,27 +44,35 @@ export function CommentCard(props: { author: string; body: string; time?: string
 }
 
 /** A second thing the text of an editor can go to, such as closing the issue with it. It also runs with no text. */
-export type EditorAside = { label: (hasText: boolean) => string; run: (body: string) => void; busy?: boolean }
+export type EditorAside = { label: (hasText: boolean) => string; run: (body: string) => unknown; busy?: boolean }
 
 export function CommentEditor(props: {
   placeholder?: string
   submit: string
-  onSubmit: (body: string) => void
+  /** Sends the text. Answering `false`, now or later, says it was not sent, and the text stays in the box. */
+  onSubmit: (body: string) => unknown
   onCancel?: () => void
   busy?: boolean
   aside?: EditorAside
+  /** A name for what is being written here. With one, the text is still in the box when the panel is set up again. */
+  draft?: string
 }) {
   const ctx = usePlugin<typeof definition>()
-  const [body, setBody] = createSignal("")
+  const [body, write] = createSignal(props.draft ? (kept(props.draft) ?? "") : "")
+  const setBody = (text: string) => {
+    write(text)
+    if (props.draft) keep(props.draft, text)
+  }
+  /** The box empties once the text has gone, and only if nothing else was typed while it went. */
+  const send = async (go: (text: string) => unknown, text: string) => {
+    const typed = body()
+    if ((await go(text)) !== false && body() === typed) setBody("")
+  }
   const submit = () => {
     if (!body().trim()) return
-    props.onSubmit(body())
-    setBody("")
+    void send(props.onSubmit, body())
   }
-  const aside = () => {
-    props.aside!.run(body().trim())
-    setBody("")
-  }
+  const aside = () => void send(props.aside!.run, body().trim())
   return (
     <div class="gha-editor">
       <textarea
@@ -78,7 +87,7 @@ export function CommentEditor(props: {
         }}
       />
       <div class="gha-editor-actions">
-        <span class="gha-muted">⌘↵ to submit</span>
+        <span class="gha-muted">Ctrl+Enter or ⌘↵ to submit</span>
         <span class="gha-spacer" />
         <Show when={props.onCancel}>
           <ctx.ui.Button variant="ghost" size="small" onClick={() => props.onCancel!()}>

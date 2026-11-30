@@ -10,7 +10,8 @@ import { pullEntries } from "./conversation"
 import { CommentEditor, FilesView } from "./diff"
 import type { PullTab } from "./nav"
 import { pullTabId, useState } from "./state"
-import { Comment, Timeline, type ThreadActions } from "./timeline"
+import { keep, keptList } from "./remember"
+import { Comment, Incomplete, Timeline, type ThreadActions } from "./timeline"
 import { itemIcon, itemTone } from "./work"
 
 const CHECK_ORDER: Record<Check["state"], number> = { failure: 0, pending: 1, success: 2, neutral: 3, none: 4 }
@@ -50,6 +51,31 @@ function duration(check: Check) {
 function summary(pull: PullDetail) {
   const commits = `${pull.commits} commit${pull.commits === 1 ? "" : "s"}`
   return pull.state === "MERGED" ? `merged ${commits} into` : pull.state === "CLOSED" ? `wanted to merge ${commits} into` : `wants to merge ${commits} into`
+}
+
+/** The top of a pull request's or issue's page before it has loaded: the title its list row had, when there was one. */
+export function Opening(props: { item: ItemRef }) {
+  const state = useState()
+  return (
+    <Show when={state.titleOf(props.item)}>
+      {(title) => (
+        <header class="gha-pull-header">
+          <div class="gha-pull-title">
+            <h3>
+              {title()} <span class="gha-muted">#{props.item.number}</span>
+            </h3>
+          </div>
+        </header>
+      )}
+    </Show>
+  )
+}
+
+/** A line comment as this page wrote it down: read back from storage, so checked before it is trusted. */
+function isDraft(entry: unknown): entry is DraftComment {
+  if (!entry || typeof entry !== "object") return false
+  const { path, line, side, body } = entry as Record<string, unknown>
+  return typeof path === "string" && typeof line === "number" && (side === "LEFT" || side === "RIGHT") && typeof body === "string"
 }
 
 function ReviewDialog(props: { pull: PullDetail; pending: DraftComment[]; viewer?: string; onDone: () => void; close: () => void }) {
@@ -251,6 +277,8 @@ function MergeBox(props: { pull: PullDetail; onTab: (tab: PullTab) => void; act:
 function ConversationView(props: {
   pull: PullDetail
   conversation?: Conversation
+  /** Why the timeline could not be read, when it could not. */
+  problem?: unknown
   onChanged: () => void
   onTab: (tab: PullTab) => void
   act: (action: PullAction) => Promise<void>
@@ -270,8 +298,10 @@ function ConversationView(props: {
     try {
       await state.gh().comment({ repo: pull().repo, number: pull().number, body })
       props.onChanged()
+      return true
     } catch (cause) {
       fail("Couldn't comment", cause)
+      return false
     } finally {
       setBusy(undefined)
     }
@@ -282,8 +312,10 @@ function ConversationView(props: {
     try {
       if (body) await state.gh().comment({ repo: pull().repo, number: pull().number, body })
       await props.act(open() ? "close" : "reopen")
+      return true
     } catch (cause) {
       fail("Couldn't comment", cause)
+      return false
     } finally {
       setBusy(undefined)
     }
@@ -293,8 +325,10 @@ function ConversationView(props: {
       try {
         await state.gh().reply({ repo: pull().repo, number: pull().number, commentId: thread.comments[0].id, body })
         props.onChanged()
+        return true
       } catch (cause) {
         fail("Couldn't reply", cause)
+        return false
       }
     },
     resolve: async (thread, resolved) => {
@@ -370,6 +404,9 @@ function ConversationView(props: {
         </dl>
       </Show>
       <Comment repo={pull().repo} author={pull().author} body={pull().body} url={pull().url} note="opened this pull request" />
+      <Show when={props.problem}>
+        <Incomplete what="pull request" cause={props.problem} onRetry={props.onChanged} />
+      </Show>
       <Timeline repo={pull().repo} entries={entries()} actions={actions} />
       <Show when={open()}>
         <MergeBox pull={pull()} onTab={props.onTab} act={props.act} />
@@ -377,14 +414,15 @@ function ConversationView(props: {
       <CommentEditor
         submit="Comment"
         busy={busy() === "comment"}
-        onSubmit={(body) => void comment(body)}
+        draft={`gha.draft.comment:${itemKey(pull())}`}
+        onSubmit={comment}
         aside={
           pull().state === "MERGED"
             ? undefined
             : {
                 busy: busy() === "state",
                 label: (hasText) => (open() ? (hasText ? "Close with comment" : "Close pull request") : hasText ? "Reopen with comment" : "Reopen pull request"),
-                run: (body) => void toggle(body),
+                run: toggle,
               }
         }
       />
@@ -511,7 +549,13 @@ export function PullView(props: { item: ItemRef; session?: MountedSession; tab?:
   const tab = () => props.tab ?? own()
   const setTab = (value: PullTab) => (props.onTab ? props.onTab(value) : setOwn(value))
   const [reload, setReload] = createSignal(0)
-  const [pending, setPending] = createSignal<DraftComment[]>([])
+  // Line comments waiting for a review are kept with the window, so setting the panel up again does not lose them.
+  const drafts = `gha.draft.review:${itemKey(props.item)}`
+  const [pending, hold] = createSignal<DraftComment[]>(keptList(drafts, isDraft))
+  const setPending = (next: DraftComment[] | ((list: DraftComment[]) => DraftComment[])) => {
+    const list = hold(next)
+    keep(drafts, list.length ? JSON.stringify(list) : undefined)
+  }
   const version = () => `${key()}|${state.versions[key()] ?? 0}|${reload()}`
   const pull = createLatest(version, (_, signal) => state.gh().pull(item(), { signal }))
   // A page you come back to shows what it showed, while it loads again.
@@ -591,17 +635,20 @@ export function PullView(props: { item: ItemRef; session?: MountedSession; tab?:
       <Show
         when={shown()}
         fallback={
-          <div class="gha-empty gha-center">
-            <Show when={pull.error} fallback={<ui.Loader size="large" />}>
-              <div class="gha-error">
-                <strong>Couldn't load {key()}.</strong>
-                <span>{errorMessage(pull.error)}</span>
-                <ui.Button size="small" onClick={refresh}>
-                  Try again
-                </ui.Button>
-              </div>
-            </Show>
-          </div>
+          <>
+            <Opening item={props.item} />
+            <div class="gha-empty gha-center">
+              <Show when={pull.error} fallback={<ui.Loader size="large" />}>
+                <div class="gha-error">
+                  <strong>Couldn't load {key()}.</strong>
+                  <span>{errorMessage(pull.error)}</span>
+                  <ui.Button size="small" onClick={refresh}>
+                    Try again
+                  </ui.Button>
+                </div>
+              </Show>
+            </div>
+          </>
         }
       >
         {(value) => (
@@ -691,7 +738,14 @@ export function PullView(props: { item: ItemRef; session?: MountedSession; tab?:
             <div class="gha-scroll">
               <Switch>
                 <Match when={tab() === "conversation"}>
-                  <ConversationView pull={value()} conversation={conversation.latest} onChanged={refresh} onTab={setTab} act={act} />
+                  <ConversationView
+                    pull={value()}
+                    conversation={conversation.latest}
+                    problem={conversation.error}
+                    onChanged={refresh}
+                    onTab={setTab}
+                    act={act}
+                  />
                 </Match>
                 <Match when={tab() === "commits"}>
                   <CommitsView commits={commits.latest?.commits} loading={commits.loading} error={commits.error ? errorMessage(commits.error) : undefined} />

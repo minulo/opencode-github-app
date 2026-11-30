@@ -50,6 +50,48 @@ export function replace(history: History, route: Route): History {
   return { entries, index: history.index }
 }
 
+const REPO_NAME = /^[\w.-]+\/[\w.-]+$/
+const PULL_TAB_NAMES: readonly string[] = ["conversation", "commits", "checks", "files"]
+const REPO_TAB_NAMES: readonly string[] = ["pulls", "issues"]
+
+/** A route read from text someone else may have written: only a page's address, and only when it is one. */
+function toRoute(raw: unknown): Route | undefined {
+  if (!raw || typeof raw !== "object") return undefined
+  const { page, repo, number, tab } = raw as Record<string, unknown>
+  if (page === "home") return HOME
+  if (typeof repo !== "string" || !REPO_NAME.test(repo)) return undefined
+  if (page === "repo") {
+    if (tab === undefined) return { page, repo }
+    return typeof tab === "string" && REPO_TAB_NAMES.includes(tab) ? { page, repo, tab: tab as RepoTab } : undefined
+  }
+  if (typeof number !== "number" || !Number.isInteger(number) || number < 1) return undefined
+  if (page === "issue") return { page, repo, number }
+  if (page !== "pull") return undefined
+  if (tab === undefined) return { page, repo, number }
+  return typeof tab === "string" && PULL_TAB_NAMES.includes(tab) ? { page, repo, number, tab: tab as PullTab } : undefined
+}
+
+/** The history as text, to keep while the panel is set up again. */
+export function encode(history: History) {
+  return JSON.stringify(history)
+}
+
+/** The history `encode` wrote. Anything else, or a history with a page that is not one, reads as a fresh history. */
+export function decode(text: string | undefined): History {
+  if (!text) return initial
+  try {
+    const raw = JSON.parse(text) as { entries?: unknown; index?: unknown } | null
+    if (!raw || !Array.isArray(raw.entries) || !raw.entries.length || raw.entries.length > LIMIT) return initial
+    const entries = raw.entries.map(toRoute)
+    const index = raw.index
+    if (typeof index !== "number" || !Number.isInteger(index) || index < 0 || index >= entries.length) return initial
+    if (entries.some((entry) => !entry)) return initial
+    return { entries: entries as Route[], index }
+  } catch {
+    return initial
+  }
+}
+
 export function canBack(history: History) {
   return history.index > 0
 }
