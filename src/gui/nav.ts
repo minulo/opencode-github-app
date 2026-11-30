@@ -1,0 +1,108 @@
+import type { ItemRef } from "../shared/types"
+
+export type PullTab = "conversation" | "commits" | "checks" | "files"
+
+export type RepoTab = "pulls" | "issues"
+
+/** A page of the GitHub panel. Each one but home is also a page on github.com. */
+export type Route =
+  | { page: "home" }
+  | { page: "repo"; repo: string; tab?: RepoTab }
+  | ({ page: "pull"; tab?: PullTab } & ItemRef)
+  | ({ page: "issue" } & ItemRef)
+
+/** The pages visited, oldest first, and which of them is on screen. */
+export type History = { entries: readonly Route[]; index: number }
+
+export const HOME: Route = { page: "home" }
+
+export const initial: History = { entries: [HOME], index: 0 }
+
+const LIMIT = 50
+
+/** What a route shows, whichever of its tabs is open: two routes with the same place are one page. */
+export function place(route: Route) {
+  if (route.page === "home") return "home"
+  if (route.page === "repo") return `repo:${route.repo}`
+  return `${route.page}:${route.repo}#${route.number}`
+}
+
+export function current(history: History): Route {
+  return history.entries[history.index] ?? HOME
+}
+
+/** Goes to a page, dropping the pages ahead. Another tab of the page on screen takes its place in the history. */
+export function visit(history: History, route: Route): History {
+  const here = current(history)
+  if (place(here) === place(route)) {
+    const entries = [...history.entries]
+    entries[history.index] = route
+    return { entries, index: history.index }
+  }
+  const entries = [...history.entries.slice(0, history.index + 1), route].slice(-LIMIT)
+  return { entries, index: entries.length - 1 }
+}
+
+export function canBack(history: History) {
+  return history.index > 0
+}
+
+export function canForward(history: History) {
+  return history.index < history.entries.length - 1
+}
+
+export function back(history: History): History {
+  return canBack(history) ? { entries: history.entries, index: history.index - 1 } : history
+}
+
+export function forward(history: History): History {
+  return canForward(history) ? { entries: history.entries, index: history.index + 1 } : history
+}
+
+const PULL_TABS: Record<string, PullTab> = { files: "files", changes: "files", commits: "commits", checks: "checks" }
+
+/** The first path segments github.com uses for its own pages, which are no one's account. */
+const RESERVED = new Set(["settings", "orgs", "notifications", "marketplace", "features", "sponsors", "topics", "search", "login", "pulls", "issues", "apps"])
+
+/** The panel page for a github.com address, when the panel has one. Every other address is the browser's. */
+export function parseUrl(href: string): Route | undefined {
+  const match = href.match(/^https?:\/\/(?:www\.)?github\.com\/([^/?#\s]+)\/([^/?#\s]+)((?:\/[^?#\s]*)?)(?:[?#]\S*)?$/)
+  if (!match) return undefined
+  const [, owner, name, rest] = match
+  if (RESERVED.has(owner)) return undefined
+  const repo = `${owner}/${name.replace(/\.git$/, "")}`
+  const parts = rest.split("/").filter(Boolean)
+  if (parts.length === 0) return { page: "repo", repo }
+  if (parts.length === 1 && (parts[0] === "pulls" || parts[0] === "issues")) return { page: "repo", repo, tab: parts[0] }
+  if (!/^\d+$/.test(parts[1] ?? "")) return undefined
+  const number = Number(parts[1])
+  if (parts[0] === "issues" && parts.length === 2) return { page: "issue", repo, number }
+  if (parts[0] !== "pull") return undefined
+  if (parts.length === 2) return { page: "pull", repo, number }
+  const tab = PULL_TABS[parts[2]]
+  return tab && parts.length === 3 ? { page: "pull", repo, number, tab } : undefined
+}
+
+/** The address of a page on github.com. Home has none. */
+export function urlOf(route: Route): string | undefined {
+  if (route.page === "home") return undefined
+  const base = `https://github.com/${route.repo}`
+  if (route.page === "repo") return route.tab ? `${base}/${route.tab}` : base
+  if (route.page === "issue") return `${base}/issues/${route.number}`
+  return `${base}/pull/${route.number}${route.tab && route.tab !== "conversation" ? `/${route.tab}` : ""}`
+}
+
+/** The trail from home to a page, as GitHub shows it above a pull request or issue. */
+export function crumbs(route: Route): Array<{ label: string; route: Route }> {
+  const trail: Array<{ label: string; route: Route }> = [{ label: "GitHub", route: HOME }]
+  if (route.page === "home") return trail
+  trail.push({ label: route.repo, route: { page: "repo", repo: route.repo } })
+  if (route.page === "repo") return trail
+  trail.push(
+    route.page === "pull"
+      ? { label: "Pull requests", route: { page: "repo", repo: route.repo, tab: "pulls" } }
+      : { label: "Issues", route: { page: "repo", repo: route.repo, tab: "issues" } },
+  )
+  trail.push({ label: `#${route.number}`, route: route.page === "pull" ? { page: "pull", repo: route.repo, number: route.number } : route })
+  return trail
+}

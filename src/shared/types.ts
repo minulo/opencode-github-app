@@ -90,6 +90,33 @@ export type TimelineEntry = {
   state?: string
 }
 
+/** One thing that happened on an issue or pull request, in the order GitHub shows it. */
+export type TimelineItem =
+  | { kind: "comment"; id: string; author: string; body: string; createdAt: string; url?: string }
+  | { kind: "review"; id: string; reviewId?: number; author: string; body: string; state: string; createdAt: string; url?: string }
+  | { kind: "commit"; id: string; sha: string; message: string; author: string; createdAt: string; url?: string }
+  | {
+      kind: "event"
+      id: string
+      /** GitHub's name for the event, such as `merged` or `review_requested`. */
+      event: string
+      actor: string
+      /** What the actor did, to read after their name: "closed this". */
+      text: string
+      createdAt: string
+      /** The issue or pull request that mentioned this one. */
+      source?: ItemRef & { kind: "pull" | "issue"; title: string }
+    }
+
+/** Everything under the description of an issue or pull request. */
+export type Conversation = {
+  items: TimelineItem[]
+  /** For each review comment, by id: the review it belongs to and the code it was written on. */
+  comments: Record<string, { reviewId?: number; diffHunk?: string }>
+}
+
+export type PullCommit = { sha: string; message: string; body?: string; author: string; date: string; url: string; verified: boolean }
+
 export type ReviewThread = {
   id: string
   path: string
