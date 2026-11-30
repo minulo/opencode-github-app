@@ -4,8 +4,10 @@ Thanks for helping. This page is everything you need to go from a fresh clone to
 
 ## Set up (once)
 
-You need [Node.js](https://nodejs.org) 24 (24.15 or later; 22.22.2 or later also works), OpenCode 2.4 or later, and
-the [GitHub CLI](https://cli.github.com) signed in with `gh auth login`.
+You need [Node.js](https://nodejs.org) 22.12 or later, OpenCode 2.4 or later, and the
+[GitHub CLI](https://cli.github.com) signed in with `gh auth login`. That Node.js is enough to build the plugin. The
+tests' simulated browser (jsdom) asks for a newer one: 22.22.2 or later, 24.15 or later, or 26. On an older Node.js
+`npm ci` prints an `EBADENGINE` warning for it; CI runs the tests on Node.js 24 either way.
 
 ```bash
 git clone https://github.com/minulo/opencode-github-app.git
