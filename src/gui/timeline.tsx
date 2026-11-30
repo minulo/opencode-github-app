@@ -260,3 +260,19 @@ export function Incomplete(props: { what: string; cause: unknown; onRetry: () =>
     </div>
   )
 }
+
+/** Chooses how much of a timeline is on the page: everything, or only what people said. The choice is remembered. */
+export function Showing() {
+  const state = useState()
+  const choice = (talk: boolean, label: string) => (
+    <button class={`gha-hub-chip${state.talk() === talk ? " gha-hub-chip-active" : ""}`} role="tab" aria-selected={state.talk() === talk} onClick={() => state.setTalk(talk)}>
+      {label}
+    </button>
+  )
+  return (
+    <div class="gha-hub-chips gha-showing" role="tablist" aria-label="What the timeline shows">
+      {choice(false, "Everything")}
+      {choice(true, "Comments and reviews")}
+    </div>
+  )
+}

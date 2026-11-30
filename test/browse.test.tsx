@@ -205,6 +205,20 @@ describe("a pull request's conversation", () => {
     expect(called("reply")).toEqual([{ repo: "acme/app", number: 7, commentId: 71, body: "Done in the last commit." }])
   })
 
+  test("Comments and reviews leaves out the commits and the events, and Everything brings them back", async () => {
+    const { text, press } = mount(PULL)
+    await until(() => text().includes("Retry uploads three times"))
+
+    await press("Comments and reviews")
+
+    await until(() => !text().includes("Retry uploads three times"))
+    expect(text()).not.toContain("requested a review from")
+    expect(text()).toContain("Tried it on a flaky connection")
+
+    await press("Everything")
+    await until(() => text().includes("Retry uploads three times"))
+  })
+
   test("a reply that couldn't be sent stays in its box", async () => {
     const { container, press, calls } = mount(PULL, { reply: failed("github_api", "TLS handshake timeout") })
     await press("Reply")
@@ -400,6 +414,17 @@ describe("a pull request's other tabs", () => {
     state.nav.back()
 
     expect(state.nav.route()).toEqual({ page: "home" })
+  })
+
+  test("the checks that passed are folded away while one is failing, and open on a press", async () => {
+    const { text, press } = mount({ ...PULL, tab: "checks" })
+    await until(() => text().includes("unit tests"))
+    expect(text()).toContain("Failing1")
+    expect(text()).not.toContain("lint")
+
+    await press("Successful2")
+
+    await until(() => text().includes("lint"))
   })
 
   test("Re-run failed runs the failed checks again", async () => {

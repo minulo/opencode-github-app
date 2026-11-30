@@ -23,7 +23,9 @@ It works in the OpenCode desktop app and in the terminal UI, and talks to GitHub
     their threads and the code they are about, and events such as review requests, renames and force-pushes. Reply to
     a thread, resolve it, or hand it to the session's agent. A merge box at the end says what stands in the way:
     reviews, checks, conflicts, a branch that is behind.
-  - **Commits**, **Checks** (with **Re-run failed**) and **Files changed** are the page's other tabs.
+    **Comments and reviews** above the timeline leaves out commits and events on a busy pull request.
+  - **Commits**, **Checks** and **Files changed** are the page's other tabs. Checks are grouped, failing first, with
+    the ones that passed folded away while something needs attention, and **Re-run failed**.
   - **Comment, close and reopen** pull requests and issues from their pages.
   - **The panel stays with you**: it follows you from session to session, so a new session opens with it beside it.
     The page you are on, a comment you are writing and line comments waiting for a review are kept for as long as the

@@ -6,15 +6,13 @@ import { itemKey } from "../shared/types"
 import { AGENT_MERGE_LABELS, agentMergeTone, checkGlyph, checkLabel, relativeTime, reviewLabel, reviewStateLabel } from "../shared/format"
 import type { definition } from "./definition"
 import { agentMergeFor, mergePull, sendPrompt, startSession } from "./actions"
-import { pullEntries } from "./conversation"
+import { pullEntries, checkGroups, talkOnly, type CheckGroup } from "./conversation"
 import { CommentEditor, FilesView } from "./diff"
 import type { PullTab } from "./nav"
 import { pullTabId, useState } from "./state"
 import { keep, keptList } from "./remember"
-import { Comment, Incomplete, Timeline, type ThreadActions } from "./timeline"
+import { Comment, Incomplete, Showing, Timeline, type ThreadActions } from "./timeline"
 import { itemIcon, itemTone } from "./work"
-
-const CHECK_ORDER: Record<Check["state"], number> = { failure: 0, pending: 1, success: 2, neutral: 3, none: 4 }
 
 const MERGE_STATE: Record<string, string> = {
   CLEAN: "Ready to merge",
@@ -289,7 +287,8 @@ function ConversationView(props: {
   const pull = () => props.pull
   const open = () => pull().state === "OPEN"
   const job = () => state.jobs[itemKey(pull())] ?? pull().agentMerge
-  const entries = createMemo(() => pullEntries(pull(), props.conversation))
+  const everything = createMemo(() => pullEntries(pull(), props.conversation))
+  const entries = createMemo(() => (state.talk() ? talkOnly(everything()) : everything()))
   const [busy, setBusy] = createSignal<"comment" | "state">()
 
   const fail = (title: string, cause: unknown) => ctx.toast.show({ variant: "error", title, description: errorMessage(cause) })
@@ -407,6 +406,9 @@ function ConversationView(props: {
       <Show when={props.problem}>
         <Incomplete what="pull request" cause={props.problem} onRetry={props.onChanged} />
       </Show>
+      <Show when={everything().length > 0}>
+        <Showing />
+      </Show>
       <Timeline repo={pull().repo} entries={entries()} actions={actions} />
       <Show when={open()}>
         <MergeBox pull={pull()} onTab={props.onTab} act={props.act} />
@@ -474,7 +476,10 @@ function ChecksView(props: { pull: PullDetail; act: (action: PullAction) => Prom
   const ctx = usePlugin<typeof definition>()
   const ui = ctx.ui
   const [busy, setBusy] = createSignal(false)
-  const checks = createMemo(() => [...props.pull.checkRuns].sort((a, b) => CHECK_ORDER[a.state] - CHECK_ORDER[b.state]))
+  const groups = createMemo(() => checkGroups(props.pull.checkRuns))
+  // A group the reader opened or folded stays as they left it; the others follow what the checks say.
+  const [chosen, setChosen] = createSignal<Record<string, boolean>>({})
+  const isOpen = (group: CheckGroup) => chosen()[group.id] ?? group.open
   const rerun = async () => {
     setBusy(true)
     try {
@@ -499,35 +504,48 @@ function ChecksView(props: { pull: PullDetail; act: (action: PullAction) => Prom
           </ui.Button>
         </Show>
       </div>
-      <Show when={checks().length} fallback={<div class="gha-empty">No checks reported for the latest commit.</div>}>
-        <div class="gha-list">
-          <For each={checks()}>
-            {(check) => (
-              <div class="gha-row gha-row-static">
-                <span class={`gha-item-icon gha-check-${check.state}`}>
-                  <ui.Icon name={checkIcon(check.state)} size="small" />
-                </span>
-                <div class="gha-row-main">
-                  <div class="gha-row-title">{check.name}</div>
-                  <div class="gha-row-meta">
-                    <Show when={check.workflow}>
-                      <span>{check.workflow}</span>
-                    </Show>
-                    <span>{check.conclusion ?? check.status.replace("_", " ")}</span>
-                    <Show when={duration(check)}>
-                      <span>· {duration(check)}</span>
-                    </Show>
-                  </div>
+      <Show when={groups().length} fallback={<div class="gha-empty">No checks reported for the latest commit.</div>}>
+        <For each={groups()}>
+          {(group) => (
+            <section class="gha-section">
+              <button class="gha-section-header" aria-expanded={isOpen(group)} onClick={() => setChosen((value) => ({ ...value, [group.id]: !isOpen(group) }))}>
+                <ui.Icon name={isOpen(group) ? "chevron-down" : "chevron-right"} size="small" />
+                <span class="gha-section-title">{group.label}</span>
+                <span class="gha-count">{group.checks.length}</span>
+              </button>
+              <Show when={isOpen(group)}>
+                <div class="gha-list">
+                  <For each={group.checks}>
+                    {(check) => (
+                      <div class="gha-row gha-row-static">
+                        <span class={`gha-item-icon gha-check-${check.state}`}>
+                          <ui.Icon name={checkIcon(check.state)} size="small" />
+                        </span>
+                        <div class="gha-row-main">
+                          <div class="gha-row-title">{check.name}</div>
+                          <div class="gha-row-meta">
+                            <Show when={check.workflow}>
+                              <span>{check.workflow}</span>
+                            </Show>
+                            <span>{check.conclusion ?? check.status.replace("_", " ")}</span>
+                            <Show when={duration(check)}>
+                              <span>· {duration(check)}</span>
+                            </Show>
+                          </div>
+                        </div>
+                        <Show when={check.url}>
+                          <div class="gha-row-actions gha-row-actions-visible">
+                            <ui.IconButton icon="square-arrow-top-right" label="Open details" variant="ghost" size="small" onClick={() => ctx.system.openExternal(check.url!)} />
+                          </div>
+                        </Show>
+                      </div>
+                    )}
+                  </For>
                 </div>
-                <Show when={check.url}>
-                  <div class="gha-row-actions gha-row-actions-visible">
-                    <ui.IconButton icon="square-arrow-top-right" label="Open details" variant="ghost" size="small" onClick={() => ctx.system.openExternal(check.url!)} />
-                  </div>
-                </Show>
-              </div>
-            )}
-          </For>
-        </div>
+              </Show>
+            </section>
+          )}
+        </For>
       </Show>
     </div>
   )

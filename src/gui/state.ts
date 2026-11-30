@@ -20,7 +20,7 @@ import { AGENT_MERGE_LABELS } from "../shared/format"
 import { resilient } from "../shared/resilient"
 import type { ListView } from "./model"
 import { back, canBack, canForward, current as currentRoute, decode, encode, forward, replace, visit, type History, type Route } from "./nav"
-import { keep, kept, remembered } from "./remember"
+import { keep, kept, remember, remembered } from "./remember"
 import type { definition } from "./definition"
 
 export type Ctx = Parameters<Plugin.Setup<typeof definition>>[0]
@@ -342,6 +342,8 @@ export function createState(ctx: Ctx) {
 
   /** The last value each page loaded, so a page you come back to shows at once while it loads again. */
   const pages = new Map<string, unknown>()
+  /** Whether timelines show only what people said, leaving out commits and events. */
+  const [talk, showTalk] = createSignal(remembered("gha.timeline") === "talk")
   /** Titles the lists have shown, by `owner/name#number`. */
   const listed = new Map<string, string>()
 
@@ -440,6 +442,11 @@ export function createState(ctx: Ctx) {
     openIssue: (ref: ItemRef & { title?: string }) => {
       if (ref.title) listed.set(itemKey(ref), ref.title)
       open({ page: "issue", repo: ref.repo, number: ref.number })
+    },
+    talk,
+    setTalk: (only: boolean) => {
+      showTalk(only)
+      remember("gha.timeline", only ? "talk" : "all")
     },
     /** The title a list showed for a pull request or issue, for its page to show while the page itself loads. */
     titleOf: (ref: ItemRef) => listed.get(itemKey(ref)),

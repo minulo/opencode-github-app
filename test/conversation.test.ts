@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest"
-import { hunkTail, issueEntries, pullEntries } from "../src/gui/conversation"
+import { checkGroups, hunkTail, issueEntries, pullEntries, talkOnly } from "../src/gui/conversation"
 import { linkify } from "../src/gui/markdown"
-import type { Conversation, ReviewThread, TimelineEntry, TimelineItem } from "../src/shared/types"
+import type { Check, Conversation, ReviewThread, TimelineEntry, TimelineItem } from "../src/shared/types"
 
 const thread = (id: string, commentId: number, fields: Partial<ReviewThread> = {}): ReviewThread => ({
   id,
@@ -126,5 +126,43 @@ describe("references in a comment become links the panel can follow", () => {
 
   test("a number inside a word or a heading mark is not a reference", () => {
     expect(linkify("abc#12 and # 12 and C#7", "acme/app")).toBe("abc#12 and # 12 and C#7")
+  })
+})
+
+describe("checks, grouped as the Copilot app groups them", () => {
+  const check = (name: string, state: Check["state"]): Check => ({ name, state, status: state === "pending" ? "in_progress" : "completed", conclusion: state === "pending" ? null : state })
+
+  test("failing ones first, then running, then successful, then skipped, with empty groups left out", () => {
+    const groups = checkGroups([check("lint", "success"), check("docs", "neutral"), check("unit", "failure"), check("build", "pending"), check("types", "success")])
+
+    expect(groups.map((group) => [group.label, group.checks.map((entry) => entry.name)])).toEqual([
+      ["Failing", ["unit"]],
+      ["In progress", ["build"]],
+      ["Successful", ["lint", "types"]],
+      ["Skipped", ["docs"]],
+    ])
+    expect(checkGroups([check("lint", "success")]).map((group) => group.label)).toEqual(["Successful"])
+  })
+
+  test("what needs attention is open, and the rest is folded away while something does", () => {
+    const groups = checkGroups([check("lint", "success"), check("docs", "neutral"), check("unit", "failure"), check("build", "pending")])
+
+    expect(Object.fromEntries(groups.map((group) => [group.label, group.open]))).toEqual({ Failing: true, "In progress": true, Successful: false, Skipped: false })
+  })
+
+  test("when nothing needs attention, the successful checks are open", () => {
+    const groups = checkGroups([check("lint", "success"), check("docs", "neutral")])
+
+    expect(Object.fromEntries(groups.map((group) => [group.label, group.open]))).toEqual({ Successful: true, Skipped: false })
+  })
+})
+
+describe("a conversation with only what people said", () => {
+  test("keeps comments, reviews and threads, and how the pull request ended", () => {
+    const pushed: TimelineItem = { kind: "event", id: "E_2", event: "head_ref_force_pushed", actor: "minulo", text: "force-pushed the branch", createdAt: "2026-11-28T12:00:00Z" }
+    const entries = pullEntries({ timeline: [], threads: [thread("T_1", 1)] }, conversation([commit("a1", "2026-11-28T09:00:00Z"), comment, review, pushed, merged]))
+
+    expect(entries.map((entry) => entry.kind)).toEqual(["commits", "comment", "thread", "review", "event", "event"])
+    expect(talkOnly(entries).map((entry) => (entry.kind === "event" ? entry.item.event : entry.kind))).toEqual(["comment", "thread", "review", "merged"])
   })
 })

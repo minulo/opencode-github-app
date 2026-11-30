@@ -1,4 +1,4 @@
-import type { Conversation, ReviewThread, TimelineEntry, TimelineItem } from "../shared/types"
+import type { Check, Conversation, ReviewThread, TimelineEntry, TimelineItem } from "../shared/types"
 
 /** A review thread with the code it was written on, when GitHub gave it. */
 export type ThreadView = ReviewThread & { diffHunk?: string }
@@ -73,4 +73,32 @@ export function hunkTail(diffHunk: string | undefined, lines: number): HunkLine[
     .filter((line) => !line.startsWith("@@") && !line.startsWith("\\"))
     .slice(-lines)
     .map((line) => ({ type: line.startsWith("+") ? "add" : line.startsWith("-") ? "del" : "context", text: line.slice(1) }))
+}
+
+/** Events that say how a pull request or issue ended. They stay when only what people said is shown. */
+const ENDINGS: readonly string[] = ["merged", "closed", "reopened"]
+
+/** A conversation with only what people said: comments, reviews and threads, and how it ended. */
+export function talkOnly(entries: readonly Entry[]): Entry[] {
+  return entries.filter((entry) => (entry.kind === "event" ? ENDINGS.includes(entry.item.event) : entry.kind !== "commits"))
+}
+
+export type CheckGroup = { id: "failing" | "running" | "passing" | "skipped"; label: string; checks: Check[]; open: boolean }
+
+/**
+ * Checks in groups, the ones that need attention first. While a check is failing or running, the ones that passed or
+ * were skipped start folded away, as they do in the GitHub Copilot app.
+ */
+export function checkGroups(checks: readonly Check[]): CheckGroup[] {
+  const of = (...states: Check["state"][]) => checks.filter((check) => states.includes(check.state))
+  const failing = of("failure")
+  const running = of("pending")
+  const busy = failing.length + running.length > 0
+  const groups: CheckGroup[] = [
+    { id: "failing", label: "Failing", checks: failing, open: true },
+    { id: "running", label: "In progress", checks: running, open: true },
+    { id: "passing", label: "Successful", checks: of("success"), open: !busy },
+    { id: "skipped", label: "Skipped", checks: of("neutral", "none"), open: false },
+  ]
+  return groups.filter((group) => group.checks.length > 0)
 }

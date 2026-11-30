@@ -6,11 +6,11 @@ import { itemKey } from "../shared/types"
 import { relativeTime } from "../shared/format"
 import type { definition } from "./definition"
 import { startSession } from "./actions"
-import { issueEntries } from "./conversation"
+import { issueEntries, talkOnly } from "./conversation"
 import { CommentEditor } from "./diff"
 import { issueTabId, useState } from "./state"
 import { Opening } from "./pull"
-import { Comment, Incomplete, Timeline } from "./timeline"
+import { Comment, Incomplete, Showing, Timeline } from "./timeline"
 import { itemIcon, itemTone } from "./work"
 
 /**
@@ -31,7 +31,8 @@ export function IssueView(props: { item: ItemRef; onPull?: (ref: ItemRef) => voi
   const issue = createLatest(version, (_, signal) => state.gh().issue(item(), { signal }))
   const shown = () => issue.latest ?? (state.pages.get(`issue:${key()}`) as IssueDetail | undefined)
   const conversation = createLatest(version, (_, signal) => state.gh().conversation({ ...item(), kind: "issue" }, { signal }))
-  const entries = createMemo(() => issueEntries(shown() ?? { timeline: [] }, conversation.latest))
+  const everything = createMemo(() => issueEntries(shown() ?? { timeline: [] }, conversation.latest))
+  const entries = createMemo(() => (state.talk() ? talkOnly(everything()) : everything()))
 
   createEffect(() => {
     const value = issue.latest
@@ -172,6 +173,9 @@ export function IssueView(props: { item: ItemRef; onPull?: (ref: ItemRef) => voi
                 <Comment repo={value().repo} author={value().author} body={value().body} url={value().url} note="opened this issue" />
                 <Show when={conversation.error}>
                   <Incomplete what="issue" cause={conversation.error} onRetry={refresh} />
+                </Show>
+                <Show when={everything().length > 0}>
+                  <Showing />
                 </Show>
                 <Timeline repo={value().repo} entries={entries()} />
                 <CommentEditor

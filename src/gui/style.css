@@ -1452,3 +1452,9 @@ button.gha-thread-path:hover {
   flex: 1;
   min-width: 0;
 }
+
+/* The choice of how much of a timeline to show, above it. */
+.gha-showing {
+  padding: 0;
+  border: 0;
+}
