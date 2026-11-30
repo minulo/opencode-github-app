@@ -1,4 +1,4 @@
-import type { JSX } from "solid-js"
+import { createSignal, type JSX } from "solid-js"
 import { createStore, produce } from "solid-js/store"
 import { render } from "solid-js/web"
 
@@ -19,7 +19,10 @@ export function host(handlers: Record<string, Handler>) {
   /** The text put in each session's composer, by session id. */
   const composed: Record<string, string> = {}
   /** The session on screen. Opening a tab does not route to it by itself: a test says when the app gets there. */
-  let routed: { id: string } | undefined
+  const [routed, setRouted] = createSignal<{ id: string }>()
+  /** Each session's side panel, as the host keeps it: the tabs in its strip and the one on screen, by panel key. */
+  const [panels, setPanels] = createStore<Record<string, { tabs: string[]; visible?: string }>>({})
+  const shown: Array<{ key: string; session: string; options?: unknown }> = []
   const members: Record<string, unknown> = { events: { on: () => () => undefined } }
   const rpc = new Proxy(members, {
     get(target, name) {
@@ -85,18 +88,26 @@ export function host(handlers: Record<string, Handler>) {
       },
     },
     client: { rpc: () => rpc },
-    sessions: { current: () => routed, list: () => [] },
+    sessions: { current: () => routed(), list: () => [] },
     screen: {
       current: () => {
-        const session = routed
+        const session = routed()
         return session && { composer: { setText: (text: string) => void (composed[session.id] = text) } }
       },
     },
     tabs: { list: () => [], open: (ref: unknown) => void opened.push(ref) },
+    // The side panel is kept per session, as the host keeps it.
     layout: {
-      open: () => undefined,
-      state: () => "closed" as const,
-      hide: () => undefined,
+      open: (key: string, session: { id: string }, options?: unknown) => {
+        shown.push({ key, session: session.id, options })
+        setPanels(session.id, { tabs: [...new Set([...(panels[session.id]?.tabs ?? []), key])], visible: key })
+      },
+      state: (key: string, session: { id: string }) =>
+        panels[session.id]?.visible === key ? ("visible" as const) : panels[session.id]?.tabs.includes(key) ? ("open" as const) : ("closed" as const),
+      stored: (session: { id: string }) => (panels[session.id]?.tabs ?? []).map((key) => key.slice(key.indexOf(":") + 1)),
+      hide: (key: string, session: { id: string }) => {
+        if (panels[session.id]?.visible === key) setPanels(session.id, "visible", undefined)
+      },
       draft: (input: unknown) => void drafts.push(input),
     },
     dialogs: {
@@ -117,8 +128,8 @@ export function host(handlers: Record<string, Handler>) {
     appearance: { font: () => "monospace", mode: () => "dark" as const },
     attention: { notify: async () => ({ notification: false, sound: false }) },
   }
-  const route = (id: string | undefined) => void (routed = id ? { id } : undefined)
-  return { ctx, calls, opened, drafts, composed, route }
+  const route = (id: string | undefined) => void setRouted(id ? { id } : undefined)
+  return { ctx, calls, opened, drafts, composed, route, shown }
 }
 
 /** Waits until `check` returns something truthy, and returns it. */

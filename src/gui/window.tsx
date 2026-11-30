@@ -23,6 +23,7 @@ import { IssueView } from "./issue"
 import { PullView } from "./pull"
 import { SettingsView } from "./settings"
 import { createState, parseTabId, useState, type Ctx } from "./state"
+import { keepPanel } from "./follow"
 import { Hub } from "./hub"
 import css from "./style.css?inline"
 
@@ -123,6 +124,7 @@ function parseItemArgument(text: string) {
 export const setup: Plugin.Setup<typeof definition> = (ctx) => {
   const state = createState(ctx)
   ctx.add(Style, css)
+  keepPanel(ctx)
 
   const [stack, setStack] = createSignal<View[]>([])
   let browser: { close(): void } | undefined
