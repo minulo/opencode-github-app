@@ -305,13 +305,12 @@ describe("the session list", () => {
     expect(folder().classList.contains("gha-folder-selected")).toBe(false)
   })
 
-  test("Open repository is a button on the repository's row too", async () => {
-    const { container, row, state } = mount({ route: "ses_chat" })
+  test("the repository's row opens it, so its buttons are only New session and the menu", async () => {
+    const { container, row } = mount({ route: "ses_chat" })
     await until(() => row("Retry uploads"))
 
-    button(container.querySelector<HTMLElement>('.gha-folder[data-repo="acme/app"] .gha-folder-actions')!, "Open repository")!.click()
-
-    expect(state().nav.route()).toEqual({ page: "repo", repo: "acme/app" })
+    const actions = container.querySelector<HTMLElement>('.gha-folder[data-repo="acme/app"] .gha-folder-actions')!
+    expect([...actions.querySelectorAll("button")].map((element) => element.getAttribute("aria-label"))).toEqual(["New session", "Actions for acme/app"])
   })
 
   test("the chevron folds a repository's sessions away and back, keeping them ready to slide open", async () => {

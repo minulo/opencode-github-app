@@ -297,9 +297,6 @@ function FolderSection(props: { folder: Folder }) {
           <span class="gha-folder-owner gha-ellipsis">{repo().split("/")[0]}</span>
         </button>
         <div class="gha-folder-actions">
-          <ui.Tooltip value="Open repository">
-            <ui.IconButton icon={ctx.icons.pull} label="Open repository" variant="ghost" size="small" onClick={open} />
-          </ui.Tooltip>
           <ui.Tooltip value={`New session in ${repoName(repo())}`}>
             <ui.IconButton icon="new-session" label="New session" variant="ghost" size="small" onClick={() => newSession(ctx, repo())} />
           </ui.Tooltip>
