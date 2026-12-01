@@ -28,7 +28,7 @@ import { AUTOPILOT_SYSTEM, feedbackPrompt, fixChecksPrompt, issuePrompt, openThr
 import { clone, cloneTarget, currentBranch, expandHome, forgetScan, remotes, repoOf, slug } from "./server/repos"
 import { listed, toSessionEntry } from "./server/sessions"
 import { relist } from "./server/listing"
-import { allLinks, findLocal, getLink, liveLinks, prepareSession, rememberCheckout, setLink, start } from "./server/workspace"
+import { allLinks, chatsFolder, createRepoSession, findLocal, getLink, liveLinks, prepareSession, rememberCheckout, setLink, start } from "./server/workspace"
 
 type Context = Plugin.Context
 type Json = Parameters<Context["storage"]["set"]>[1]
@@ -91,6 +91,7 @@ function defaults(options: Readonly<Record<string, unknown>>): Settings {
     deleteBranch: true,
     pinned: [],
     removed: [],
+    chatsFolder: "~/OpenCode Chats",
     views: [],
   }
   return sanitize(base, options as Partial<Settings>)
@@ -109,6 +110,7 @@ function sanitize(base: Settings, patch: Partial<Settings>): Settings {
   const repos = (list: unknown[]) => [...new Set(list.filter((repo): repo is string => typeof repo === "string" && /^[^/\s]+\/[^/\s]+$/.test(repo)))]
   if (Array.isArray(patch.pinned)) next.pinned = repos(patch.pinned)
   if (Array.isArray(patch.removed)) next.removed = repos(patch.removed)
+  if (typeof patch.chatsFolder === "string" && patch.chatsFolder.trim()) next.chatsFolder = patch.chatsFolder.trim()
   if (Array.isArray(patch.views))
     next.views = patch.views
       .filter((view) => view && typeof view.name === "string" && typeof view.query === "string" && (view.kind === "pull" || view.kind === "issue"))
@@ -276,7 +278,7 @@ async function branchPullsCached(heads: readonly { repo: string; branch: string 
   return pulls
 }
 
-/** A session in a repository checkout or a fresh worktree, with an optional first prompt. */
+/** A session in a repository checkout or a fresh worktree. Its first prompt comes back for the composer, unsent. */
 async function newSession(ctx: Context, input: NewSessionInput, settings: Settings) {
   let local = input.directory && existsSync(input.directory) ? input.directory : undefined
   if (!local && input.repo) local = await findLocal(ctx, input.repo, settings)
@@ -309,18 +311,7 @@ async function newSession(ctx: Context, input: NewSessionInput, settings: Settin
     branch = await currentBranch(local)
   }
   const title = input.title?.trim() || (input.prompt?.trim() ? input.prompt.trim().slice(0, 72) : `${repo} session`)
-  let sessionID: string | undefined
-  if (input.send) {
-    const session = await ctx.session.create({
-      title,
-      agent: input.agent ?? settings.sessionAgent,
-      model: input.model,
-      location: { directory },
-      metadata: { "github-app": { repo, kind: "repo" } },
-    })
-    if (input.prompt?.trim()) await ctx.session.prompt({ sessionID: session.id, text: input.prompt })
-    sessionID = session.id
-  }
+  const sessionID = await createRepoSession(ctx, { repo, directory, title, agent: input.agent, model: input.model }, settings)
   invalidate({ scope: "sessions", repo })
   return { directory, branch: branch ?? base, title, prompt: input.prompt ?? "", sessionID, reused, repo }
 }
@@ -642,6 +633,7 @@ export default Plugin.define({
           return result
         }),
       listRepo: async (input, context) => guard(context, () => listRepository(ctx, input.repo, input.listed)),
+      chatsFolder: async (_input, context) => guard(context, async () => chatsFolder(await loadSettings(ctx))),
       addFolder: async (input, context) =>
         guard(context, async () => {
           const root = (await gitOk(input.directory, ["rev-parse", "--show-toplevel"])) ?? input.directory

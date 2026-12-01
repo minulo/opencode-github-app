@@ -257,6 +257,8 @@ export type Settings = {
   pinned: string[]
   /** Repositories you removed from the list: their sessions stay out of it until you add them again. */
   removed: string[]
+  /** Where new chats run: a folder outside any repository. */
+  chatsFolder: string
   views: SavedView[]
 }
 
@@ -274,8 +276,6 @@ export type StartInput = ItemRef & {
   kind: "issue" | "pull"
   intent?: StartIntent
   agent?: SessionMode
-  /** Send the prompt to the new session. When false, the session is created without it and the prompt is returned. */
-  send: boolean
 }
 
 export type StartResult = {
@@ -368,10 +368,9 @@ export type NewSessionInput = {
   branch?: string
   agent?: SessionMode
   model?: { providerID: string; id: string; variant?: string }
+  /** What the session's composer starts with. It is not sent: the user sends it. */
   prompt?: string
   title?: string
-  /** Create the session and send the prompt. When false, only the workspace is prepared. */
-  send: boolean
 }
 
 export type PullAction = "ready" | "draft" | "close" | "reopen" | "update-branch" | "rerun-failed" | "copilot-review" | "add-reviewers"

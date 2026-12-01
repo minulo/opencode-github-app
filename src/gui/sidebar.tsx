@@ -4,7 +4,7 @@ import { errorMessage } from "../rpc"
 import type { BranchPull, RepoEntry, SessionEntry } from "../shared/types"
 import { checkGlyph, checkLabel, relativeTime, repoName } from "../shared/format"
 import type { definition } from "./definition"
-import { listRepo, newSession, pickNewSession } from "./actions"
+import { listRepo, newChat, newSession, pickNewSession } from "./actions"
 import { sessionState, sessionTree, type Folder, type LiveSession, type SessionNode, type SessionState } from "./model"
 import { HOME, type Route } from "./nav"
 import { remember } from "./remember"
@@ -381,6 +381,9 @@ export function Sidebar(props: { beside?: boolean }) {
           <SessionsToggle in="list" />
           <span class="gha-sidebar-title">Sessions</span>
           <span class="gha-spacer" />
+          <ui.Tooltip value="New chat, in no repository">
+            <ui.IconButton icon="comment" label="New chat" variant="ghost" size="small" onClick={() => void newChat(ctx)} />
+          </ui.Tooltip>
           <ui.Tooltip value="New session">
             <ui.IconButton icon="new-session" label="New session" variant="ghost" size="small" onClick={() => void pickNewSession(ctx)} />
           </ui.Tooltip>

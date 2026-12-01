@@ -57,6 +57,7 @@ const SETTINGS: Settings = {
   deleteBranch: true,
   pinned: [],
   removed: [],
+  chatsFolder: "~/OpenCode Chats",
   views: [],
 }
 
@@ -359,6 +360,40 @@ describe("the panel beside the session list", () => {
 
     const after = mount({ frame: true, panel: panelFrame({ opened: true, side: "end" }) })
     expect((await until(() => after.container.querySelector(".gha-frame"))).classList.contains("gha-frame-end")).toBe(true)
+  })
+
+  test("New chat opens a draft in the Chats folder, which belongs to no repository", async () => {
+    const { container, called, drafts } = mount({
+      frame: true,
+      panel: panelFrame({ opened: true }),
+      handlers: { chatsFolder: () => ({ directory: "/Users/m/OpenCode Chats" }) },
+    })
+    const header = () => container.querySelector<HTMLElement>(".gha-sidebar-header")
+
+    ;(await until(() => header() && button(header()!, "New chat"))).click()
+
+    await until(() => drafts.length)
+    expect(called("chatsFolder")).toEqual([{}])
+    expect(drafts).toEqual([{ server: "sidecar", directory: "/Users/m/OpenCode Chats", prompt: "" }])
+  })
+
+  test("a Chats folder that can't be made says why, and opens nothing", async () => {
+    const { container, drafts, toasts } = mount({
+      frame: true,
+      panel: panelFrame({ opened: true }),
+      handlers: {
+        chatsFolder: () => {
+          throw { message: "EACCES: permission denied, mkdir '/Users/m/OpenCode Chats'" }
+        },
+      },
+    })
+    const header = () => container.querySelector<HTMLElement>(".gha-sidebar-header")
+
+    ;(await until(() => header() && button(header()!, "New chat"))).click()
+
+    const toast = await until(() => toasts.find((shown) => shown.title === "Couldn't start a new chat"))
+    expect(toast.description).toBe("EACCES: permission denied, mkdir '/Users/m/OpenCode Chats'")
+    expect(drafts).toEqual([])
   })
 
   test("Pull requests and Issues beside the page open those lists on the home page", async () => {

@@ -41,6 +41,7 @@ function settings(): Settings {
     deleteBranch: true,
     pinned: [],
     removed: [],
+  chatsFolder: "~/OpenCode Chats",
     views: [],
   }
 }

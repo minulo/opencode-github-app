@@ -97,6 +97,8 @@ export const GitHubApp = Rpc.define({
     newSession: method<NewSessionInput, StartResult>(),
     listRepo: method<{ repo: string; listed: boolean }, Settings>(),
     addFolder: method<{ directory: string }, { repo: string; directory: string }>(),
+    /** The folder new chats run in, made if it is missing. */
+    chatsFolder: method<Empty, { directory: string }>(),
     pullAction: method<ItemRef & { action: PullAction; reviewers?: string[] }, { message: string }>(),
     issueAction: method<ItemRef & { action: IssueAction }, { message: string }>(),
     createIssue: method<{ repo: string; title: string; body: string; labels?: string[] }, { repo: string; number: number; url: string }>(),

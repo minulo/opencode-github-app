@@ -5,7 +5,7 @@ import type { GhStatus, GitHubNotification, Item } from "../shared/types"
 import { itemKey } from "../shared/types"
 import { relativeTime, repoName } from "../shared/format"
 import type { definition } from "./definition"
-import { newIssue, pickNewSession } from "./actions"
+import { newChat, newIssue, pickNewSession } from "./actions"
 import { ISSUE_VIEWS, PULL_VIEWS, type ListView } from "./model"
 import { NavArrows } from "./navbar"
 import { remember } from "./remember"
@@ -302,6 +302,9 @@ export function Hub(props: { onOpen: (item: Item) => void }) {
         </div>
         <span class="gha-spacer" />
         <Show when={!beside()}>
+          <ui.Tooltip value="New chat, in no repository">
+            <ui.IconButton icon="comment" label="New chat" variant="ghost" size="small" onClick={() => void newChat(ctx)} />
+          </ui.Tooltip>
           <ui.Button size="small" variant="contrast" icon="new-session" onClick={() => void pickNewSession(ctx)}>
             New session
           </ui.Button>

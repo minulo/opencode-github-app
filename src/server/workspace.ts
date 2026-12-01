@@ -1,14 +1,15 @@
 import { existsSync, mkdirSync, realpathSync, statSync } from "node:fs"
+import { mkdir } from "node:fs/promises"
 import { homedir } from "node:os"
-import { dirname, join } from "node:path"
+import { dirname, join, resolve } from "node:path"
 import type { Plugin } from "@opencode/plugin"
-import type { ItemRef, SessionLink, Settings, StartInput, StartResult } from "../shared/types"
+import type { ItemRef, NewSessionInput, SessionLink, SessionMode, Settings, StartInput, StartResult } from "../shared/types"
 import { itemKey } from "../shared/types"
 import { chooseCheckout, isParked } from "./checkouts"
 import { CommandError, gh, git, gitOk, run, resolveGh } from "./exec"
 import { defaultBranch, issueDetail, pullDetail } from "./github"
 import { issuePrompt, pullReviewPrompt, pullWorkPrompt } from "./prompts"
-import { canonicalRoots, cloneTarget, currentBranch, isCheckoutOf, remotes, repoOf, rootCommits, scanCached, slug, worktrees } from "./repos"
+import { canonicalRoots, cloneTarget, currentBranch, expandHome, isCheckoutOf, remotes, repoOf, rootCommits, scanCached, slug, worktrees } from "./repos"
 
 type Context = Plugin.Context
 
@@ -207,8 +208,8 @@ async function preparePull(ctx: Context, input: StartInput, settings: Settings) 
 }
 
 /**
- * Prepares an isolated worktree for an issue or a pull request and, when `send` is set, starts a session in it with
- * the item's context as the first prompt.
+ * Prepares an isolated worktree for an issue or a pull request and opens a session in it. The item's context comes
+ * back as the prompt for the session's composer: nothing runs until the user sends it.
  */
 export async function start(ctx: Context, input: StartInput, settings: Settings): Promise<StartResult> {
   const prepared = input.kind === "issue" ? await prepareIssue(ctx, input, settings) : await preparePull(ctx, input, settings)
@@ -217,10 +218,13 @@ export async function start(ctx: Context, input: StartInput, settings: Settings)
 
 type Prepared = { directory: string; branch: string; prompt: string; title: string; reused: boolean }
 
-/** Opens the session of a prepared worktree and remembers which issue or pull request it belongs to. */
+/**
+ * Opens the session of a prepared worktree and remembers which issue or pull request it belongs to. Its prompt is not
+ * sent: the panel puts it in the session's composer.
+ */
 export async function launch(ctx: Context, input: StartInput, prepared: Prepared, settings: Settings): Promise<StartResult> {
-  // The session is created here even when its prompt is held back for editing: that is what ties it to the worktree.
-  // A draft opened through the app for the same directory runs in the project's main checkout (OpenCode 2.4.2).
+  // The session is created here, not as an app draft: that is what ties it to the worktree. A draft opened through
+  // the app for the same directory runs in the project's main checkout (OpenCode 2.4.2).
   const session = await ctx.session.create({
     title: prepared.title,
     agent: input.agent ?? (input.intent === "review" ? "plan" : settings.sessionAgent),
@@ -229,9 +233,31 @@ export async function launch(ctx: Context, input: StartInput, prepared: Prepared
       "github-app": { repo: input.repo, number: input.number, kind: input.kind, intent: input.intent ?? "work" },
     },
   })
-  if (input.send) await ctx.session.prompt({ sessionID: session.id, text: prepared.prompt })
   await setLink(ctx, input, { directory: prepared.directory, branch: prepared.branch, sessionID: session.id, updatedAt: Date.now() })
   return { ...prepared, sessionID: session.id }
+}
+
+/** Opens a session in a repository's checkout or worktree. Its first prompt waits in the composer: nothing is sent. */
+export async function createRepoSession(
+  ctx: Context,
+  input: { repo: string; directory: string; title: string; agent?: SessionMode; model?: NewSessionInput["model"] },
+  settings: Settings,
+) {
+  const session = await ctx.session.create({
+    title: input.title,
+    agent: input.agent ?? settings.sessionAgent,
+    model: input.model,
+    location: { directory: input.directory },
+    metadata: { "github-app": { repo: input.repo, kind: "repo" } },
+  })
+  return session.id
+}
+
+/** The folder new chats run in, made if it is missing. Its full path comes back. */
+export async function chatsFolder(settings: Pick<Settings, "chatsFolder">) {
+  const directory = resolve(expandHome(settings.chatsFolder))
+  await mkdir(directory, { recursive: true })
+  return { directory }
 }
 
 export { cloneTarget }

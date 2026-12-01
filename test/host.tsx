@@ -111,7 +111,35 @@ export function host(handlers: Record<string, Handler>, options: { live?: Live }
         })}
       </div>
     ),
-    TextInput: (props: { label?: string; value?: string }) => <input aria-label={props.label} value={props.value ?? ""} />,
+    // Typing reports each change, and Enter submits, as the host's text input does.
+    TextInput: (props: { label?: string; value?: string; onInput?: (value: string) => void; onSubmit?: () => void }) => (
+      <input
+        aria-label={props.label}
+        value={props.value ?? ""}
+        onInput={(event) => props.onInput?.(event.currentTarget.value)}
+        onKeyDown={(event) => event.key === "Enter" && props.onSubmit?.()}
+      />
+    ),
+    SettingsLayout: (props: Props & { title?: string }) => (
+      <section aria-label={props.title}>
+        <h1>{props.title}</h1>
+        {props.children}
+      </section>
+    ),
+    SettingsSection: (props: Props & { title?: string; footer?: JSX.Element }) => (
+      <section aria-label={props.title}>
+        <h2>{props.title}</h2>
+        {props.children}
+        {props.footer}
+      </section>
+    ),
+    SettingsRow: (props: Props & { title?: string; description?: string }) => (
+      <div data-setting>
+        <span>{props.title}</span>
+        <span>{props.description}</span>
+        {props.children}
+      </div>
+    ),
     Select: (props: { label?: string }) => <select aria-label={props.label} />,
     // As the host does: the switch shows its label and description itself unless it is told to hide them.
     Switch: (props: { label?: string; description?: string; hideLabel?: boolean; checked?: boolean; onChange?: (checked: boolean) => void }) => (

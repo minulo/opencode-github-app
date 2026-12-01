@@ -14,6 +14,7 @@ export function SettingsView() {
   const [roots, setRoots] = createSignal("")
   const [cloneRoot, setCloneRoot] = createSignal("")
   const [prefix, setPrefix] = createSignal("")
+  const [chats, setChats] = createSignal("")
 
   const check = async () => {
     setChecking(true)
@@ -31,6 +32,8 @@ export function SettingsView() {
     setRoots(value.searchRoots.join(", "))
     setCloneRoot(value.cloneRoot)
     setPrefix(value.branchPrefix)
+    // A server part from before New chat has no Chats folder yet.
+    setChats(value.chatsFolder ?? "")
   }
 
   onMount(() => {
@@ -85,6 +88,9 @@ export function SettingsView() {
               </ui.SettingsRow>
               <ui.SettingsRow id="github-app-prefix" title="Branch prefix" description="New branches for issues are named <prefix><number>-<title>.">
                 <ui.TextInput label="Branch prefix" value={prefix()} onInput={setPrefix} onSubmit={() => void save({ branchPrefix: prefix() })} />
+              </ui.SettingsRow>
+              <ui.SettingsRow id="github-app-chats" title="Chats folder" description="Where New chat runs: a folder outside any repository, made when you start a chat.">
+                <ui.TextInput label="Chats folder" value={chats()} onInput={setChats} onSubmit={() => void save({ chatsFolder: chats() })} />
               </ui.SettingsRow>
             </ui.SettingsSection>
             <ui.SettingsSection

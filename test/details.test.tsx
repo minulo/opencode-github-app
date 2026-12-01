@@ -236,42 +236,45 @@ describe("dialogs that hold a form are as tall as the form, so that every field 
 })
 
 describe("a switch in a dialog is a row of its own: its name and what it does on the left, the switch on the right", () => {
+  const AUTO = "Merge when ready (auto-merge)"
+  // The merge dialog turns auto-merge on for a blocked pull request once it has loaded it.
   const open = async () => {
     const { ctx } = mount()
-    startSession(ctx as never, { ...lab, kind: "issue", title: "Dependency Dashboard" })
-    return until(dialog)
+    mergePull(ctx as never, { repo: "canonical/rockcraft", number: 1289 })
+    const root = await until(dialog)
+    await until(() => button(root, "Enable auto-merge"))
+    return root
   }
+  const row = (root: HTMLElement) => [...root.querySelectorAll<HTMLElement>(".gha-toggle")].find((element) => element.textContent?.startsWith(AUTO))!
   const text = (root: HTMLElement, content: string) => [...root.querySelectorAll<HTMLElement>("span")].find((element) => element.textContent === content)
 
   test("the row shows the name and the description once, and the switch keeps its name for screen readers", async () => {
     const root = await open()
 
-    const row = root.querySelector<HTMLElement>(".gha-toggle")!
-    expect(row.textContent).toBe("Edit the prompt before sendingOpens a draft with the prompt filled in instead of starting right away.")
-    expect(row.querySelector("input")?.getAttribute("aria-label")).toBe("Edit the prompt before sending")
+    expect(row(root).textContent).toBe(`${AUTO}GitHub merges once required checks and reviews pass. The repository must allow auto-merge.`)
+    expect(row(root).querySelector("input")?.getAttribute("aria-label")).toBe(AUTO)
   })
 
   test("clicking the row's text flips the switch", async () => {
     const root = await open()
-    expect(button(root, "Start session")).toBeDefined()
 
-    text(root, "Edit the prompt before sending")!.click()
+    text(root, AUTO)!.click()
 
-    await until(() => button(root, "Prepare draft"))
+    await until(() => button(root, "Squash and merge"))
   })
 
   test("flipping the switch itself still works", async () => {
     const root = await open()
 
-    root.querySelector<HTMLInputElement>(".gha-toggle input")!.click()
+    row(root).querySelector<HTMLInputElement>("input")!.click()
 
-    await until(() => button(root, "Prepare draft"))
+    await until(() => button(root, "Squash and merge"))
   })
 })
 
-// OpenCode 2.4.2 runs a draft it opens for a worktree's directory in the project's main checkout instead, so the
-// plugin does not use app drafts for this: the session is made in the worktree and its composer is filled in.
-describe("starting a session with the prompt held back for editing", () => {
+// Nothing starts until you press Send. The session is made in its worktree and its composer is filled in: an app
+// draft would do, except that OpenCode 2.4.2 runs a draft for a worktree's directory in the project's main checkout.
+describe("starting a session from an issue", () => {
   const started = {
     directory: "/worktrees/issue-8-dependency-dashboard",
     branch: "issue-8-dependency-dashboard",
@@ -284,16 +287,25 @@ describe("starting a session with the prompt held back for editing", () => {
     const fake = mount(undefined, { resolveRepo: () => ({ directory: "/Users/m/Code/lab", cloneTarget: "/Users/m/Code/lab" }), start: () => started })
     startSession(fake.ctx as never, { ...lab, kind: "issue", title: "Dependency Dashboard" })
     const root = await until(dialog)
-    root.querySelector<HTMLInputElement>(".gha-toggle input")!.click()
-    ;(await until(() => button(root, "Prepare draft"))).click()
+    ;(await until(() => button(root, "Create session"))).click()
     await until(() => fake.opened.length)
     return fake
   }
 
-  test("the server is asked for the session without sending its prompt", async () => {
+  test("asks the server for the session, and nothing is sent", async () => {
     const { calls } = await prepare()
 
-    expect(calls.find((call) => call.method === "start")?.input).toMatchObject({ ...lab, kind: "issue", send: false })
+    const input = calls.find((call) => call.method === "start")?.input
+    expect(input).toMatchObject({ ...lab, kind: "issue" })
+    expect(input).not.toHaveProperty("send")
+  })
+
+  test("the new session's panel opens on the issue it was started from", async () => {
+    const fake = await prepare()
+
+    fake.route("ses_9")
+
+    expect(fake.state.nav.route()).toEqual({ page: "issue", ...lab })
   })
 
   test("the prompt goes into the composer of the new session once that session is on screen", async () => {
@@ -319,6 +331,38 @@ describe("starting a session with the prompt held back for editing", () => {
     const { drafts } = await prepare()
 
     expect(drafts).toEqual([])
+  })
+})
+
+describe("a new session in a repository", () => {
+  const made = {
+    directory: "/worktrees/issue-session-flaky-test",
+    branch: "issue-session-flaky-test",
+    title: "Fix the flaky upload test",
+    prompt: "Fix the flaky upload test",
+    sessionID: "ses_7",
+    reused: false,
+    repo: lab.repo,
+  }
+
+  test("is made with what you wrote in its composer, and nothing is sent", async () => {
+    const fake = mount(undefined, { resolveRepo: () => ({ directory: "/Users/m/Code/lab", cloneTarget: "/Users/m/Code/lab" }), newSession: () => made })
+    newSession(fake.ctx as never, lab.repo)
+    const root = await until(dialog)
+    const box = root.querySelector<HTMLTextAreaElement>("textarea")!
+    box.value = "Fix the flaky upload test"
+    box.dispatchEvent(new InputEvent("input", { bubbles: true }))
+
+    button(root, "Create session")!.click()
+
+    await until(() => fake.opened.length)
+    const input = fake.calls.find((call) => call.method === "newSession")?.input
+    expect(input).toMatchObject({ repo: lab.repo, prompt: "Fix the flaky upload test" })
+    expect(input).not.toHaveProperty("send")
+    expect(fake.opened).toEqual([{ server: "sidecar", id: "ses_7" }])
+    fake.route("ses_7")
+    await until(() => fake.composed.ses_7 === "Fix the flaky upload test")
+    expect(fake.drafts).toEqual([])
   })
 })
 

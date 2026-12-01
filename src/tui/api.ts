@@ -49,7 +49,8 @@ export async function pickMode(context: Context, intent: StartIntent): Promise<S
 
 /**
  * Starts a session for an issue or a pull request in its own worktree, cloning the repository first when it isn't on
- * this machine, then opens the session.
+ * this machine, then opens the session. Nothing runs until the user says so: the terminal cannot put the prompt in
+ * its message box, so it asks before sending it.
  */
 export async function startSession(
   context: Context,
@@ -78,15 +79,23 @@ export async function startSession(
       duration: 30_000,
     })
     const result = await client.start(
-      { repo: item.repo, number: item.number, kind: item.kind, intent, agent: mode, send: true },
+      { repo: item.repo, number: item.number, kind: item.kind, intent, agent: mode },
       { location: { directory: directory! } },
     )
+    if (!result.sessionID) return
+    const preview = result.prompt.length > 600 ? `${result.prompt.slice(0, 600)}…` : result.prompt
+    const send = await context.ui.dialog.confirm({
+      title: "Send the prompt to the agent now?",
+      message: `The session is ready on branch ${result.branch}. Not now leaves it waiting for your own message.\n\n${preview}`,
+      label: { confirm: "Send", cancel: "Not now" },
+    })
+    if (send) await client.send({ sessionID: result.sessionID, text: result.prompt })
     context.ui.toast.show({
-      title: result.reused ? "Using the existing worktree" : "Session started",
+      title: send ? "Sent to the agent" : result.reused ? "Using the existing worktree" : "Session ready",
       message: `Branch ${result.branch}`,
       variant: "success",
     })
-    if (result.sessionID) goToSession(context, result.sessionID)
+    goToSession(context, result.sessionID)
   } catch (error) {
     fail(context, "Couldn't start the session", error)
   }

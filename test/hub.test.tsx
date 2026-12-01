@@ -74,6 +74,7 @@ const settings: Settings = {
   deleteBranch: true,
   pinned: [],
   removed: [],
+  chatsFolder: "~/OpenCode Chats",
   views: [],
 }
 
@@ -213,6 +214,16 @@ describe("Hub", () => {
     expect(container.textContent).toContain("gh: command not found")
     expect(container.textContent).toContain("gh auth login")
     expect(container.querySelector(".gha-hub-search")).toBeNull()
+  })
+
+  test("New chat in the header opens a draft in the Chats folder", async () => {
+    const { container, drafts } = mount({ chatsFolder: () => ({ directory: "/Users/m/OpenCode Chats" }) })
+    const header = () => container.querySelector<HTMLElement>(".gha-hub-header")
+
+    ;(await until(() => header() && button(header()!, "New chat"))).click()
+
+    await until(() => drafts.length)
+    expect(drafts).toEqual([{ server: "sidecar", directory: "/Users/m/OpenCode Chats", prompt: "" }])
   })
 
   test("a plugin that is still loading when the panel asks is asked again, so the view fills in", async () => {
