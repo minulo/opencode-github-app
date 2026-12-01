@@ -351,6 +351,8 @@ export type SessionEntry = {
   /** How the last run ended. */
   outcome?: "succeeded" | "failed" | "interrupted"
   archived?: boolean
+  /** The chat whose agent prepared this session. */
+  from?: string
 }
 
 /** The newest pull request of a session's branch, in any state. */

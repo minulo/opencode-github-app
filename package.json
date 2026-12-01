@@ -15,7 +15,8 @@
   },
   "files": [
     "src",
-    "dist"
+    "dist",
+    "skills"
   ],
   "scripts": {
     "setup": "npm install && npm run build && node scripts/setup-hint.mjs",

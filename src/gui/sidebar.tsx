@@ -146,6 +146,14 @@ export function SessionRow(props: { session: SessionNode; showRepo?: boolean }) 
   const live = useLive()
   const current = () => ctx.sessions.current()?.id === props.session.id
   const open = () => state.openSession(props.session.id)
+  /** The chat that started this session, while it is in the list. */
+  const chat = () => (props.session.from ? state.sessions().find((entry) => entry.id === props.session.from) : undefined)
+  /** The sessions this chat started that are in the list, newest first. */
+  const started = () => state.sessions().filter((entry) => entry.from === props.session.id)
+  const go = (event: MouseEvent, sessionID: string) => {
+    event.stopPropagation()
+    state.openSession(sessionID)
+  }
   /** The pull request opens in its own session's panel, which comes on screen. */
   const openPull = (pull: BranchPull) => {
     if (current()) return state.openPull(pull)
@@ -178,6 +186,31 @@ export function SessionRow(props: { session: SessionNode; showRepo?: boolean }) 
             </span>
           </Show>
           <span>{relativeTime(props.session.updatedAt)}</span>
+          <Show when={chat()}>
+            {(origin) => (
+              <button class="gha-chip gha-chip-link gha-chip-origin" title={`Started from the chat “${origin().title}”`} onClick={(event) => go(event, origin().id)}>
+                <ctx.ui.Icon name="comment" size="small" />
+                chat
+              </button>
+            )}
+          </Show>
+          <For each={started().slice(0, 2)}>
+            {(session) => (
+              <button
+                class="gha-chip gha-chip-link gha-chip-started"
+                title={`Started “${session.title}”${session.repo ? ` in ${session.repo}` : ""}`}
+                onClick={(event) => go(event, session.id)}
+              >
+                <ctx.ui.Icon name="arrow-right" size="small" />
+                {session.repo ? repoName(session.repo) : session.title}
+              </button>
+            )}
+          </For>
+          <Show when={started().length > 2}>
+            <span class="gha-chip" title={started().slice(2).map((session) => session.title).join(", ")}>
+              +{started().length - 2}
+            </span>
+          </Show>
         </div>
       </div>
       <Show when={props.session.pull}>{(pull) => <PullChip pull={pull()} onOpen={() => openPull(pull())} />}</Show>

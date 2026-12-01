@@ -1936,3 +1936,22 @@ button.gha-thread-path:hover {
     transition: none;
   }
 }
+
+/* A link between a chat and a session it started, on their rows: a chip that opens the other one. */
+.gha-chip-link {
+  gap: 3px;
+  color: var(--gha-muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.gha-chip-link:hover,
+.gha-chip-link:focus-visible {
+  background: color-mix(in srgb, var(--gha-accent) 16%, transparent);
+  color: var(--gha-text);
+  outline: none;
+}

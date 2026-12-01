@@ -368,6 +368,31 @@ describe("the session list", () => {
     expect(picker.querySelector(".gha-add-repo-list")!.classList.contains("gha-bounce")).toBe(true)
   })
 
+  test("a session a chat started links back to the chat, and the chat links to it", async () => {
+    const spawned = entry("ses_spawned", { title: "Raise the retry limit", repo: "acme/app", branch: "retry-limit", worktree: true, from: "ses_chat", updatedAt: 45 })
+    const { row, opened } = mount({ handlers: { sessions: server([...SESSIONS, spawned]).sessions } })
+    await until(() => row("Raise the retry limit"))
+
+    const back = row("Raise the retry limit")!.querySelector<HTMLElement>(".gha-chip-origin")!
+    expect(back.title).toBe("Started from the chat “What does the limiter do?”")
+    const started = row("What does the limiter do?")!.querySelector<HTMLElement>(".gha-chip-started")!
+    expect(started.textContent).toContain("app")
+    expect(started.title).toBe("Started “Raise the retry limit” in acme/app")
+
+    back.click()
+    started.click()
+
+    expect(opened.map((ref) => (ref as { id: string }).id)).toEqual(["ses_chat", "ses_spawned"])
+  })
+
+  test("a session whose chat is gone or archived shows no link back", async () => {
+    const orphan = entry("ses_orphan", { title: "Orphan", repo: "acme/app", branch: "orphan", from: "ses_gone", updatedAt: 45 })
+    const { row } = mount({ handlers: { sessions: server([...SESSIONS, orphan]).sessions } })
+    await until(() => row("Orphan"))
+
+    expect(row("Orphan")!.querySelector(".gha-chip-origin")).toBeNull()
+  })
+
   test("Add repository is a checklist of the repositories not in the list, cloned ones first, added together", async () => {
     const { container, row, called, dialog } = mount()
     await until(() => row("Retry uploads"))

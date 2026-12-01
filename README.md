@@ -55,6 +55,11 @@ It works in the OpenCode desktop app and in the terminal UI, and talks to GitHub
   requests), add or remove a repository, archive or restore a session, prepare a session, and show a page in the
   panel beside them. Every change asks first through OpenCode's approval prompt, where you can allow it always; a
   prepared session waits for you to send its prompt. No tool deletes a session, a worktree or a clone.
+- **Chats that hand work to a repository**: the plugin gives agents the `github-app-sessions` skill. When a chat turns
+  into work on one repository, the agent finds it, checks no session already does that work, and prepares a session
+  there with a handoff of what the chat decided after its prompt. It asks you first and sends nothing. The session's
+  row links back to its chat, and the chat's row links to the sessions it started. A skill of the same name in your
+  own skills folders takes its place.
 - **Session modes**: Interactive (`build`), Plan (`plan`), or Autopilot, an agent this plugin adds that works on its own
   until the task is done.
 - **Pull request review**: a diff of every file with existing review comments inline, checks, and conversation. On

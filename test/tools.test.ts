@@ -160,7 +160,7 @@ describe("the agent tools", () => {
 
     const text = await run("github_app_prepare_session", { repo: "acme/app", issue: 3 })
 
-    expect(done).toEqual([{ method: "prepare", input: { repo: "acme/app", issue: 3 } }])
+    expect(done).toEqual([{ method: "prepare", input: { repo: "acme/app", issue: 3, from: "ses_agent" } }])
     expect(emitted).toEqual([
       {
         name: "prepared",
@@ -168,6 +168,19 @@ describe("the agent tools", () => {
       },
     ])
     expect(text).toContain("Nothing was sent")
+  })
+
+  test("a chat's handoff goes with the session it prepares, which remembers the chat it came from", async () => {
+    const { run, done, tools } = panel()
+
+    await run("github_app_prepare_session", { repo: "acme/app", prompt: "Raise the retry limit to 5.", handoff: "We agreed on 5 retries; keep the backoff." })
+
+    expect(done).toEqual([
+      { method: "prepare", input: { repo: "acme/app", prompt: "Raise the retry limit to 5.", handoff: "We agreed on 5 retries; keep the backoff.", from: "ses_agent" } },
+    ])
+    const prepare = tools.find((tool) => tool.name === "github_app_prepare_session")!
+    expect(JSON.stringify(prepare.input)).toContain('"handoff"')
+    expect(prepare.description).toMatch(/handoff/)
   })
 
   test("open shows a page in the panel of the agent's own session, without asking", async () => {

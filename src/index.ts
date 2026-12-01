@@ -1,4 +1,6 @@
 import { existsSync } from "node:fs"
+import { readFile } from "node:fs/promises"
+import { fileURLToPath } from "node:url"
 import { Plugin } from "@opencode/plugin"
 import { GitHubApp, errorMessage } from "./rpc"
 import type {
@@ -32,6 +34,7 @@ import { listed, toSessionEntry } from "./server/sessions"
 import { joining, relistAll } from "./server/listing"
 import { allLinks, chatsFolder, createRepoSession, findLocal, getLink, liveLinks, prepareSession, rememberCheckout, setLink, start } from "./server/workspace"
 import { askForChanges, panelTools, toolSummaries, type PrepareInput, type PreparedSession, type ToolApi } from "./server/tools"
+import { loadOrigins, readSkill, saveOrigin, withHandoff } from "./server/handoff"
 
 type Context = Plugin.Context
 type Json = Parameters<Context["storage"]["set"]>[1]
@@ -271,6 +274,7 @@ async function folderInfo(directory: string) {
 async function sessionEntries(ctx: Context, archived = false): Promise<SessionEntry[]> {
   const page = await ctx.session.list({ limit: 60, order: "desc", ...(archived ? { archived: true } : {}) }).catch(() => undefined)
   const local = await checkouts(ctx, await loadSettings(ctx))
+  const origins = await loadOrigins(ctx.storage).catch(() => new Map<string, string>())
   const entries = await Promise.all(
     (page?.data ?? [])
       .filter((session) => (archived ? !session.parentID && !!session.time.archived : listed(session)))
@@ -279,7 +283,8 @@ async function sessionEntries(ctx: Context, archived = false): Promise<SessionEn
         const found = await folderInfo(directory)
         const entry = toSessionEntry(session, { ...found, worktree: false })
         const main = entry.repo ? local.get(entry.repo) : undefined
-        return { ...entry, worktree: !!main && main !== directory }
+        const from = origins.get(session.id)
+        return { ...entry, worktree: !!main && main !== directory, ...(from ? { from } : {}) }
       }),
   )
   const sorted = entries.sort((a, b) => b.updatedAt - a.updatedAt)
@@ -361,7 +366,16 @@ async function newSession(ctx: Context, input: NewSessionInput, settings: Settin
  * A session an agent's tool prepares: for an issue or a pull request in its own worktree, else in a worktree or the
  * checkout of the repository. Nothing is sent to it.
  */
+/** Prepares a session for an agent's tool call, with the chat's handoff in its prompt and a link back to the chat. */
 async function prepareForAgent(ctx: Context, input: PrepareInput): Promise<PreparedSession> {
+  const prepared = await prepareSessionFor(ctx, input)
+  const chat = input.from ? await ctx.session.get({ sessionID: input.from }).catch(() => undefined) : undefined
+  const prompt = withHandoff(prepared.prompt, input.handoff, chat?.title)
+  if (input.from && input.from !== prepared.sessionID) await saveOrigin(ctx.storage, prepared.sessionID, input.from).catch(() => undefined)
+  return { ...prepared, prompt }
+}
+
+async function prepareSessionFor(ctx: Context, input: PrepareInput): Promise<PreparedSession> {
   const settings = await loadSettings(ctx)
   const number = input.issue ?? input.pull
   if (number) {
@@ -538,6 +552,17 @@ async function guard<T, E>(
   } catch (error) {
     return context.error("failed", errorMessage(error), { code: codeOf(error) })
   }
+}
+
+const SKILL_FILE = fileURLToPath(new URL("../skills/github-app-sessions/SKILL.md", import.meta.url))
+
+/** Adds the plugin's skill, unless a skill of the same name is already there, such as a copy you edited. */
+async function addSkill(ctx: Context) {
+  const skill = readSkill(await readFile(SKILL_FILE, "utf8"))
+  await ctx.skill.transform((editor) => {
+    if (editor.list().some((entry) => entry.name === skill.name)) return
+    editor.add({ id: skill.name, name: skill.name, description: skill.description, path: SKILL_FILE, content: skill.content } as Parameters<typeof editor.add>[0])
+  })
 }
 
 async function sessionDirectory(ctx: Context, sessionID: string) {
@@ -788,6 +813,9 @@ export default Plugin.define({
     await ctx.tool.transform((editor) => {
       for (const tool of panelTools(toolApi)) editor.add(tool)
     })
+
+    // The skill that tells agents when to move work from a chat into a session of its repository, and how.
+    await addSkill(ctx).catch((error) => console.warn(`github-app: the github-app-sessions skill wasn't added: ${errorMessage(error)}`))
 
     await ctx.agent.transform((editor) => {
       const build = editor.get("build")

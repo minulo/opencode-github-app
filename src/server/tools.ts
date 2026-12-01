@@ -15,7 +15,18 @@ export type AskRequest = Parameters<Plugin.Context["permission"]["assert"]>[0]
 /** What a prepared session is, for the agent's answer and the panel. */
 export type PreparedSession = { sessionID: string; title: string; prompt: string; directory: string; branch: string; route: Route }
 
-export type PrepareInput = { repo: string; issue?: number; pull?: number; prompt?: string; title?: string; workspace?: "worktree" | "checkout" }
+export type PrepareInput = {
+  repo: string
+  issue?: number
+  pull?: number
+  prompt?: string
+  title?: string
+  workspace?: "worktree" | "checkout"
+  /** What the chat decided, added to the prompt. */
+  handoff?: string
+  /** The session whose agent prepared it: the chat it came from. */
+  from?: string
+}
 
 /** The panel's server part, as the tools use it. */
 export type ToolApi = {
@@ -220,7 +231,7 @@ export function panelTools(api: ToolApi): ToolInfo[] {
     {
       name: "github_app_prepare_session",
       description:
-        "Prepare a new session in a repository: in its own worktree (the default) or the existing checkout, for an issue or a pull request when one is given. Its prompt waits in the session's message box for the user to read and send: nothing is sent and the agent does not start. Asks the user first.",
+        "Prepare a new session in a repository: in its own worktree (the default) or the existing checkout, for an issue or a pull request when one is given. Its prompt waits in the session's message box for the user to read and send: nothing is sent and the agent does not start. Give a handoff of what this conversation decided, so the session starts where it left off; the session is linked to this conversation. Asks the user first.",
       input: object(
         {
           repo: { type: "string", description: "The repository, as owner/name. It must be cloned on this computer." },
@@ -229,6 +240,10 @@ export function panelTools(api: ToolApi): ToolInfo[] {
           prompt: { type: "string", description: "Without an issue or pull request: what the session's message box starts with." },
           title: { type: "string", description: "The session's title, without an issue or pull request." },
           workspace: { type: "string", enum: ["worktree", "checkout"], description: "A new worktree (the default) or the existing checkout." },
+          handoff: {
+            type: "string",
+            description: "Three to eight lines of what this conversation decided: constraints, preferences, links and open questions. It follows the prompt. No secrets.",
+          },
         },
         ["repo"],
       ),
@@ -247,6 +262,8 @@ export function panelTools(api: ToolApi): ToolInfo[] {
           ...(text(options.prompt) ? { prompt: text(options.prompt) } : {}),
           ...(text(options.title) ? { title: text(options.title) } : {}),
           ...(options.workspace === "checkout" || options.workspace === "worktree" ? { workspace: options.workspace } : {}),
+          ...(text(options.handoff) ? { handoff: text(options.handoff) } : {}),
+          from: context.sessionID,
         })
         api.emit("prepared", { sessionID: prepared.sessionID, title: prepared.title, prompt: prepared.prompt, route: prepared.route })
         return {
