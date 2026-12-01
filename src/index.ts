@@ -22,6 +22,7 @@ import { buildCatalog } from "./server/catalog"
 import { CommandError, gh, git, gitOk, setGhOverride } from "./server/exec"
 import * as github from "./server/github"
 import * as more from "./server/github-more"
+import * as timeline from "./server/timeline"
 import { AUTOPILOT_SYSTEM, feedbackPrompt, fixChecksPrompt, issuePrompt, openThreads, pullReviewPrompt, pullWorkPrompt } from "./server/prompts"
 import { clone, cloneTarget, currentBranch, expandHome, forgetScan, remotes, repoOf, slug } from "./server/repos"
 import { listed } from "./server/sessions"
@@ -403,7 +404,7 @@ async function createPull(
   return { number, url, repo: context.repo }
 }
 
-async function buildPrompt(ref: ItemRef & { intent: PromptIntent; directory?: string }) {
+async function buildPrompt(ref: ItemRef & { intent: PromptIntent; directory?: string; threadId?: string }) {
   const pull = await github.pullDetail(ref)
   const directory = ref.directory
   let push = "git push"
@@ -416,6 +417,9 @@ async function buildPrompt(ref: ItemRef & { intent: PromptIntent; directory?: st
       return fixChecksPrompt(pull, await github.failedLogs(ref.repo, pull.checkRuns), push)
     case "address-feedback":
     case "fix-thread": {
+      // One thread, when the request names it: the review comment the user pressed Fix on.
+      const one = ref.threadId ? pull.threads.filter((thread) => thread.id === ref.threadId) : []
+      if (one.length) return feedbackPrompt(pull, one, [], push)
       const reviews = pull.timeline.filter((entry) => entry.type === "review" && entry.state === "CHANGES_REQUESTED")
       return feedbackPrompt(pull, openThreads(pull), reviews, push)
     }
@@ -504,6 +508,8 @@ export default Plugin.define({
           const [issue, link] = await Promise.all([github.issueDetail(input), getLink(ctx, input)])
           return { ...issue, link: link && existsSync(link.directory) ? link : undefined }
         }),
+      conversation: async (input, context) => guard(context, () => timeline.conversation(input, input.kind)),
+      pullCommits: async (input, context) => guard(context, async () => ({ commits: await timeline.pullCommits(input) })),
       review: async (input, context) =>
         guard(context, async () => {
           if (input.event !== "APPROVE" && !input.body.trim() && !input.comments.length)

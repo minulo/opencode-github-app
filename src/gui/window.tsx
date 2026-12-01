@@ -1,7 +1,8 @@
-import { createMemo, createSignal, Match, onCleanup, Show, Switch } from "solid-js"
+import { createMemo, Match, onCleanup, Show, Switch } from "solid-js"
 import {
   Command,
   ComposerPill,
+  LinkHandler,
   MenuItem,
   Panel,
   SettingsPage,
@@ -14,7 +15,7 @@ import {
   type Plugin,
 } from "@opencode/plugin/gui"
 import { errorMessage } from "../rpc"
-import type { IssueSummary, Item, ItemRef, PullSummary } from "../shared/types"
+import type { IssueSummary, Item, PullSummary } from "../shared/types"
 import { itemKey } from "../shared/types"
 import { AGENT_MERGE_LABELS, agentMergeTone, checkLabel, reviewLabel } from "../shared/format"
 import type { definition } from "./definition"
@@ -23,10 +24,10 @@ import { IssueView } from "./issue"
 import { PullView } from "./pull"
 import { SettingsView } from "./settings"
 import { createState, parseTabId, useState, type Ctx } from "./state"
-import { Hub } from "./hub"
+import { keepPanel } from "./follow"
+import { parseUrl, place } from "./nav"
+import { Shell } from "./shell"
 import css from "./style.css?inline"
-
-type View = { kind: "work" } | ({ kind: "pull" | "issue" } & ItemRef)
 
 const ACTIVE = new Set(["watching", "fixing", "waiting-review", "ready", "merging", "blocked"])
 
@@ -41,20 +42,15 @@ function tabLabel(ctx: Ctx, state: ReturnType<typeof useState>, id: string) {
   )
 }
 
-function open(state: ReturnType<typeof useState>, item: { kind?: "pull" | "issue"; repo: string; number: number }, session?: MountedSession) {
-  if (item.kind === "issue") state.openIssue(item, session)
-  else state.openPull(item, session)
-}
-
 export function PanelContent(props: { tab: PanelTab; session: MountedSession }) {
-  const state = useState()
   const ref = createMemo(() => parseTabId(props.tab.id))
   return (
     <Switch>
       {/* On a narrow window the host shows the panel as one view, whose tab carries the panel's id. */}
       <Match when={props.tab.id === "work" || props.tab.id === "github"}>
-        <Hub onOpen={(item) => open(state, item, props.session)} />
+        <Shell session={props.session} />
       </Match>
+      {/* A pull request or an issue opened as a tab of its own, next to the GitHub tab. */}
       <Match when={ref()?.kind === "pull" && ref()}>
         {(value) => (
           <Show when={itemKey(value())} keyed>
@@ -73,39 +69,14 @@ export function PanelContent(props: { tab: PanelTab; session: MountedSession }) 
   )
 }
 
-export function Browser(props: { stack: () => View[]; back: () => void; push: (view: View) => void; onDispose: () => void }) {
+/** The GitHub panel in a dialog, for Home and other places with no session and so no side panel. */
+export function Browser(props: { onDispose: () => void }) {
   const ctx = usePlugin<typeof definition>()
   onCleanup(props.onDispose)
-  const view = () => props.stack().at(-1)!
   return (
     <ctx.ui.Dialog title="GitHub" size="x-large">
       <div class="gha-browser">
-        <Show when={props.stack().length > 1}>
-          <div class="gha-browser-nav">
-            <ctx.ui.Button variant="ghost" size="small" icon="arrow-left" onClick={props.back}>
-              Back
-            </ctx.ui.Button>
-          </div>
-        </Show>
-        <Switch>
-          <Match when={view().kind === "work"}>
-            <Hub onOpen={(item) => props.push({ kind: item.kind === "issue" ? "issue" : "pull", repo: item.repo, number: item.number })} />
-          </Match>
-          <Match when={view().kind === "pull" && (view() as ItemRef)}>
-            {(value) => (
-              <Show when={itemKey(value())} keyed>
-                <PullView item={value()} />
-              </Show>
-            )}
-          </Match>
-          <Match when={view().kind === "issue" && (view() as ItemRef)}>
-            {(value) => (
-              <Show when={itemKey(value())} keyed>
-                <IssueView item={value()} />
-              </Show>
-            )}
-          </Match>
-        </Switch>
+        <Shell />
       </div>
     </ctx.ui.Dialog>
   )
@@ -123,24 +94,31 @@ function parseItemArgument(text: string) {
 export const setup: Plugin.Setup<typeof definition> = (ctx) => {
   const state = createState(ctx)
   ctx.add(Style, css)
+  keepPanel(ctx)
 
-  const [stack, setStack] = createSignal<View[]>([])
   let browser: { close(): void } | undefined
   state.closeBrowser = () => browser?.close()
-  state.fallback = (view) => {
-    if (browser) return setStack((list) => [...list, view])
-    setStack([view])
-    browser = ctx.dialogs.open(() => (
+  state.fallback = () => {
+    browser ??= ctx.dialogs.open(() => (
       <Browser
-        stack={stack}
-        back={() => setStack((list) => list.slice(0, -1))}
-        push={(next) => setStack((list) => [...list, next])}
         onDispose={() => {
           browser = undefined
         }}
       />
     ))
   }
+
+  // A link to a pull request or an issue that the app routes to plugins opens in the panel.
+  ctx.add(LinkHandler, {
+    match: (link) => {
+      const page = parseUrl(link.href)?.page
+      return page === "pull" || page === "issue"
+    },
+    open: (link) => {
+      const route = parseUrl(link.href)
+      if (route) state.open(route)
+    },
+  })
 
   const session = () => ctx.sessions.current()
   const hubKey = `${ctx.id}:work`
@@ -230,7 +208,7 @@ export const setup: Plugin.Setup<typeof definition> = (ctx) => {
           label: "Open pull request",
           icon: "review",
           detail: reviewLabel(pull.reviewDecision) || undefined,
-          run: () => state.openPull(pull, input.session),
+          run: () => state.openPull(pull),
         },
       ]
       if (pull.checksSummary.failed > 0)
@@ -376,7 +354,7 @@ export const setup: Plugin.Setup<typeof definition> = (ctx) => {
     enabled: !!session(),
     run: async () => {
       const found = await branchPull()
-      if (found) state.openPull(found.pull, found.session)
+      if (found) state.openPull(found.pull)
     },
   }))
   ctx.add(Command, (): Command => ({
@@ -496,9 +474,9 @@ export const setup: Plugin.Setup<typeof definition> = (ctx) => {
       title: `Pull request #${pull.number}`,
       icon: ctx.icons.pull,
       description: checkLabel(pull.checks, pull.checksSummary),
-      opened: !!current && ctx.layout.state(`${ctx.id}:pr/${pull.repo}/${pull.number}`, current) !== "closed",
+      opened: hubShown() && place(state.nav.route()) === place({ page: "pull", repo: pull.repo, number: pull.number }),
       order: 41,
-      run: () => state.openPull(pull, session()),
+      run: () => state.openPull(pull),
     }
   })
 

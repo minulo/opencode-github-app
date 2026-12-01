@@ -138,21 +138,21 @@ describe("panel tabs", () => {
 })
 
 describe("the GitHub window that opens when no session is open", () => {
-  const browse = (top: { kind: "pull" | "issue"; repo: string; number: number }) => () => (
-    <Browser stack={() => [{ kind: "work" }, top]} back={() => undefined} push={() => undefined} onDispose={() => undefined} />
-  )
+  const browse = () => () => <Browser onDispose={() => undefined} />
 
-  test("shows the pull request that was opened from the list", async () => {
-    const { container, calls } = mount(() => browse({ kind: "pull", repo: "canonical/rockcraft", number: 1289 }))
+  test("shows the pull request the panel was sent to", async () => {
+    const { container, calls, state } = mount(browse)
 
+    state.nav.go({ page: "pull", repo: "canonical/rockcraft", number: 1289 })
     await until(() => container.textContent?.includes("docs: make tutorials architecture-agnostic"))
 
     expect(calls.find((call) => call.method === "pull")?.input).toMatchObject({ repo: "canonical/rockcraft", number: 1289 })
   })
 
-  test("shows the issue that was opened from the list", async () => {
-    const { container, calls } = mount(() => browse({ kind: "issue", repo: "canonical/rockcraft", number: 1280 }))
+  test("shows the issue the panel was sent to", async () => {
+    const { container, calls, state } = mount(browse)
 
+    state.nav.go({ page: "issue", repo: "canonical/rockcraft", number: 1280 })
     await until(() => container.textContent?.includes("The platforms block breaks for arm64 readers."))
 
     expect(calls.find((call) => call.method === "issue")?.input).toMatchObject({ repo: "canonical/rockcraft", number: 1280 })

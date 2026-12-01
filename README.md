@@ -14,14 +14,30 @@ It works in the OpenCode desktop app and in the terminal UI, and talks to GitHub
   - **Pull requests**: Authored by me, Assigned to me, Involves me, and Review requests, with check status and review
     state, plus a GitHub search.
   - **Issues**: Assigned to me, Created by me, Mentioning me, and Done, with **New issue** and a GitHub search.
+- **Browse GitHub without leaving the panel** (desktop): repositories, pull requests and issues are pages of the
+  panel, as they are pages of github.com. A trail (`GitHub / owner/repo / Pull requests / #12`) shows where you are,
+  Back and Forward retrace your steps, and a tab of a pull request is part of the page's address. `#12`,
+  `owner/repo#12` and github.com links in what people wrote open in the panel; with Ctrl or ⌘ held they go to the
+  browser. Every page has **Copy link** and **Open on GitHub**.
+  - **Conversation**: a pull request reads top to bottom as on GitHub: description, commits, comments, reviews with
+    their threads and the code they are about, and events such as review requests, renames and force-pushes. Reply to
+    a thread, resolve it, or hand it to the session's agent. A merge box at the end says what stands in the way:
+    reviews, checks, conflicts, a branch that is behind.
+    **Comments and reviews** above the timeline leaves out commits and events on a busy pull request.
+  - **Commits**, **Checks** and **Files changed** are the page's other tabs. Checks are grouped, failing first, with
+    the ones that passed folded away while something needs attention, and **Re-run failed**.
+  - **Comment, close and reopen** pull requests and issues from their pages.
+  - **The panel stays with you**: it follows you from session to session, so a new session opens with it beside it.
+    The page you are on, a comment you are writing and line comments waiting for a review are kept for as long as the
+    window is open. Text that could not be sent stays in its box.
 - **Sessions from issues and pull requests**: each session gets its own git worktree, so parallel work never collides.
   Issues get a new branch (`issue-<number>-<title>`); pull requests check out their head branch with `gh pr checkout`.
   The first prompt carries the issue or PR context: description, discussion, unresolved review threads, and failing
   checks. Repositories you don't have locally are cloned on request.
 - **Session modes**: Interactive (`build`), Plan (`plan`), or Autopilot, an agent this plugin adds that works on its own
   until the task is done.
-- **Pull request review**: overview, a diff of every file with existing review comments inline, checks, and
-  conversation. On desktop, comment on diff lines and submit them as one review (comment, approve, or request changes).
+- **Pull request review**: a diff of every file with existing review comments inline, checks, and conversation. On
+  desktop, comment on diff lines and submit them as one review (comment, approve, or request changes).
 - **CI and PR status**: the session's branch shows its pull request, checks, and review state above the composer
   (desktop) or in the sidebar (terminal), with one-click "fix failing checks" and "address review feedback" prompts
   that include the failed log excerpts and review comments.
@@ -35,7 +51,7 @@ It works in the OpenCode desktop app and in the terminal UI, and talks to GitHub
 
 - OpenCode 2.4 or later
 - The [GitHub CLI](https://cli.github.com), signed in with `gh auth login`
-- [Node.js](https://nodejs.org) 24 (24.15 or later; 22.22.2 or later also works) to build it
+- [Node.js](https://nodejs.org) 22.12 or later to build it
 
 ## Install
 
@@ -72,8 +88,9 @@ runs on a pull request. [CONTRIBUTING.md](CONTRIBUTING.md) has the whole path fr
   already showing. Outside a session it opens the panel in a dialog.
 - **Composer pill**: the session branch's pull request and checks, with a menu to open it, fix checks, address
   feedback, turn on Agent Merge, and merge. On a branch without a pull request, it offers to create one.
-- **Side panel tabs**: the GitHub tab is pinned first in every session; pull requests and issues open as tabs beside
-  it.
+- **Side panel tabs**: the GitHub tab is pinned first in every session. Pull requests and issues open inside it;
+  **Open in a tab of its own** in a page's menu puts one beside it instead.
+- **Links**: a github.com link to a pull request or issue that OpenCode hands to the plugin opens in the panel.
 - **Settings → GitHub**: session mode, branch prefix, where to look for clones, where to clone, and Agent Merge
   defaults.
 
@@ -136,7 +153,8 @@ src/
 ├── server/         gh and git, GitHub queries, worktrees, prompts, Agent Merge
 ├── shared/         Types and formatting shared by the UIs
 ├── gui.tsx         Desktop entry (built to dist/gui-experimental.cjs)
-├── gui/            Desktop panel (hub.tsx, with its logic in model.ts), dialogs, composer pill, settings
+├── gui/            Desktop panel: shell.tsx shows one page at a time (hub, repo, pull, issue), nav.ts is its history,
+│                   conversation.ts orders a timeline as GitHub does; dialogs, composer pill, settings
 ├── tui.tsx         Terminal entry
 └── tui/            Terminal pages, sidebar, session panel
 test/               Tests that need no running OpenCode: the logic, and the desktop views against a stand-in host (host.tsx)

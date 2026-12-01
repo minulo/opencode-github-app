@@ -1,7 +1,7 @@
 import type { PullSummary, RepoEntry, SessionEntry } from "../shared/types"
 
-/** A list in the Pull requests or Issues view: a GitHub search with a name. */
-export type ListView = { id: string; label: string; query: string }
+/** A list in the Pull requests or Issues view: a GitHub search with a name, in one repository when `repo` is set. */
+export type ListView = { id: string; label: string; query: string; repo?: string }
 
 export const PULL_VIEWS: readonly ListView[] = [
   { id: "authored", label: "Authored by me", query: "is:open is:pr author:@me" },
