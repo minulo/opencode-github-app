@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import { sessionTree } from "../src/gui/model"
+import { sessionState, sessionTree } from "../src/gui/model"
 import type { PullSummary, RepoEntry, SessionEntry } from "../src/shared/types"
 
 function session(id: string, fields: Partial<SessionEntry> = {}): SessionEntry {
@@ -157,5 +157,29 @@ describe("sessionTree", () => {
 
     expect(tree.folders.map((folder) => folder.sessions.map((entry) => entry.id))).toEqual([["hit", "branch"]])
     expect(tree.chats.map((entry) => entry.id)).toEqual(["chat"])
+  })
+})
+
+describe("what a session's row says the agent is doing", () => {
+  const entry = (fields: Partial<SessionEntry> = {}) => session("ses_1", fields)
+
+  test("a request for approval comes first, then a question, then work in progress", () => {
+    expect(sessionState(entry({ status: "running" }), { running: true, approval: true, question: true })).toBe("approval")
+    expect(sessionState(entry({ status: "running" }), { running: true, question: true })).toBe("question")
+    expect(sessionState(entry({ status: "running" }))).toBe("working")
+    expect(sessionState(entry(), { running: true })).toBe("working")
+  })
+
+  test("a run that failed says so until the next one", () => {
+    expect(sessionState(entry({ outcome: "failed", idleAt: 3_000, viewedAt: 4_000 }))).toBe("failed")
+    expect(sessionState(entry({ outcome: "failed", status: "running" }))).toBe("working")
+  })
+
+  test("a session that finished after you last looked is unread, unless it is the one on screen", () => {
+    expect(sessionState(entry({ idleAt: 3_000, viewedAt: 2_000 }))).toBe("unread")
+    expect(sessionState(entry({ idleAt: 3_000 }))).toBe("unread")
+    expect(sessionState(entry({ idleAt: 3_000, viewedAt: 2_000 }), { current: true })).toBe("idle")
+    expect(sessionState(entry({ idleAt: 3_000, viewedAt: 4_000 }))).toBe("idle")
+    expect(sessionState(entry())).toBe("idle")
   })
 })

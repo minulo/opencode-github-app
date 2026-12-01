@@ -3,6 +3,7 @@ import { Plugin } from "@opencode/plugin"
 import { GitHubApp, errorMessage } from "./rpc"
 import type {
   AgentMergeJob,
+  BranchPull,
   BranchStatus,
   ChangedEvent,
   Inbox,
@@ -16,7 +17,7 @@ import type {
   SessionMode,
   Settings,
 } from "./shared/types"
-import { itemKey } from "./shared/types"
+import { branchKey, itemKey } from "./shared/types"
 import { AgentMerge } from "./server/agent-merge"
 import { buildCatalog } from "./server/catalog"
 import { CommandError, gh, git, gitOk, setGhOverride } from "./server/exec"
@@ -25,7 +26,7 @@ import * as more from "./server/github-more"
 import * as timeline from "./server/timeline"
 import { AUTOPILOT_SYSTEM, feedbackPrompt, fixChecksPrompt, issuePrompt, openThreads, pullReviewPrompt, pullWorkPrompt } from "./server/prompts"
 import { clone, cloneTarget, currentBranch, expandHome, forgetScan, remotes, repoOf, slug } from "./server/repos"
-import { listed } from "./server/sessions"
+import { listed, toSessionEntry } from "./server/sessions"
 import { allLinks, findLocal, getLink, liveLinks, prepareSession, rememberCheckout, setLink, start } from "./server/workspace"
 
 type Context = Plugin.Context
@@ -45,13 +46,20 @@ type Shared = {
   branches: Map<string, { value: BranchStatus; at: number }>
   repositories?: { value: Repositories; at: number }
   repositoriesPending?: Promise<unknown>
+  folders: Map<string, { value: { repo?: string; branch?: string }; at: number }>
+  branchPulls: Map<string, { value: BranchPull | undefined; at: number }>
 }
 
 const shared: Shared = ((globalThis as Record<symbol, unknown>)[Symbol.for("opencode-github-app.shared")] ??= {
   contexts: [],
   emitters: [],
   branches: new Map(),
+  folders: new Map(),
+  branchPulls: new Map(),
 }) as Shared
+// A copy loaded before these fields existed shares its object: give it the new ones.
+shared.folders ??= new Map()
+shared.branchPulls ??= new Map()
 
 const live = () => shared.contexts.at(-1)
 
@@ -205,41 +213,54 @@ async function checkouts(ctx: Context, settings: Settings) {
   return more.localCheckouts(settings.searchRoots, [ctx.location.project.canonical], remembered)
 }
 
-/** Sessions grouped by repository in the UI. Only top-level sessions, newest first. */
-async function sessionEntries(ctx: Context): Promise<SessionEntry[]> {
-  const page = await ctx.session.list({ limit: 60, order: "desc" }).catch(() => undefined)
+/** The repository and branch of a session's folder, kept for half a minute: the list reloads whenever a session changes. */
+async function folderInfo(directory: string) {
+  const cached = shared.folders.get(directory)
+  if (cached && Date.now() - cached.at < 30_000) return cached.value
+  const [context, branch] = await Promise.all([repoOf(directory).catch(() => undefined), currentBranch(directory).catch(() => undefined)])
+  const value = { repo: context?.repo, branch }
+  shared.folders.set(directory, { value, at: Date.now() })
+  return value
+}
+
+/** Sessions grouped by repository in the UI: top-level sessions, newest first, and only the archived ones when asked. */
+async function sessionEntries(ctx: Context, archived = false): Promise<SessionEntry[]> {
+  const page = await ctx.session.list({ limit: 60, order: "desc", ...(archived ? { archived: true } : {}) }).catch(() => undefined)
   const local = await checkouts(ctx, await loadSettings(ctx))
   const entries = await Promise.all(
     (page?.data ?? [])
-      .filter(listed)
+      .filter((session) => (archived ? !session.parentID && !!session.time.archived : listed(session)))
       .map(async (session): Promise<SessionEntry> => {
         const directory = session.location.directory
-        const context = await repoOf(directory).catch(() => undefined)
-        const meta = (session.metadata as Record<string, unknown> | undefined)?.["github-app"] as
-          | { repo?: string; number?: number; kind?: string; intent?: string }
-          | undefined
-        const repo = meta?.repo ?? context?.repo
-        const main = repo ? local.get(repo) : undefined
-        const running = !!session.time.busy && (!session.time.idle || session.time.busy > session.time.idle)
-        return {
-          id: session.id,
-          title: session.title || "Untitled session",
-          directory,
-          repo,
-          branch: await currentBranch(directory).catch(() => undefined),
-          status: running ? "running" : "idle",
-          worktree: !!main && main !== directory,
-          agent: session.agent,
-          createdAt: session.time.created,
-          updatedAt: session.time.updated,
-          item:
-            meta?.kind && meta.number
-              ? { kind: meta.kind === "issue" ? "issue" : "pull", number: meta.number, intent: meta.intent }
-              : undefined,
-        }
+        const found = await folderInfo(directory)
+        const entry = toSessionEntry(session, { ...found, worktree: false })
+        const main = entry.repo ? local.get(entry.repo) : undefined
+        return { ...entry, worktree: !!main && main !== directory }
       }),
   )
   return entries.sort((a, b) => b.updatedAt - a.updatedAt)
+}
+
+/** The newest pull request of each branch, kept for a minute. */
+async function branchPullsCached(heads: readonly { repo: string; branch: string }[], refresh = false) {
+  const now = Date.now()
+  const missing = heads.filter((head) => {
+    const cached = shared.branchPulls.get(branchKey(head.repo, head.branch))
+    return refresh || !cached || now - cached.at > 60_000
+  })
+  if (missing.length) {
+    const found = await github.branchPulls(missing)
+    for (const head of missing) {
+      const key = branchKey(head.repo, head.branch)
+      shared.branchPulls.set(key, { value: found[key], at: now })
+    }
+  }
+  const pulls: Record<string, BranchPull> = {}
+  for (const head of heads) {
+    const value = shared.branchPulls.get(branchKey(head.repo, head.branch))?.value
+    if (value) pulls[branchKey(head.repo, head.branch)] = value
+  }
+  return pulls
 }
 
 /** A session in a repository checkout or a fresh worktree, with an optional first prompt. */
@@ -590,7 +611,14 @@ export default Plugin.define({
             links: Object.fromEntries(Object.entries(liveLinks(links)).filter(([key]) => key.startsWith(`${input.repo}#`))),
           }
         }),
-      sessions: async (_input, context) => guard(context, async () => ({ sessions: await sessionEntries(ctx) })),
+      sessions: async (input, context) => guard(context, async () => ({ sessions: await sessionEntries(ctx, input.archived) })),
+      archiveSession: async (input, context) =>
+        guard(context, async () => {
+          await ctx.session.update({ sessionID: input.sessionID, archived: input.archived })
+          invalidate({ scope: "sessions" })
+          return {}
+        }),
+      sessionPulls: async (input, context) => guard(context, async () => ({ pulls: await branchPullsCached(input.heads, input.refresh) })),
       newSession: async (input, context) =>
         guard(context, async () => {
           const result = await newSession(ctx, input, await loadSettings(ctx))

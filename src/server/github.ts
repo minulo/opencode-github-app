@@ -1,4 +1,5 @@
 import type {
+  BranchPull,
   Check,
   CheckState,
   ChecksSummary,
@@ -570,6 +571,96 @@ export async function issueDetail(ref: ItemRef): Promise<IssueDetail> {
 }
 
 /** The open pull request whose head is `branch`, searched in each candidate base repository. */
+export type Head = { repo: string; branch: string }
+
+type RawBranchPull = {
+  number: number
+  title: string
+  url: string
+  state: "OPEN" | "CLOSED" | "MERGED"
+  isDraft: boolean
+  author: { login: string } | null
+  headRepositoryOwner: { login: string } | null
+  commits: { nodes: Array<{ commit: { statusCheckRollup: { state: string } | null } }> }
+}
+
+/** The branches to look up, grouped by repository, each once, in the order first asked. */
+function groupHeads(heads: readonly Head[]) {
+  const groups = new Map<string, string[]>()
+  for (const head of heads) {
+    const branches = groups.get(head.repo) ?? []
+    if (!branches.includes(head.branch)) branches.push(head.branch)
+    groups.set(head.repo, branches)
+  }
+  return [...groups]
+}
+
+/**
+ * One GraphQL query for the newest pull request of every branch: `r<i>` is a repository, `b<i>_<j>` one of its
+ * branches. Names travel as variables, so a branch name can hold any character.
+ */
+export function branchPullsQuery(heads: readonly Head[]) {
+  const variables: Record<string, string> = {}
+  const declarations: string[] = []
+  const repos = groupHeads(heads).map(([repo, branches], i) => {
+    const { owner, name } = splitRepo(repo)
+    variables[`o${i}`] = owner
+    variables[`n${i}`] = name
+    declarations.push(`$o${i}: String!`, `$n${i}: String!`)
+    const pulls = branches.map((branch, j) => {
+      variables[`h${i}_${j}`] = branch
+      declarations.push(`$h${i}_${j}: String!`)
+      return `b${i}_${j}: pullRequests(headRefName: $h${i}_${j}, first: 5, orderBy: { field: CREATED_AT, direction: DESC }) {
+        nodes { number title url state isDraft author { login } headRepositoryOwner { login }
+          commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
+      }`
+    })
+    return `r${i}: repository(owner: $o${i}, name: $n${i}) { ${pulls.join("\n")} }`
+  })
+  const query = `query(${declarations.join(", ")}) { viewer { login } ${repos.join("\n")} }`
+  return { query, variables }
+}
+
+/**
+ * The answer to `branchPullsQuery`, by `repo\nbranch`. A branch name is not unique across forks, so a pull request
+ * from the repository itself or from your own fork wins over one from someone else's fork.
+ */
+export function toBranchPulls(data: Record<string, unknown>, heads: readonly Head[]): Record<string, BranchPull> {
+  const viewer = (data.viewer as { login?: string } | undefined)?.login
+  const found: Record<string, BranchPull> = {}
+  groupHeads(heads).forEach(([repo, branches], i) => {
+    const owner = repo.split("/")[0]
+    const repository = data[`r${i}`] as Record<string, { nodes: RawBranchPull[] } | null> | null | undefined
+    if (!repository) return
+    branches.forEach((branch, j) => {
+      const nodes = repository[`b${i}_${j}`]?.nodes ?? []
+      const ours = (pull: RawBranchPull) => {
+        const head = pull.headRepositoryOwner?.login
+        return !head || head === owner || head === viewer
+      }
+      const pull = nodes.find(ours) ?? nodes[0]
+      if (!pull) return
+      found[`${repo}\n${branch}`] = {
+        repo,
+        number: pull.number,
+        title: pull.title,
+        url: pull.url,
+        state: pull.state,
+        isDraft: pull.isDraft,
+        checks: rollupState(pull.commits.nodes[0]?.commit.statusCheckRollup?.state),
+      }
+    })
+  })
+  return found
+}
+
+/** The newest pull request of each branch, in any state. */
+export async function branchPulls(heads: readonly Head[]): Promise<Record<string, BranchPull>> {
+  if (!heads.length) return {}
+  const { query, variables } = branchPullsQuery(heads)
+  return toBranchPulls(await graphql<Record<string, unknown>>(query, variables), heads)
+}
+
 export async function pullForBranch(candidates: readonly string[], branch: string, headOwners: readonly string[]) {
   const query = `
     query BranchPull($owner: String!, $name: String!, $branch: String!) {

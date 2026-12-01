@@ -330,6 +330,29 @@ export type SessionEntry = {
   updatedAt: number
   item?: { kind: "issue" | "pull"; number: number; intent?: string }
   automation?: boolean
+  /** When the agent's last run ended. */
+  idleAt?: number
+  /** When the user last looked at the session in the app. */
+  viewedAt?: number
+  /** How the last run ended. */
+  outcome?: "succeeded" | "failed" | "interrupted"
+  archived?: boolean
+}
+
+/** The newest pull request of a session's branch, in any state. */
+export type BranchPull = {
+  repo: string
+  number: number
+  title: string
+  url: string
+  state: "OPEN" | "CLOSED" | "MERGED"
+  isDraft: boolean
+  checks: CheckState
+}
+
+/** A branch of a repository, as `repo\nbranch`: the key of the pull request found for it. */
+export function branchKey(repo: string, branch: string) {
+  return `${repo}\n${branch}`
 }
 
 export type NewSessionInput = {

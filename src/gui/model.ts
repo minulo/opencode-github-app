@@ -72,3 +72,26 @@ export function sessionTree(input: {
     more: input.repos.filter((entry) => entry.local && !entry.pinned && !grouped.has(entry.repo) && hit(entry.repo)),
   }
 }
+
+/** What a session's row says the agent is doing, most urgent first. */
+export type SessionState = "approval" | "question" | "working" | "failed" | "unread" | "idle"
+
+/** What the app knows about a session right now, from its synced data. */
+export type LiveSession = {
+  running?: boolean
+  /** A tool call waits for the user's approval. */
+  approval?: boolean
+  /** The agent asked the user a question. */
+  question?: boolean
+  /** The session is the one on screen. */
+  current?: boolean
+}
+
+export function sessionState(entry: Pick<SessionEntry, "status" | "idleAt" | "viewedAt" | "outcome">, live: LiveSession = {}): SessionState {
+  if (live.approval) return "approval"
+  if (live.question) return "question"
+  if (live.running || entry.status === "running") return "working"
+  if (entry.outcome === "failed") return "failed"
+  if (!live.current && entry.idleAt && (!entry.viewedAt || entry.idleAt > entry.viewedAt)) return "unread"
+  return "idle"
+}
