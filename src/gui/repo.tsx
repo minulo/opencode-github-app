@@ -7,7 +7,7 @@ import type { definition } from "./definition"
 import { listRepo, newIssue, newSession } from "./actions"
 import type { ListView } from "./model"
 import type { RepoTab } from "./nav"
-import { SessionRow } from "./hub"
+import { SessionRow } from "./sidebar"
 import { useState } from "./state"
 import { ItemRow } from "./work"
 

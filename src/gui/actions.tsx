@@ -1,7 +1,7 @@
 import { createSignal, For, onMount, Show } from "solid-js"
 import { usePlugin } from "@opencode/plugin/gui"
 import { errorMessage } from "../rpc"
-import type { AgentMergeJob, ItemRef, MergeMethod, PromptIntent, PullDetail, SessionMode, StartIntent } from "../shared/types"
+import type { AgentMergeJob, ItemRef, MergeMethod, PromptIntent, PullDetail, RepoEntry, SessionMode, StartIntent } from "../shared/types"
 import { itemKey } from "../shared/types"
 import { AGENT_MERGE_LABELS, checkLabel } from "../shared/format"
 import type { definition } from "./definition"
@@ -283,6 +283,23 @@ function NewSessionDialog(props: { repo: string; close: () => void }) {
 
 export function newSession(ctx: Ctx, repo: string) {
   ctx.dialogs.open((dialog) => <NewSessionDialog repo={repo} close={dialog.close} />)
+}
+
+/** New session without a repository yet: asks which one, then opens the New session dialog for it. */
+export async function pickNewSession(ctx: Ctx) {
+  const state = useState()
+  if (!state.repositories()) await state.loadRepositories()
+  const repos = state.repositories()?.repos ?? []
+  const picked = await ctx.dialogs.select<RepoEntry>({
+    title: "New session",
+    placeholder: "Choose a repository",
+    options: repos.map((repo) => ({
+      title: repo.repo,
+      description: repo.local ? repo.local.directory : "not cloned yet",
+      value: repo,
+    })),
+  })
+  if (picked) newSession(ctx, picked.repo)
 }
 
 function NewIssueDialog(props: { repo?: string; close: () => void }) {

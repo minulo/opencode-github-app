@@ -405,7 +405,6 @@ export function createState(ctx: Ctx) {
   const [hub, setHub] = createStore({
     view: (view === "pulls" || view === "issues" ? view : "sessions") as "sessions" | "pulls" | "issues",
     filter: "",
-    more: remembered("gha.hub.more") === "open",
     pull: { active: remembered("gha.hub.pull.view"), text: "", found: undefined as ListView | undefined },
     issue: { active: remembered("gha.hub.issue.view"), text: "", found: undefined as ListView | undefined },
   })

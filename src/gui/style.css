@@ -1,6 +1,10 @@
+/* The panel's colours. The session list beside the page and the Add repository dialog sit outside the page, so
+   they take them too. */
 .gha-view,
 .gha-hub,
-.gha-shell {
+.gha-shell,
+.gha-frame,
+.gha-add-repo {
   --gha-text: var(--v2-text-text-base, #e8e8e8);
   --gha-muted: var(--v2-text-text-muted, #a0a0a0);
   --gha-faint: var(--v2-text-text-faint, #707070);
@@ -16,6 +20,15 @@
   --gha-accent: var(--v2-text-text-accent, #a371f7);
   --gha-merged: #a371f7;
   --gha-radius: var(--radius-md, 6px);
+  color: var(--gha-text);
+  font-family: var(--v2-font-family-sans, inherit);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.gha-view,
+.gha-hub,
+.gha-shell {
   display: flex;
   flex-direction: column;
   height: 100%;
@@ -941,17 +954,6 @@
   color: var(--gha-muted);
 }
 
-.gha-pin {
-  display: inline-flex;
-  align-items: center;
-  margin-right: 4px;
-  color: var(--gha-warning);
-}
-
-.gha-repo-row {
-  align-items: flex-start;
-}
-
 .gha-repo-description {
   margin-top: 2px;
   color: var(--gha-muted);
@@ -970,11 +972,6 @@
 
 .gha-chip-remote {
   color: var(--gha-muted);
-}
-
-.gha-chip-worktree {
-  color: var(--gha-info);
-  border-color: color-mix(in srgb, var(--gha-info) 35%, transparent);
 }
 
 .gha-hub-detail {
@@ -1146,21 +1143,6 @@
   padding: 2px 12px 8px 36px;
   text-align: left;
   font-size: 11.5px;
-}
-
-.gha-session-pull {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 0 4px;
-  border-radius: var(--gha-radius);
-  color: var(--gha-muted);
-  cursor: pointer;
-}
-
-.gha-session-pull:hover {
-  background: var(--gha-hover);
-  color: var(--gha-text);
 }
 
 /* The panel as one view that goes from page to page. A page is the home lists, a repository, a pull request or an issue. */
@@ -1457,4 +1439,297 @@ button.gha-thread-path:hover {
 .gha-showing {
   padding: 0;
   border: 0;
+}
+
+/* The session list beside the page, as in the Copilot app. The page keeps the rest of the panel's width. */
+.gha-frame {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+}
+
+.gha-frame-end {
+  flex-direction: row-reverse;
+}
+
+.gha-frame-dragging {
+  cursor: col-resize;
+  user-select: none;
+}
+
+.gha-frame-sidebar {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  border-inline-end: 1px solid var(--gha-border-muted);
+}
+
+.gha-frame-end .gha-frame-sidebar {
+  border-inline-end: 0;
+  border-inline-start: 1px solid var(--gha-border-muted);
+}
+
+.gha-frame-animate .gha-frame-sidebar {
+  transition: width 160ms ease;
+}
+
+.gha-frame-dragging .gha-frame-sidebar {
+  transition: none;
+}
+
+.gha-frame-resize {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  width: 5px;
+  margin: 0 -3px 0 -2px;
+  cursor: col-resize;
+  outline: none;
+}
+
+.gha-frame-resize:hover,
+.gha-frame-resize:focus-visible,
+.gha-frame-dragging .gha-frame-resize {
+  background: color-mix(in srgb, var(--gha-info) 45%, transparent);
+}
+
+.gha-frame-page {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.gha-frame-page > .gha-shell {
+  flex: 1;
+  height: auto;
+}
+
+.gha-sidebar {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.gha-sidebar-header {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 6px 8px 6px 10px;
+  border-bottom: 1px solid var(--gha-border-muted);
+}
+
+.gha-sidebar-title {
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.gha-sidebar-tools {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 6px;
+}
+
+.gha-sidebar-tools .gha-hub-search {
+  flex: 1;
+  min-width: 0;
+  margin-right: 2px;
+}
+
+.gha-sidebar-nav {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 4px;
+  padding: 0 6px 6px;
+  border-bottom: 1px solid var(--gha-border-muted);
+}
+
+.gha-sidebar-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 8px;
+  border: 0;
+  border-radius: var(--gha-radius);
+  background: transparent;
+  color: var(--gha-muted);
+  font: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.gha-sidebar-link:hover {
+  background: var(--gha-hover);
+  color: var(--gha-text);
+}
+
+.gha-sidebar-link-active {
+  background: var(--gha-layer-2);
+  color: var(--gha-text);
+}
+
+.gha-sidebar-link .gha-count {
+  margin-left: auto;
+}
+
+.gha-sidebar-footer {
+  padding: 6px 8px 2px;
+}
+
+/* The session on screen. */
+.gha-row-current {
+  background: var(--gha-layer-2);
+}
+
+.gha-row-current::before {
+  position: absolute;
+  inset-block: 6px;
+  inset-inline-start: 0;
+  width: 2px;
+  border-radius: 1px;
+  background: var(--gha-accent);
+  content: "";
+}
+
+/* What a session's agent is doing: working, waiting for you, failed, finished while you were away, or idle. */
+.gha-state {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  color: var(--v2-background-bg-base, #111);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.gha-state-idle::after,
+.gha-state-unread::after,
+.gha-state-working::after {
+  border-radius: 50%;
+  content: "";
+}
+
+.gha-state-idle::after {
+  width: 7px;
+  height: 7px;
+  box-shadow: inset 0 0 0 1.5px var(--gha-faint);
+}
+
+.gha-state-unread::after {
+  width: 8px;
+  height: 8px;
+  background: var(--gha-info);
+}
+
+.gha-state-working::after {
+  box-sizing: border-box;
+  width: 11px;
+  height: 11px;
+  border: 2px solid color-mix(in srgb, var(--gha-success) 30%, transparent);
+  border-top-color: var(--gha-success);
+  animation: gha-spin 0.9s linear infinite;
+}
+
+.gha-state-approval {
+  background: var(--gha-warning);
+}
+
+.gha-state-question {
+  background: var(--gha-info);
+}
+
+.gha-state-failed {
+  background: var(--gha-danger);
+}
+
+@keyframes gha-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gha-state-working::after {
+    border-color: var(--gha-success);
+    animation: none;
+  }
+}
+
+/* The pull request of a session's branch, in its state's colour, with its checks while it is open. */
+.gha-pull-chip {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 3px;
+  height: 20px;
+  padding: 0 6px;
+  border: 1px solid var(--gha-border);
+  border-radius: 10px;
+  color: var(--gha-muted);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: pointer;
+  outline: none;
+}
+
+.gha-pull-chip:hover,
+.gha-pull-chip:focus-visible {
+  background: var(--gha-hover);
+}
+
+.gha-pull-open {
+  border-color: color-mix(in srgb, var(--gha-success) 40%, transparent);
+  color: var(--gha-success);
+}
+
+.gha-pull-merged {
+  border-color: color-mix(in srgb, var(--gha-merged) 40%, transparent);
+  color: var(--gha-merged);
+}
+
+.gha-pull-closed {
+  border-color: color-mix(in srgb, var(--gha-danger) 40%, transparent);
+  color: var(--gha-danger);
+}
+
+.gha-session-branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+
+.gha-archived-row,
+.gha-add-row {
+  align-items: center;
+}
+
+/* Add repository: a folder on this computer, or one found on disk or on GitHub. */
+.gha-add-repo {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+}
+
+.gha-add-repo > .gha-hub-search {
+  margin: 0;
+}
+
+.gha-add-repo-list {
+  max-height: min(52vh, 420px);
+  margin: 0 -8px;
+  overflow-y: auto;
 }

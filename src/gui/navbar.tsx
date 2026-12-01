@@ -2,6 +2,7 @@ import { For, Show } from "solid-js"
 import { usePlugin } from "@opencode/plugin/gui"
 import type { definition } from "./definition"
 import { crumbs, urlOf } from "./nav"
+import { SessionsToggle } from "./sidebar"
 import { useState } from "./state"
 
 /** Back and forward through the pages the panel has shown, as in a browser. */
@@ -29,6 +30,7 @@ export function NavBar() {
   const trail = () => crumbs(state.nav.route())
   return (
     <nav class="gha-navbar" aria-label="GitHub">
+      <SessionsToggle in="page" />
       <NavArrows />
       <ol class="gha-crumbs">
         <For each={trail()}>

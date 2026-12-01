@@ -128,18 +128,19 @@ describe("Hub", () => {
     expect(text).toContain("Chats")
     expect(text).toContain("Merge queue lab")
     expect(text).toContain("rockcraft")
-    await until(() => container.querySelector(".gha-session-pull")?.textContent?.includes("#1289"))
+    await until(() => container.querySelector(".gha-pull-chip")?.textContent?.includes("#1289"))
   })
 
-  test("a cloned repository without sessions waits under More repositories, closed until asked for", async () => {
+  test("a cloned repository without sessions is not in the list, and Add repository offers it", async () => {
     const { container } = mount({})
 
-    const more = await until(() => [...container.querySelectorAll("button")].find((element) => element.textContent?.includes("More repositories on this computer")))
-    expect(container.textContent).not.toContain("canonical/rockcraft")
+    await until(() => container.textContent?.includes("No sessions yet."))
+    expect(container.textContent).not.toContain("rockcraft")
 
-    more.click()
+    button(container, "Add repository")!.click()
 
-    await until(() => container.textContent?.includes("canonical/rockcraft"))
+    const picker = await until(() => document.querySelector<HTMLElement>('[role="dialog"][aria-label="Add a repository"]'))
+    await until(() => picker.textContent?.includes("canonical/rockcraft"))
   })
 
   test("Pull requests opens on Authored by me, and a chip loads its own GitHub search", async () => {

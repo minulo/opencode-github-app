@@ -1,214 +1,23 @@
-import { createEffect, createMemo, createSignal, For, Match, onMount, Show, Switch, type JSX } from "solid-js"
+import { createEffect, createSignal, For, Match, onMount, Show, Switch } from "solid-js"
 import { usePlugin } from "@opencode/plugin/gui"
 import { errorMessage } from "../rpc"
-import type { GhStatus, GitHubNotification, Item, RepoEntry } from "../shared/types"
+import type { GhStatus, GitHubNotification, Item } from "../shared/types"
 import { itemKey } from "../shared/types"
 import { relativeTime, repoName } from "../shared/format"
 import type { definition } from "./definition"
-import { listRepo, newIssue, newSession } from "./actions"
-import { ISSUE_VIEWS, PULL_VIEWS, sessionTree, type Folder, type ListView, type SessionNode } from "./model"
+import { newIssue, pickNewSession } from "./actions"
+import { ISSUE_VIEWS, PULL_VIEWS, type ListView } from "./model"
 import { NavArrows } from "./navbar"
 import { remember } from "./remember"
+import { besideSessions, SessionsToggle, Sidebar, useFrame } from "./sidebar"
 import { useState } from "./state"
-import { Chips, ItemRow, JobRow } from "./work"
+import { ItemRow, JobRow } from "./work"
 
 type HubView = "sessions" | "pulls" | "issues"
 
 const VIEW_LABELS: Record<HubView, string> = { sessions: "Sessions", pulls: "Pull requests", issues: "Issues" }
 
 const ACTIVE_JOBS = new Set(["watching", "fixing", "waiting-review", "ready", "merging", "blocked"])
-
-function Badge(props: { children: JSX.Element; tone?: string }) {
-  return <span class={`gha-chip${props.tone ? ` gha-chip-${props.tone}` : ""}`}>{props.children}</span>
-}
-
-function RepoRow(props: { repo: RepoEntry; onOpen: () => void; onSession: () => void }) {
-  const ctx = usePlugin<typeof definition>()
-  const state = useState()
-  const ui = ctx.ui
-  const [busy, setBusy] = createSignal(false)
-  const menu = () => [
-    { label: "Open repository", icon: "folder" as const, onSelect: props.onOpen },
-    { label: "New session", icon: "new-session" as const, onSelect: props.onSession },
-    { type: "separator" as const },
-    {
-      label: state.inList(props.repo.repo) ? "Remove from the list" : "Add to the list",
-      icon: "check" as const,
-      onSelect: () => void listRepo(ctx, props.repo.repo, !state.inList(props.repo.repo)),
-    },
-    {
-      label: "Open on GitHub",
-      icon: "square-arrow-top-right" as const,
-      onSelect: () => ctx.system.openExternal(props.repo.url),
-    },
-    {
-      label: "Copy repository name",
-      icon: "copy" as const,
-      onSelect: () => void ctx.system.copy(props.repo.repo),
-    },
-    ...(props.repo.local
-      ? [
-          {
-            label: "Copy checkout path",
-            icon: "copy" as const,
-            onSelect: () => void ctx.system.copy(props.repo.local!.directory),
-          },
-        ]
-      : []),
-  ]
-
-  const clone = async () => {
-    setBusy(true)
-    try {
-      const found = await state.gh().resolveRepo({ repo: props.repo.repo })
-      const ok = await ctx.dialogs.confirm({
-        title: `Clone ${props.repo.repo}?`,
-        description: `It isn't cloned on this machine yet. Clone it into ${found.cloneTarget}?`,
-        confirm: "Clone",
-      })
-      if (!ok) return
-      await state.gh().cloneRepo({ repo: props.repo.repo })
-      ctx.toast.show({ variant: "success", title: `Cloned ${props.repo.repo}` })
-      void state.loadRepositories(true)
-    } catch (error) {
-      ctx.toast.show({ variant: "error", title: `Couldn't clone ${props.repo.repo}`, description: errorMessage(error) })
-    } finally {
-      setBusy(false)
-    }
-  }
-
-  return (
-    <div class="gha-row gha-repo-row" role="button" tabIndex={0} onClick={props.onOpen} onKeyDown={(event) => event.key === "Enter" && props.onOpen()}>
-      <span class="gha-item-icon">
-        <ui.Icon name={props.repo.isPrivate ? "lock" : props.repo.isFork ? "fork" : "folder"} size="small" />
-      </span>
-      <div class="gha-row-main">
-        <div class="gha-row-title">
-          <Show when={props.repo.pinned}>
-            <span class="gha-pin" title="Pinned">
-              <ui.Icon name="check" size="small" />
-            </span>
-          </Show>
-          {props.repo.repo}
-        </div>
-        <div class="gha-row-meta">
-          <Show when={props.repo.local} fallback={<Badge tone="remote">remote</Badge>}>
-            <Badge tone="local">
-              local{props.repo.local!.branch ? ` · ${props.repo.local!.branch}` : ""}
-            </Badge>
-          </Show>
-          <Show when={props.repo.isPrivate}>
-            <Badge>private</Badge>
-          </Show>
-          <Show when={props.repo.isFork}>
-            <Badge>fork</Badge>
-          </Show>
-          <Show when={props.repo.isArchived}>
-            <Badge tone="muted">archived</Badge>
-          </Show>
-          <Show when={(props.repo.openPulls ?? 0) + (props.repo.openIssues ?? 0) > 0}>
-            <span>
-              {props.repo.openPulls ?? 0} PR{props.repo.openPulls === 1 ? "" : "s"} · {props.repo.openIssues ?? 0} issue
-              {props.repo.openIssues === 1 ? "" : "s"}
-            </span>
-          </Show>
-          <Show when={props.repo.sessions > 0}>
-            <span>· {props.repo.sessions} linked</span>
-          </Show>
-        </div>
-        <Show when={props.repo.description}>
-          <div class="gha-repo-description">{props.repo.description}</div>
-        </Show>
-      </div>
-      <div class="gha-row-actions" onClick={(event) => event.stopPropagation()}>
-        <Show
-          when={props.repo.local}
-          fallback={
-            <ui.Tooltip value="Clone this repository">
-              <ui.IconButton icon="download" label="Clone" variant="ghost" size="small" busy={busy()} onClick={() => void clone()} />
-            </ui.Tooltip>
-          }
-        >
-          <ui.Tooltip value="New session in this repository">
-            <ui.IconButton icon="new-session" label="New session" variant="ghost" size="small" onClick={props.onSession} />
-          </ui.Tooltip>
-        </Show>
-        <ui.Menu label="Repository actions" trigger="icon" icon="outline-dots" placement="bottom-end" items={menu()} />
-      </div>
-    </div>
-  )
-}
-
-function RepoGroup(props: { title: string; repos: RepoEntry[]; empty?: string; onOpen: (repo: RepoEntry) => void }) {
-  const ctx = usePlugin<typeof definition>()
-  return (
-    <Show when={props.repos.length > 0 || props.empty}>
-      <section class="gha-section">
-        <div class="gha-section-header gha-section-header-static">
-          <span class="gha-section-title">{props.title}</span>
-          <span class="gha-count">{props.repos.length}</span>
-        </div>
-        <Show when={props.repos.length > 0} fallback={<div class="gha-empty">{props.empty}</div>}>
-          <div class="gha-list">
-            <For each={props.repos}>
-              {(repo) => (
-                <RepoRow
-                  repo={repo}
-                  onOpen={() => props.onOpen(repo)}
-                  onSession={() => newSession(ctx, repo.repo)}
-                />
-              )}
-            </For>
-          </div>
-        </Show>
-      </section>
-    </Show>
-  )
-}
-
-export function SessionRow(props: { session: SessionNode; showRepo?: boolean }) {
-  const ctx = usePlugin<typeof definition>()
-  const state = useState()
-  return (
-    <div class="gha-row gha-session-row" role="button" tabIndex={0} onClick={() => state.openSession(props.session.id)}>
-      <span class={`gha-session-dot gha-session-${props.session.status}`} title={props.session.status} />
-      <div class="gha-row-main">
-        <div class="gha-row-title">{props.session.title}</div>
-        <div class="gha-row-meta">
-          <Show when={props.showRepo !== false && props.session.repo}>
-            <span>{repoName(props.session.repo!)}</span>
-          </Show>
-          <Show when={props.session.branch}>
-            <span class="gha-mono gha-ellipsis">{props.session.branch}</span>
-          </Show>
-          <Show when={props.session.worktree}>
-            <Badge tone="worktree">
-              <ctx.ui.Icon name="outline-worktree" size="small" /> worktree
-            </Badge>
-          </Show>
-          <span>· {relativeTime(props.session.updatedAt)}</span>
-          <Show when={props.session.pull}>
-            {(pull) => (
-              <span
-                class="gha-session-pull"
-                role="button"
-                tabIndex={0}
-                title={`Open pull request #${pull().number}: ${pull().title}`}
-                onClick={(event) => {
-                  event.stopPropagation()
-                  state.openPull(pull())
-                }}
-              >
-                <ctx.ui.Icon name={pull().isDraft ? ctx.icons.draft : ctx.icons.pull} size="small" />#{pull().number}
-                <span class="gha-muted">{pull().state.toLowerCase()}</span>
-              </span>
-            )}
-          </Show>
-        </div>
-      </div>
-    </div>
-  )
-}
 
 function NotificationsDialog(props: { close: () => void }) {
   const ctx = usePlugin<typeof definition>()
@@ -301,179 +110,6 @@ function NotificationsDialog(props: { close: () => void }) {
         </Show>
       </Show>
     </ui.Dialog>
-  )
-}
-
-/** A repository in the Sessions view: its sessions under a row that collapses, with the repository's actions. */
-function FolderSection(props: { folder: Folder; onOpen: (repo: RepoEntry) => void }) {
-  const ctx = usePlugin<typeof definition>()
-  const ui = ctx.ui
-  const id = () => `folder:${props.folder.repo}`
-  const collapsed = () => ctx.stores.prefs.value.collapsed.includes(id())
-  const toggle = () =>
-    ctx.stores.prefs.update((draft) => {
-      draft.collapsed = collapsed() ? draft.collapsed.filter((entry) => entry !== id()) : [...draft.collapsed, id()]
-      return undefined
-    })
-  return (
-    <section class="gha-section gha-folder">
-      <div class="gha-folder-header">
-        <button class="gha-folder-toggle" onClick={toggle} aria-expanded={!collapsed()} title={props.folder.repo}>
-          <ui.Icon name={collapsed() ? "chevron-right" : "chevron-down"} size="small" />
-          <ui.Icon name={props.folder.entry?.isPrivate ? "lock" : "folder"} size="small" />
-          <span class="gha-folder-name gha-ellipsis">{repoName(props.folder.repo)}</span>
-          <span class="gha-folder-owner gha-ellipsis">{props.folder.repo.split("/")[0]}</span>
-          <Show when={props.folder.entry?.pinned}>
-            <span class="gha-pin" title="Pinned">
-              <ui.Icon name="check" size="small" />
-            </span>
-          </Show>
-        </button>
-        <div class="gha-folder-actions">
-          <ui.Tooltip value={`New session in ${repoName(props.folder.repo)}`}>
-            <ui.IconButton icon="new-session" label="New session" variant="ghost" size="small" onClick={() => newSession(ctx, props.folder.repo)} />
-          </ui.Tooltip>
-          <Show when={props.folder.entry}>
-            {(entry) => (
-              <ui.Tooltip value="Pull requests and issues">
-                <ui.IconButton icon="review" label="Open repository" variant="ghost" size="small" onClick={() => props.onOpen(entry())} />
-              </ui.Tooltip>
-            )}
-          </Show>
-        </div>
-      </div>
-      <Show when={!collapsed()}>
-        <Show when={props.folder.sessions.length > 0} fallback={<div class="gha-empty gha-folder-empty">No sessions yet</div>}>
-          <div class="gha-list">
-            <For each={props.folder.sessions}>{(session) => <SessionRow session={session} showRepo={false} />}</For>
-          </div>
-        </Show>
-      </Show>
-    </section>
-  )
-}
-
-/** Chats, then sessions under their repository, like the Copilot app's sidebar. */
-function SessionsView() {
-  const ctx = usePlugin<typeof definition>()
-  const state = useState()
-  const ui = ctx.ui
-  const filter = () => state.hub.filter
-  const setFilter = (value: string) => state.setHub("filter", value)
-  const setSelected = (repo: RepoEntry) => state.nav.go({ page: "repo", repo: repo.repo })
-  const more = () => state.hub.more
-
-  onMount(() => {
-    void state.loadSessions()
-    if (!state.repositories() || Date.now() - state.repositories()!.fetchedAt > 60_000) void state.loadRepositories()
-    if (!state.inbox()) void state.loadInbox()
-  })
-
-  const tree = createMemo(() =>
-    sessionTree({
-      sessions: state.sessions(),
-      repos: state.repositories()?.repos ?? [],
-      added: state.settings()?.pinned,
-      removed: state.settings()?.removed,
-      pulls: state.branchPulls(),
-      current: ctx.sessions.current()?.id,
-      filter: filter(),
-    }),
-  )
-  const cloned = createMemo(() => tree().available.filter((entry) => entry.local))
-  const showMore = () => more() || !!filter().trim()
-  const empty = () => !tree().chats.length && !tree().folders.length && !cloned().length && !state.repoResults()
-
-  return (
-    <>
-      <div class="gha-hub-search">
-        <ui.Icon name="magnifying-glass" size="small" />
-        <input
-          class="gha-search-input"
-          type="search"
-          placeholder="Filter sessions and repositories, or press Enter to search GitHub"
-          value={filter()}
-          onInput={(event) => {
-            setFilter(event.currentTarget.value)
-            if (!event.currentTarget.value) void state.searchRepositories("")
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") void state.searchRepositories(filter())
-            if (event.key === "Escape") {
-              setFilter("")
-              void state.searchRepositories("")
-            }
-          }}
-        />
-        <Show when={state.repoSearching() || state.sessionsLoading()}>
-          <ui.Loader size="small" />
-        </Show>
-      </div>
-      <div class="gha-scroll">
-        <Show when={state.repositoriesError()}>
-          <div class="gha-error">
-            <strong>Couldn't load your repositories.</strong>
-            <span>{state.repositoriesError()}</span>
-            <ui.Button size="small" onClick={() => void state.loadRepositories(true)}>
-              Try again
-            </ui.Button>
-          </div>
-        </Show>
-        <Show when={state.repoResults()}>
-          {(results) => (
-            <Show when={results().length > 0} fallback={<div class="gha-empty">{state.repoSearchError() ?? "No repositories found on GitHub."}</div>}>
-              <RepoGroup title="On GitHub" repos={results()} onOpen={setSelected} />
-            </Show>
-          )}
-        </Show>
-        <Show when={tree().chats.length > 0}>
-          <section class="gha-section gha-folder">
-            <div class="gha-folder-header gha-folder-header-static">
-              <ui.Icon name="comment" size="small" />
-              <span class="gha-folder-name">Chats</span>
-            </div>
-            <div class="gha-list">
-              <For each={tree().chats}>{(session) => <SessionRow session={session} />}</For>
-            </div>
-          </section>
-        </Show>
-        <For each={tree().folders}>{(entry) => <FolderSection folder={entry} onOpen={setSelected} />}</For>
-        <Show when={cloned().length > 0}>
-          <section class="gha-section">
-            <button
-              class="gha-section-header"
-              aria-expanded={showMore()}
-              onClick={() => {
-                state.setHub("more", !more())
-                remember("gha.hub.more", more() ? "open" : "closed")
-              }}
-            >
-              <ui.Icon name={showMore() ? "chevron-down" : "chevron-right"} size="small" />
-              <span class="gha-section-title">More repositories on this computer</span>
-              <span class="gha-count">{cloned().length}</span>
-            </button>
-            <Show when={showMore()}>
-              <div class="gha-list">
-                <For each={cloned()}>
-                  {(repo) => <RepoRow repo={repo} onOpen={() => setSelected(repo)} onSession={() => newSession(ctx, repo.repo)} />}
-                </For>
-              </div>
-            </Show>
-          </section>
-        </Show>
-        <Show when={empty()}>
-          <div class="gha-empty gha-center">
-            {state.repositoriesLoading() || state.sessionsLoading() ? (
-              <ui.Loader size="large" />
-            ) : filter().trim() ? (
-              "Nothing matches. Press Enter to search GitHub."
-            ) : (
-              "No sessions yet. Start one with New session."
-            )}
-          </div>
-        </Show>
-      </div>
-    </>
   )
 }
 
@@ -628,13 +264,18 @@ function ListsView(props: { kind: "pull" | "issue"; views: readonly ListView[]; 
 
 /**
  * The GitHub hub: sessions by repository, pull requests and issues, laid out like the GitHub Copilot app's sidebar.
- * It renders in a side panel tab, and in a dialog when no session is open.
+ * It renders in a side panel tab, and in a dialog when no session is open. Beside the session list it has no
+ * Sessions tab of its own.
  */
 export function Hub(props: { onOpen: (item: Item) => void }) {
   const ctx = usePlugin<typeof definition>()
   const state = useState()
   const ui = ctx.ui
-  const view = () => state.hub.view
+  const frame = useFrame()
+  const beside = () => besideSessions(frame)
+  const views = (): HubView[] => (beside() ? ["pulls", "issues"] : ["sessions", "pulls", "issues"])
+  /** The view on screen: Pull requests stands in for Sessions while the session list is beside the page. */
+  const view = () => (beside() && state.hub.view === "sessions" ? "pulls" : state.hub.view)
   const setView = (value: HubView) => state.setHub("view", value)
   const [status, setStatus] = createSignal<GhStatus>()
 
@@ -647,26 +288,12 @@ export function Hub(props: { onOpen: (item: Item) => void }) {
 
   onMount(() => void check())
 
-  const pickRepo = async () => {
-    if (!state.repositories()) await state.loadRepositories()
-    const repos = state.repositories()?.repos ?? []
-    const picked = await ctx.dialogs.select<RepoEntry>({
-      title: "New session",
-      placeholder: "Choose a repository",
-      options: repos.map((repo) => ({
-        title: repo.repo,
-        description: repo.local ? repo.local.directory : "not cloned yet",
-        value: repo,
-      })),
-    })
-    if (picked) newSession(ctx, picked.repo)
-  }
-
   const reviews = () => state.inbox()?.reviewRequests.length ?? 0
 
   return (
     <div class="gha-hub">
       <header class="gha-hub-header">
+        <SessionsToggle in="page" />
         <NavArrows />
         <ui.Icon name="github" />
         <div class="gha-hub-heading">
@@ -674,9 +301,11 @@ export function Hub(props: { onOpen: (item: Item) => void }) {
           <Show when={status()?.user ?? state.repositories()?.viewer}>{(user) => <span class="gha-hub-subtitle">@{user()}</span>}</Show>
         </div>
         <span class="gha-spacer" />
-        <ui.Button size="small" variant="contrast" icon="new-session" onClick={() => void pickRepo()}>
-          New session
-        </ui.Button>
+        <Show when={!beside()}>
+          <ui.Button size="small" variant="contrast" icon="new-session" onClick={() => void pickNewSession(ctx)}>
+            New session
+          </ui.Button>
+        </Show>
         <ui.Tooltip value="Notifications">
           <ui.IconButton
             icon="notifications"
@@ -705,7 +334,7 @@ export function Hub(props: { onOpen: (item: Item) => void }) {
       </header>
 
       <div class="gha-hub-tabs" role="tablist">
-        <For each={["sessions", "pulls", "issues"] as HubView[]}>
+        <For each={views()}>
           {(value) => (
             <button
               class={`gha-hub-tab${view() === value ? " gha-hub-tab-active" : ""}`}
@@ -745,7 +374,7 @@ export function Hub(props: { onOpen: (item: Item) => void }) {
         >
           <Switch>
             <Match when={view() === "sessions"}>
-              <SessionsView />
+              <Sidebar />
             </Match>
             <Match when={view() === "pulls"}>
               <ListsView kind="pull" views={PULL_VIEWS} onOpen={props.onOpen} />

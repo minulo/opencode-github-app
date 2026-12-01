@@ -1,4 +1,4 @@
-import { createSignal, type JSX } from "solid-js"
+import { createSignal, For, Show, type JSX } from "solid-js"
 import { createStore, produce } from "solid-js/store"
 import { render } from "solid-js/web"
 
@@ -8,12 +8,31 @@ type Handler = (input: never) => unknown
 const promises = Promise as unknown as { try?: (run: () => unknown) => Promise<unknown> }
 promises.try ??= (run) => new Promise((resolve) => resolve(run()))
 
+type MenuEntry = { type?: string; label?: string; disabled?: boolean; onSelect?: () => void }
+
+/** What a toast showed, and its buttons, so a test can press one. */
+export type ShownToast = { title: string; description?: string; variant?: string; actions?: Array<{ label: string; run(): void }> }
+
+/** What the app's synced data says now: the sessions running, waiting for an approval, and waiting for an answer. */
+export type Live = { running: string[]; approval: string[]; question: string[] }
+
 /**
  * A stand-in for OpenCode's desktop app, for rendering the plugin's panel in tests: the host's UI kit as plain
- * elements, and an RPC client answered by `handlers`. Every call is recorded in `calls`.
+ * elements, and an RPC client answered by `handlers`. Every call is recorded in `calls`. With `live`, the app has
+ * synced data for its own server, as the desktop app does once it mounts; without it, it has none yet.
  */
-export function host(handlers: Record<string, Handler>) {
+export function host(handlers: Record<string, Handler>, options: { live?: Live } = {}) {
   const calls: Array<{ method: string; input: unknown }> = []
+  const toasts: ShownToast[] = []
+  const [live, setLive] = createStore<Live>(options.live ?? { running: [], approval: [], question: [] })
+  const data = {
+    session: {
+      status: (id: string) => (live.running.includes(id) ? "running" : "idle"),
+      active: () => [...live.running],
+      permission: { sessions: () => [...live.approval] },
+      form: { sessions: () => [...live.question] },
+    },
+  }
   const opened: unknown[] = []
   const drafts: unknown[] = []
   /** The text put in each session's composer, by session id. */
@@ -48,7 +67,33 @@ export function host(handlers: Record<string, Handler>) {
     ),
     IconButton: (props: Props) => <button aria-label={props.label} onClick={props.onClick} />,
     Tooltip: (props: Props) => <>{props.children}</>,
-    Menu: (props: Props) => <button aria-label={props.label} />,
+    // The trigger opens the entries as buttons; choosing one runs it and closes the menu, as the host's menu does.
+    Menu: (props: Props & { items?: readonly MenuEntry[] }) => {
+      const [open, setOpen] = createSignal(false)
+      return (
+        <span data-menu>
+          <button aria-label={props.label} aria-expanded={open()} onClick={() => setOpen(!open())} />
+          <Show when={open()}>
+            <div role="menu" aria-label={props.label}>
+              <For each={(props.items ?? []).filter((entry) => !entry.type || entry.type === "item")}>
+                {(entry) => (
+                  <button
+                    role="menuitem"
+                    disabled={entry.disabled}
+                    onClick={() => {
+                      setOpen(false)
+                      entry.onSelect?.()
+                    }}
+                  >
+                    {entry.label}
+                  </button>
+                )}
+              </For>
+            </div>
+          </Show>
+        </span>
+      )
+    },
     Loader: () => <span role="progressbar" />,
     Dialog: (props: Props & { title?: string; footer?: JSX.Element; size?: string }) => (
       <div role="dialog" aria-label={props.title} data-size={props.size ?? "fit"}>
@@ -133,14 +178,43 @@ export function host(handlers: Record<string, Handler>) {
       confirm: async () => false,
       select: async () => undefined,
     },
-    toast: { show: () => ({ dismiss() {} }) },
+    toast: { show: (shown: ShownToast) => (toasts.push(shown), { dismiss() {} }) },
+    ...(options.live ? { servers: { list: () => ["sidecar"], get: (id: string) => (id === "sidecar" ? { id, data } : undefined) } } : {}),
+    desktop: undefined as undefined | { pick: (options?: unknown) => Promise<readonly string[]> },
     system: { openExternal: () => undefined, copy: async () => undefined },
     links: { open: () => true },
     appearance: { font: () => "monospace", mode: () => "dark" as const },
     attention: { notify: async () => ({ notification: false, sound: false }) },
   }
   const route = (id: string | undefined) => void setRouted(id ? { id } : undefined)
-  return { ctx, calls, opened, drafts, composed, route, shown }
+  return { ctx, calls, opened, drafts, composed, route, shown, toasts, setLive }
+}
+
+/**
+ * Where the host shows a panel render, as `usePanel()` returns it: in the side region unless `placement` says
+ * otherwise, with the inner sidebar open unless `opened` is false. OpenCode 2.4.3 tells which edge the inner sidebar
+ * is on; give `side` to stand in for it, and leave it out for 2.4.1 and 2.4.2, which do not.
+ */
+export function panelFrame(options: { placement?: "side" | "mobile"; opened?: boolean; width?: number; side?: "start" | "end" } = {}) {
+  const [opened, setOpened] = createSignal(options.opened ?? true)
+  const [width, setWidth] = createSignal(options.width ?? 260)
+  const [side, setSide] = createSignal(options.side ?? "start")
+  return {
+    visible: () => true,
+    present: () => true,
+    placement: () => options.placement ?? "side",
+    reserve: () => false,
+    animate: () => true,
+    open: () => [] as string[],
+    sidebar: {
+      opened,
+      width,
+      transition: () => true,
+      resize: (value: number) => void setWidth(value),
+      toggle: () => void setOpened(!opened()),
+      ...(options.side ? { side, move: (value: "start" | "end") => void setSide(value) } : {}),
+    },
+  }
 }
 
 /** Waits until `check` returns something truthy, and returns it. */

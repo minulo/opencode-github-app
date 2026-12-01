@@ -1,0 +1,373 @@
+import { render } from "solid-js/web"
+import { afterEach, describe, expect, test, vi } from "vitest"
+import { Frame } from "../src/gui/frame"
+import { Sidebar } from "../src/gui/sidebar"
+import { createState } from "../src/gui/state"
+import { relist } from "../src/server/listing"
+import type { BranchPull, RepoEntry, Repositories, SessionEntry, Settings } from "../src/shared/types"
+import { button, host, panelFrame, until, type Live } from "./host"
+
+const holder = vi.hoisted(() => ({ ctx: undefined as unknown, panel: undefined as unknown }))
+
+// The panel's components ask the host for their context and for where they are shown. Here the stand-ins answer.
+// Without a frame, usePanel throws, as the host's does outside a panel render.
+vi.mock("@opencode/plugin/gui", async (original) => ({
+  ...(await original<object>()),
+  usePlugin: () => holder.ctx,
+  usePanel: () => {
+    if (!holder.panel) throw new Error("usePanel must run inside a panel render")
+    return holder.panel
+  },
+}))
+
+type Handler = (input: never) => unknown
+
+const repo = (name: string, fields: Partial<RepoEntry> = {}): RepoEntry => ({
+  repo: name,
+  url: `https://github.com/${name}`,
+  isPrivate: false,
+  isFork: false,
+  isArchived: false,
+  sources: ["contributed"],
+  pinned: false,
+  sessions: 0,
+  ...fields,
+})
+
+const repositories: Repositories = {
+  viewer: "mona",
+  accessible: 3,
+  complete: true,
+  fetchedAt: Date.now(),
+  repos: [
+    repo("acme/app", { local: { directory: "/Users/m/Code/app", branch: "main" }, sessions: 3 }),
+    repo("acme/docs"),
+    repo("acme/site", { local: { directory: "/Users/m/Code/site", branch: "main" } }),
+  ],
+}
+
+const SETTINGS: Settings = {
+  searchRoots: ["~/Code"],
+  cloneRoot: "~/Code",
+  branchPrefix: "issue-",
+  sessionAgent: "build",
+  pollSeconds: 60,
+  mergeMethod: "squash",
+  maxAttempts: 5,
+  deleteBranch: true,
+  pinned: [],
+  removed: [],
+  views: [],
+}
+
+const entry = (id: string, fields: Partial<SessionEntry>): SessionEntry => ({
+  id,
+  title: id,
+  directory: `/work/${id}`,
+  status: "idle",
+  worktree: false,
+  createdAt: 1,
+  updatedAt: 1,
+  ...fields,
+})
+
+/** One session of each kind: working, finished while away, failed, and a chat looked at since it finished. */
+const SESSIONS = [
+  entry("ses_work", { title: "Retry uploads", repo: "acme/app", branch: "retry-upload", worktree: true, status: "running", updatedAt: 50 }),
+  entry("ses_done", { title: "Fix #3", repo: "acme/app", branch: "issue-3-uploads", worktree: true, idleAt: 40, viewedAt: 10, updatedAt: 40 }),
+  entry("ses_failed", { title: "Spike", repo: "acme/app", branch: "spike", outcome: "failed", idleAt: 30, viewedAt: 35, updatedAt: 30 }),
+  entry("ses_chat", { title: "What does the limiter do?", directory: "/Users/m/OpenCode Chats", idleAt: 20, viewedAt: 25, updatedAt: 20 }),
+]
+
+const PULLS: Record<string, BranchPull> = {
+  "acme/app\nretry-upload": {
+    repo: "acme/app",
+    number: 7,
+    title: "Retry the upload when the connection drops",
+    url: "https://github.com/acme/app/pull/7",
+    state: "OPEN",
+    isDraft: false,
+    checks: "failure",
+  },
+  "acme/app\nissue-3-uploads": {
+    repo: "acme/app",
+    number: 9,
+    title: "Give up later",
+    url: "https://github.com/acme/app/pull/9",
+    state: "MERGED",
+    isDraft: false,
+    checks: "success",
+  },
+}
+
+/** The plugin's server part, holding which sessions are archived and which repositories are in the list. */
+function server(all: SessionEntry[] = SESSIONS, archivedAtStart: string[] = []) {
+  const archived = new Set(archivedAtStart)
+  let settings = SETTINGS
+  return {
+    status: () => ({ ok: true, user: "mona" }),
+    settings: () => settings,
+    agentMergeJobs: () => ({ jobs: [] }),
+    inbox: () => ({ viewer: "mona", reviewRequests: [], pulls: [], issues: [], links: {}, fetchedAt: Date.now() }),
+    repositories: () => repositories,
+    search: () => ({ items: [] }),
+    sessions: (input: { archived?: boolean }) => ({ sessions: all.filter((session) => archived.has(session.id) === !!input.archived) }),
+    sessionPulls: () => ({ pulls: PULLS }),
+    archiveSession: (input: { sessionID: string; archived: boolean }) => {
+      if (input.archived) archived.add(input.sessionID)
+      else archived.delete(input.sessionID)
+      return {}
+    },
+    listRepo: (input: { repo: string; listed: boolean }) => (settings = { ...settings, ...relist(settings, input.repo, input.listed) }),
+    addFolder: (input: { directory: string }) => ({ repo: "acme/tool", directory: input.directory }),
+  }
+}
+
+let dispose: (() => void) | undefined
+
+afterEach(() => {
+  dispose?.()
+  dispose = undefined
+  holder.panel = undefined
+  document.body.replaceChildren()
+})
+
+/** The session list on its own, or with `frame` the whole panel as the host shows it in `panel`. */
+function mount(options: { frame?: boolean; panel?: ReturnType<typeof panelFrame>; live?: Live; handlers?: Record<string, Handler>; route?: string } = {}) {
+  localStorage.clear()
+  const fake = host({ ...(server() as Record<string, Handler>), ...options.handlers }, { live: options.live })
+  holder.ctx = fake.ctx
+  holder.panel = options.panel
+  if (options.route) fake.route(options.route)
+  const container = document.createElement("div")
+  document.body.append(container)
+  let state!: ReturnType<typeof createState>
+  dispose = render(() => {
+    state = createState(fake.ctx as never)
+    return options.frame ? <Frame /> : <Sidebar />
+  }, container)
+  const row = (title: string) =>
+    [...container.querySelectorAll<HTMLElement>(".gha-session-row")].find((element) => element.querySelector(".gha-row-title")?.textContent === title)
+  const glyph = (title: string) => row(title)?.querySelector(".gha-state")?.getAttribute("title")
+  const called = (method: string) => fake.calls.filter((call) => call.method === method).map((call) => call.input)
+  const tabs = () => [...container.querySelectorAll(".gha-hub-tab")].map((tab) => tab.textContent)
+  const dialog = (title: string) => document.querySelector<HTMLElement>(`[role="dialog"][aria-label="${title}"]`)
+  return { ...fake, container, state: () => state, row, glyph, called, tabs, dialog }
+}
+
+describe("the session list", () => {
+  test("each row shows what its agent is doing, and its branch's pull request with its checks", async () => {
+    const { row, glyph } = mount()
+    await until(() => row("Retry uploads")?.querySelector(".gha-pull-chip"))
+
+    expect(glyph("Retry uploads")).toBe("Working")
+    expect(glyph("Fix #3")).toBe("Finished while you were away")
+    expect(glyph("Spike")).toBe("Failed")
+    expect(glyph("What does the limiter do?")).toBe("Idle")
+    expect(row("Retry uploads")!.querySelector(".gha-pull-chip")!.getAttribute("title")).toBe("Pull request #7 is open. Checks failing.")
+    expect(row("Fix #3")!.querySelector(".gha-pull-chip")!.getAttribute("title")).toBe("Pull request #9 is merged. Checks passed.")
+    expect(row("Spike")!.querySelector(".gha-pull-chip")).toBeNull()
+  })
+
+  test("what the app knows right now comes first: an approval or a question shows at once", async () => {
+    const { row, glyph, setLive } = mount({ live: { running: [], approval: ["ses_failed"], question: ["ses_chat"] }, route: "ses_done" })
+    await until(() => row("Spike"))
+
+    expect(glyph("Spike")).toBe("Needs your approval")
+    expect(glyph("What does the limiter do?")).toBe("Asked you a question")
+    // The session on screen has been seen, whatever the server last recorded.
+    expect(glyph("Fix #3")).toBe("Idle")
+    expect(row("Fix #3")!.getAttribute("aria-current")).toBe("true")
+
+    setLive("question", [])
+
+    expect(glyph("What does the limiter do?")).toBe("Idle")
+  })
+
+  test("a row opens its session", async () => {
+    const { row, opened } = mount()
+
+    ;(await until(() => row("What does the limiter do?"))).click()
+
+    expect(opened).toEqual([{ server: "sidecar", id: "ses_chat" }])
+  })
+
+  test("a pull request's chip opens its session on that pull request", async () => {
+    const { row, opened, state, route } = mount({ route: "ses_work" })
+    await until(() => row("Retry uploads")?.querySelector(".gha-pull-chip"))
+    state().nav.go({ page: "repo", repo: "acme/app" })
+    route("ses_chat")
+
+    row("Retry uploads")!.querySelector<HTMLElement>(".gha-pull-chip")!.click()
+
+    expect(opened).toEqual([{ server: "sidecar", id: "ses_work" }])
+    route("ses_work")
+    expect(state().nav.route()).toEqual({ page: "pull", repo: "acme/app", number: 7 })
+  })
+
+  test("Archive puts a session away at once, and Undo in its toast brings it back", async () => {
+    const { row, called, toasts } = mount()
+
+    ;(await until(() => row("Spike")?.querySelector<HTMLButtonElement>('button[aria-label="Archive"]'))).click()
+
+    await until(() => !row("Spike"))
+    expect(called("archiveSession")).toEqual([{ sessionID: "ses_failed", archived: true }])
+    const toast = await until(() => toasts.find((shown) => shown.title === "Archived “Spike”"))
+    toast.actions!.find((action) => action.label === "Undo")!.run()
+    await until(() => row("Spike"))
+    expect(called("archiveSession")).toEqual([
+      { sessionID: "ses_failed", archived: true },
+      { sessionID: "ses_failed", archived: false },
+    ])
+  })
+
+  test("the session on screen can be archived too, without a question, and Undo restores it", async () => {
+    const asked: unknown[] = []
+    const { row, called, toasts, ctx } = mount({ route: "ses_work" })
+    ctx.dialogs.confirm = (async (question: unknown) => (asked.push(question), false)) as never
+
+    ;(await until(() => row("Retry uploads")?.querySelector<HTMLButtonElement>('button[aria-label="Archive"]'))).click()
+
+    await until(() => called("archiveSession").length === 1)
+    expect(asked).toEqual([])
+    ;(await until(() => toasts.find((shown) => shown.title === "Archived “Retry uploads”")))
+      .actions!.find((action) => action.label === "Undo")!
+      .run()
+    await until(() => called("archiveSession").length === 2)
+    expect(called("archiveSession")[1]).toEqual({ sessionID: "ses_work", archived: false })
+  })
+
+  test("the Archived view lists archived sessions, and Restore brings one back", async () => {
+    const old = entry("ses_old", { title: "Old investigation", repo: "acme/app", branch: "old", updatedAt: 5 })
+    const { container, row, called } = mount({ handlers: server([...SESSIONS, old], ["ses_old"]) as Record<string, Handler> })
+    await until(() => row("Retry uploads"))
+    expect(row("Old investigation")).toBeUndefined()
+
+    button(container, "Archived sessions")!.click()
+
+    const archived = await until(() => [...container.querySelectorAll<HTMLElement>(".gha-archived-row")].find((element) => element.textContent?.includes("Old investigation")))
+    expect(called("sessions")).toContainEqual({ archived: true })
+    button(archived, "Restore")!.click()
+    await until(() => !container.querySelector(".gha-archived-row"))
+    expect(called("archiveSession")).toEqual([{ sessionID: "ses_old", archived: false }])
+    button(container, "Back to sessions")!.click()
+    await until(() => row("Old investigation"))
+  })
+
+  test("Remove from the list asks first, then takes the repository and its sessions out", async () => {
+    const asked: Array<{ title: string }> = []
+    const { container, row, called, ctx } = mount()
+    ctx.dialogs.confirm = (async (question: { title: string }) => (asked.push(question), true)) as never
+    await until(() => row("Retry uploads"))
+
+    button(container, "Actions for acme/app")!.click()
+    button(container, "Remove from the list")!.click()
+
+    await until(() => called("listRepo").length === 1)
+    expect(asked.map((question) => question.title)).toEqual(["Remove acme/app from the list?"])
+    expect(called("listRepo")).toEqual([{ repo: "acme/app", listed: false }])
+    await until(() => !row("Retry uploads"))
+    expect(row("What does the limiter do?")).toBeDefined()
+  })
+
+  test("Add repository offers the repositories not in the list, cloned ones first, and adds the one chosen", async () => {
+    const { container, row, called, dialog } = mount()
+    await until(() => row("Retry uploads"))
+
+    button(container, "Add repository")!.click()
+
+    const picker = await until(() => dialog("Add a repository"))
+    await until(() => picker.querySelectorAll(".gha-add-row").length === 2)
+    expect([...picker.querySelectorAll(".gha-add-row .gha-row-title")].map((title) => title.textContent)).toEqual(["acme/site", "acme/docs"])
+    // Without the desktop app there is no folder picker to offer.
+    expect(button(picker, "Choose a folder…")).toBeUndefined()
+    const site = [...picker.querySelectorAll<HTMLElement>(".gha-add-row")].find((element) => element.textContent?.includes("acme/site"))!
+    button(site, "Add")!.click()
+    await until(() => called("listRepo").length === 1)
+    expect(called("listRepo")).toEqual([{ repo: "acme/site", listed: true }])
+    await until(() => !dialog("Add a repository"))
+  })
+
+  test("a folder chosen on this computer adds its repository, and one outside GitHub says why", async () => {
+    let answer: () => unknown = () => ({ repo: "acme/tool", directory: "/Users/m/Code/tool" })
+    const { container, row, called, ctx, dialog } = mount({ handlers: { addFolder: () => answer() } })
+    ctx.desktop = { pick: async () => ["/Users/m/Code/tool"] }
+    await until(() => row("Retry uploads"))
+
+    button(container, "Add repository")!.click()
+    button(await until(() => dialog("Add a repository")), "Choose a folder…")!.click()
+
+    await until(() => called("addFolder").length === 1)
+    expect(called("addFolder")).toEqual([{ directory: "/Users/m/Code/tool" }])
+    await until(() => !dialog("Add a repository"))
+
+    answer = () => {
+      throw { message: "This folder isn't a GitHub repository. A session in it is a chat.", data: { code: "not_github" } }
+    }
+    button(container, "Add repository")!.click()
+    const picker = await until(() => dialog("Add a repository"))
+    button(picker, "Choose a folder…")!.click()
+    await until(() => picker.textContent?.includes("This folder isn't a GitHub repository."))
+  })
+})
+
+describe("the panel beside the session list", () => {
+  test("two columns when the inner sidebar is open; one, with a Sessions tab, when it is closed", async () => {
+    const panel = panelFrame({ opened: true })
+    const { container, tabs } = mount({ frame: true, panel })
+
+    await until(() => container.querySelector(".gha-frame-sidebar .gha-session-row"))
+    expect(tabs()).toEqual(["Pull requests", "Issues"])
+    expect(button(container.querySelector<HTMLElement>(".gha-hub-header")!, "New session")).toBeUndefined()
+
+    panel.sidebar.toggle()
+
+    await until(() => !container.querySelector(".gha-frame-sidebar"))
+    expect(tabs()).toEqual(["Sessions", "Pull requests", "Issues"])
+  })
+
+  test("one column on a narrow screen and in the dialog, whatever the sidebar's setting", async () => {
+    const narrow = mount({ frame: true, panel: panelFrame({ placement: "mobile", opened: true }) })
+    await until(() => narrow.tabs().length === 3)
+    expect(narrow.container.querySelector(".gha-frame-sidebar")).toBeNull()
+    expect(button(narrow.container, "Show sessions")).toBeUndefined()
+    dispose?.()
+    document.body.replaceChildren()
+
+    const dialog = mount({ frame: true })
+    await until(() => dialog.tabs().length === 3)
+    expect(dialog.container.querySelector(".gha-frame-sidebar")).toBeNull()
+    expect(button(dialog.container, "Show sessions")).toBeUndefined()
+  })
+
+  test("Show sessions in the page's header opens the list beside it, and Hide sessions closes it", async () => {
+    const { container } = mount({ frame: true, panel: panelFrame({ opened: false }) })
+
+    ;(await until(() => button(container, "Show sessions"))).click()
+
+    await until(() => container.querySelector(".gha-frame-sidebar"))
+    expect(button(container, "Show sessions")).toBeUndefined()
+    button(container, "Hide sessions")!.click()
+    await until(() => !container.querySelector(".gha-frame-sidebar"))
+  })
+
+  test("the list sits at the start edge, unless OpenCode puts inner sidebars at the end", async () => {
+    const before = mount({ frame: true, panel: panelFrame({ opened: true }) })
+    expect((await until(() => before.container.querySelector(".gha-frame"))).classList.contains("gha-frame-start")).toBe(true)
+    dispose?.()
+    document.body.replaceChildren()
+
+    const after = mount({ frame: true, panel: panelFrame({ opened: true, side: "end" }) })
+    expect((await until(() => after.container.querySelector(".gha-frame"))).classList.contains("gha-frame-end")).toBe(true)
+  })
+
+  test("Pull requests and Issues beside the page open those lists on the home page", async () => {
+    const { container, state } = mount({ frame: true, panel: panelFrame({ opened: true }), route: "ses_chat" })
+    state().nav.go({ page: "repo", repo: "acme/app" })
+
+    button(await until(() => container.querySelector<HTMLElement>(".gha-sidebar-nav")), "Issues")!.click()
+
+    expect(state().nav.route()).toEqual({ page: "home" })
+    expect(state().hub.view).toBe("issues")
+  })
+})
