@@ -28,10 +28,12 @@ export function splitRepo(repo: string) {
   return { owner, name }
 }
 
-const PULL_FIELDS = `
+/** What every list asks of a pull request. The pull request page asks for the same labels, so the two merge. */
+export const PULL_FIELDS = `
   number title url isDraft state updatedAt additions deletions headRefName baseRefName reviewDecision
   author { login }
   repository { nameWithOwner }
+  labels(first: 20) { nodes { name color } }
   comments { totalCount }
   commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
 `
@@ -71,6 +73,8 @@ type RawPull = {
   reviewDecision: ReviewDecision
   author: { login: string } | null
   repository: { nameWithOwner: string }
+  /** Missing from an answer to a query written before lists showed labels. */
+  labels?: { nodes: Label[] }
   comments: { totalCount: number }
   commits: { nodes: Array<{ commit: { statusCheckRollup: { state: string } | null } }> }
 }
@@ -122,7 +126,7 @@ function rollupState(state: string | null | undefined): CheckState {
   }
 }
 
-function toPull(raw: RawPull): PullSummary {
+export function toPull(raw: RawPull): PullSummary {
   return {
     kind: "pull",
     repo: raw.repository.nameWithOwner,
@@ -139,6 +143,7 @@ function toPull(raw: RawPull): PullSummary {
     reviewDecision: raw.reviewDecision,
     additions: raw.additions,
     deletions: raw.deletions,
+    labels: raw.labels?.nodes ?? [],
     comments: raw.comments.totalCount,
   }
 }
@@ -362,7 +367,6 @@ export async function pullDetail(ref: ItemRef): Promise<PullDetail> {
           body headRefOid mergeable mergeStateStatus changedFiles
           headRepository { nameWithOwner }
           autoMergeRequest { enabledAt }
-          labels(first: 20) { nodes { name color } }
           assignees(first: 10) { nodes { login } }
           reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } ... on Team { name } } } }
           latestReviews(first: 20) { nodes { author { login } state } }

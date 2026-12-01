@@ -165,6 +165,36 @@ describe("Hub", () => {
     expect(picked.map((item) => item.number)).toEqual([80])
   })
 
+  test("a pull request's row shows its labels, and the lines it adds and removes", async () => {
+    const labels = [
+      { name: "Libraries: Out of sync", color: "d73a4a" },
+      { name: "help wanted", color: "008672" },
+    ]
+    const { container } = mount({ search: (() => ({ items: [pull({ labels })] })) as never })
+
+    button(container, "Pull requests")!.click()
+
+    const row = await until(() => [...container.querySelectorAll<HTMLElement>(".gha-row")].find((element) => element.textContent?.includes("architecture-agnostic")))
+    expect([...row.querySelectorAll(".gha-label")].map((label) => label.textContent)).toEqual(["Libraries: Out of sync", "help wanted"])
+    expect((row.querySelector<HTMLElement>(".gha-label")!.style.getPropertyValue("--gha-label"))).toBe("#d73a4a")
+    const changes = row.querySelector<HTMLElement>(".gha-diffstat")!
+    expect([...changes.children].map((part) => part.textContent)).toEqual(["+56", "−9"])
+    expect(changes.getAttribute("title")).toBe("56 lines added, 9 removed")
+  })
+
+  test("past three labels, a row shows how many more, and names them on hover", async () => {
+    const labels = ["bug", "docs", "ci", "Libraries: OK", "help wanted"].map((name) => ({ name, color: "888888" }))
+    const { container } = mount({ search: (() => ({ items: [pull({ labels })] })) as never })
+
+    button(container, "Pull requests")!.click()
+
+    const row = await until(() => [...container.querySelectorAll<HTMLElement>(".gha-row")].find((element) => element.textContent?.includes("architecture-agnostic")))
+    expect([...row.querySelectorAll(".gha-label")].map((label) => label.textContent)).toEqual(["bug", "docs", "ci"])
+    const more = row.querySelector<HTMLElement>(".gha-label-more")!
+    expect(more.textContent).toBe("+2")
+    expect(more.getAttribute("title")).toBe("Libraries: OK, help wanted")
+  })
+
   test("a list that fails shows why with a retry, and the retry loads it", async () => {
     let attempts = 0
     const { container } = mount({

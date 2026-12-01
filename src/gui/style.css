@@ -361,6 +361,21 @@
   color: var(--gha-danger);
 }
 
+/* How many lines a pull request adds and removes, at the end of its row as on GitHub. */
+.gha-diffstat {
+  display: inline-flex;
+  flex: none;
+  align-self: center;
+  gap: 5px;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.gha-label-more {
+  color: var(--gha-muted);
+}
+
 .gha-empty {
   padding: 8px 12px 10px 32px;
   color: var(--gha-faint);

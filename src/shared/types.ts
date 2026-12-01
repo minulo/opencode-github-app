@@ -32,6 +32,8 @@ export type PullSummary = {
   reviewDecision: ReviewDecision
   additions: number
   deletions: number
+  /** Missing from a summary kept from before lists showed labels. */
+  labels?: Label[]
   comments: number
 }
 
