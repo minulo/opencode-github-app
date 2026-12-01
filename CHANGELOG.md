@@ -1,0 +1,45 @@
+# Changelog
+
+## 0.2.0
+
+The GitHub Copilot app's way of working, inside OpenCode.
+
+### Browse GitHub in the panel
+
+- Pull requests, issues and repositories open inside the panel, with back and forward, like browsing github.com.
+- A pull request shows its conversation, reviews, commits, checks and changed files. You can comment, review, reply to
+  and resolve threads, and merge.
+- The panel stays on screen as you move between sessions, without covering another tab, such as a browser, that a
+  session shows.
+
+### Sessions beside the GitHub page
+
+- The session list sits beside the page: chats, then each repository in your list with its sessions. Each row shows
+  what its agent is doing and its branch's pull request with its state and checks.
+- Each session keeps its own page. New session, Start from an issue and Start from a pull request create the session
+  and fill in its prompt without sending it.
+- New chat starts a conversation in no repository, from the + on the Chats row.
+- Add repositories from GitHub or from a folder, several at once; remove one from the list without touching its files.
+  A repository stays in the list after its last session is archived.
+- Archive and restore sessions, with Undo.
+
+### Pull request rows
+
+- Labels, lines added and removed, and the faces of who worked on the branch.
+
+### Agents
+
+- Tools that let agents list repositories and sessions, open pages, and add or remove repositories, archive sessions
+  and prepare sessions, each change after you approve it in OpenCode.
+- The `github-app-sessions` skill: when a chat turns into work on one repository, its agent prepares a session there
+  with a handoff of what the chat decided. The chat and the session link to each other.
+
+### Feel
+
+- Lists stretch past their ends and spring back; groups fold open and closed smoothly; pages fade in.
+- One left edge for everything on a page, fewer separator lines, and softer tabs, chips and searches.
+
+## 0.1.0
+
+- My Work, issues and pull requests, reviews, CI and Agent Merge, with a licence, a contributing guide and CI for pull
+  requests.
