@@ -16,7 +16,16 @@ function list(options: { content?: number; top?: number; inside?: HTMLElement } 
 
 const wheel = (target: Element, deltaY: number) => target.dispatchEvent(new WheelEvent("wheel", { deltaY, bubbles: true }))
 const offset = (element: HTMLElement) => parseFloat(element.style.getPropertyValue("--gha-pull") || "0")
-const pulling = (element: HTMLElement) => element.classList.contains("gha-pulling")
+const bouncing = (element: HTMLElement) => element.classList.contains("gha-bouncing")
+/** The rows' offset after each frame for `ms`. */
+function watch(element: HTMLElement, ms: number) {
+  const seen: number[] = []
+  for (let elapsed = 0; elapsed < ms; elapsed += 16) {
+    vi.advanceTimersByTime(16)
+    seen.push(offset(element))
+  }
+  return seen
+}
 
 beforeEach(() => vi.useFakeTimers())
 
@@ -27,24 +36,29 @@ afterEach(() => {
 })
 
 describe("a list that stretches past its ends", () => {
-  test("stretches down past its top while the wheel pulls, then springs back once the wheel pauses", () => {
+  test("follows the wheel down past its top, then eases back to rest once the wheel stops", () => {
     const element = list()
 
     wheel(element, -100)
+    const seen = watch(element, 1500)
 
     expect(element.classList.contains("gha-bounce")).toBe(true)
-    expect(pulling(element)).toBe(true)
-    expect(offset(element)).toBeCloseTo(31.2, 1)
+    expect(Math.max(...seen)).toBeGreaterThan(15)
+    expect(seen.at(-1)).toBe(0)
+    expect(bouncing(element)).toBe(false)
+  })
 
-    vi.advanceTimersByTime(110)
+  test("moves a little every frame, never in jumps, on the way out and back", () => {
+    const element = list()
 
-    expect(pulling(element)).toBe(false)
-    expect(element.classList.contains("gha-springing")).toBe(true)
-    expect(offset(element)).toBe(0)
+    wheel(element, -100)
+    const seen = [0, ...watch(element, 1500)]
 
-    vi.advanceTimersByTime(420)
-
-    expect(element.classList.contains("gha-springing")).toBe(false)
+    const steps = seen.slice(1).map((value, index) => Math.abs(value - seen[index]!))
+    expect(Math.max(...steps)).toBeLessThan(10)
+    const peak = seen.indexOf(Math.max(...seen))
+    expect(peak).toBeGreaterThan(1)
+    expect(seen.slice(peak).every((value, index, after) => index === 0 || value <= after[index - 1]!)).toBe(true)
   })
 
   test("stretches up past its bottom", () => {
@@ -52,25 +66,53 @@ describe("a list that stretches past its ends", () => {
 
     wheel(element, 100)
 
-    expect(offset(element)).toBeCloseTo(-31.2, 1)
+    expect(Math.min(...watch(element, 200))).toBeLessThan(-15)
   })
 
-  test("stretches less for each pixel more, and never as far as 72 pixels", () => {
+  test("never stretches as far as 72 pixels, however hard it is pulled", () => {
     const element = list()
     const seen: number[] = []
 
-    for (let turn = 0; turn < 12; turn++) {
-      wheel(element, -60)
-      seen.push(offset(element))
-      vi.advanceTimersByTime(16)
+    for (let turn = 0; turn < 20; turn++) {
+      wheel(element, -100_000)
+      seen.push(...watch(element, 16))
     }
-    wheel(element, -100_000)
 
-    const steps = seen.slice(1).map((value, index) => value - seen[index]!)
-    expect(steps.every((step) => step > 0)).toBe(true)
-    expect(steps.every((step, index) => index === 0 || step < steps[index - 1]!)).toBe(true)
-    expect(offset(element)).toBeGreaterThan(70)
-    expect(offset(element)).toBeLessThan(72)
+    expect(Math.max(...seen)).toBeGreaterThan(50)
+    expect(Math.max(...seen)).toBeLessThan(72)
+  })
+
+  test("stretches every time, also when there is nothing to scroll", () => {
+    const element = list({ content: 300 })
+
+    wheel(element, -100)
+    expect(Math.max(...watch(element, 1000))).toBeGreaterThan(15)
+
+    wheel(element, 100)
+    expect(Math.min(...watch(element, 1000))).toBeLessThan(-15)
+  })
+
+  test("a turn the other way lets the rows come back first, without jumping across", () => {
+    const element = list({ content: 300 })
+
+    wheel(element, -100)
+    const out = watch(element, 96)
+    wheel(element, 100)
+    const back = [out.at(-1)!, ...watch(element, 400)]
+
+    const steps = back.slice(1).map((value, index) => Math.abs(value - back[index]!))
+    expect(Math.max(...steps)).toBeLessThan(10)
+    expect(Math.min(...back)).toBeGreaterThanOrEqual(0)
+  })
+
+  test("stretches by the part of a wheel turn that goes past the end", () => {
+    const near = list({ top: 30 })
+    wheel(near, -90)
+    expect(Math.max(...watch(near, 300))).toBeGreaterThan(10)
+
+    const inside = list({ top: 30 })
+    wheel(inside, -20)
+    expect(Math.max(...watch(inside, 300))).toBe(0)
   })
 
   test("scrolls as usual away from its ends", () => {
@@ -78,46 +120,33 @@ describe("a list that stretches past its ends", () => {
 
     wheel(element, -50)
 
-    expect(pulling(element)).toBe(false)
+    expect(Math.max(...watch(element, 300))).toBe(0)
+    expect(bouncing(element)).toBe(false)
   })
 
-  test("doesn't stretch when there is nothing to scroll", () => {
-    const element = list({ content: 400 })
-
-    wheel(element, -100)
-
-    expect(pulling(element)).toBe(false)
-  })
-
-  test("springs back once during a long pull, and the rest of that gesture leaves it be", () => {
+  test("a steady pull holds the rows out, and they come back as soon as it stops", () => {
     const element = list()
+    const held: number[] = []
 
-    const seen: boolean[] = []
-    for (let elapsed = 0; elapsed <= 600; elapsed += 16) {
-      wheel(element, -20)
-      seen.push(pulling(element))
-      vi.advanceTimersByTime(16)
+    for (let elapsed = 0; elapsed < 800; elapsed += 16) {
+      wheel(element, -12)
+      held.push(...watch(element, 16))
     }
 
-    const sprung = seen.indexOf(false)
-    expect(sprung).toBeGreaterThan(0)
-    expect(seen.slice(sprung).every((state) => !state)).toBe(true)
-    expect(offset(element)).toBe(0)
-
-    vi.advanceTimersByTime(200)
-    wheel(element, -20)
-
-    expect(pulling(element)).toBe(true)
+    expect(Math.min(...held.slice(10))).toBeGreaterThan(10)
+    expect(watch(element, 1500).at(-1)).toBe(0)
   })
 
-  test("springs back as soon as the wheel turns the other way", () => {
+  test("a trackpad's fading glide springs back while its last small turns still come", () => {
     const element = list()
+    const seen: number[] = []
 
-    wheel(element, -100)
-    wheel(element, 40)
+    for (let turn = 0; turn < 60; turn++) {
+      wheel(element, -60 * 0.9 ** turn)
+      seen.push(...watch(element, 16))
+    }
 
-    expect(pulling(element)).toBe(false)
-    expect(offset(element)).toBe(0)
+    expect(seen.at(-1)!).toBeLessThan(Math.max(...seen) / 4)
   })
 
   test("leaves the wheel to a scroller inside it that can still scroll that way", () => {
@@ -131,7 +160,7 @@ describe("a list that stretches past its ends", () => {
 
     wheel(inner, -40)
 
-    expect(pulling(element)).toBe(false)
+    expect(Math.max(...watch(element, 300))).toBe(0)
   })
 
   test("stretches only the innermost of two lists at their ends", () => {
@@ -140,8 +169,8 @@ describe("a list that stretches past its ends", () => {
 
     wheel(inner.firstElementChild!, -100)
 
-    expect(pulling(inner)).toBe(true)
-    expect(pulling(outer)).toBe(false)
+    expect(Math.max(...watch(inner, 300))).toBeGreaterThan(15)
+    expect(Math.max(...watch(outer, 300))).toBe(0)
   })
 
   test("keeps still when the system asks for less motion", () => {
@@ -151,6 +180,6 @@ describe("a list that stretches past its ends", () => {
     wheel(element, -100)
 
     expect(element.classList.contains("gha-bounce")).toBe(false)
-    expect(pulling(element)).toBe(false)
+    expect(Math.max(...watch(element, 300))).toBe(0)
   })
 })
