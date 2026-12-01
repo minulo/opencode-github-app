@@ -576,7 +576,7 @@ function AddRepositoryDialog(props: { close: () => void }) {
     <ui.Dialog
       title="Add a repository"
       description="A repository in the list shows its sessions in the sidebar. Adding one changes nothing on disk or on GitHub."
-      size="normal"
+      size="fit"
       footer={
         <div class="gha-dialog-footer">
           <span class="gha-spacer" />

@@ -311,6 +311,8 @@ describe("the session list", () => {
     button(container, "Add repository")!.click()
 
     const picker = await until(() => dialog("Add a repository"))
+    // The host's normal dialog is 368px tall whatever it holds: a long list would show two rows at a time.
+    expect(picker.dataset.size).toBe("fit")
     await until(() => picker.querySelectorAll(".gha-add-row").length === 2)
     expect([...picker.querySelectorAll(".gha-add-row .gha-row-title")].map((title) => title.textContent)).toEqual(["acme/site", "acme/docs"])
     // Without the desktop app there is no folder picker to offer.
