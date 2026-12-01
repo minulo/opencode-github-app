@@ -9,6 +9,8 @@ import type {
   Inbox,
   ItemRef,
   NewSessionInput,
+  OpenEvent,
+  PreparedEvent,
   PromptIntent,
   RepoEntry,
   Repositories,
@@ -29,6 +31,7 @@ import { clone, cloneTarget, currentBranch, expandHome, forgetScan, remotes, rep
 import { listed, toSessionEntry } from "./server/sessions"
 import { relist } from "./server/listing"
 import { allLinks, chatsFolder, createRepoSession, findLocal, getLink, liveLinks, prepareSession, rememberCheckout, setLink, start } from "./server/workspace"
+import { askForChanges, panelTools, toolSummaries, type PrepareInput, type PreparedSession, type ToolApi } from "./server/tools"
 
 type Context = Plugin.Context
 type Json = Parameters<Context["storage"]["set"]>[1]
@@ -38,7 +41,15 @@ const BUILD = `${Date.now()}-${Math.random()}`
 
 type Shared = {
   contexts: Context[]
-  emitters: Array<(event: { name: "changed"; data: ChangedEvent } | { name: "agentMerge"; data: { job: AgentMergeJob } }) => void>
+  emitters: Array<
+    (
+      event:
+        | { name: "changed"; data: ChangedEvent }
+        | { name: "agentMerge"; data: { job: AgentMergeJob } }
+        | { name: "open"; data: OpenEvent }
+        | { name: "prepared"; data: PreparedEvent },
+    ) => void
+  >
   runner?: AgentMerge
   runnerBuild?: string
   settings?: Settings
@@ -66,7 +77,9 @@ const live = () => shared.contexts.at(-1)
 
 function emit(name: "changed", data: ChangedEvent): void
 function emit(name: "agentMerge", data: { job: AgentMergeJob }): void
-function emit(name: "changed" | "agentMerge", data: ChangedEvent | { job: AgentMergeJob }) {
+function emit(name: "open", data: OpenEvent): void
+function emit(name: "prepared", data: PreparedEvent): void
+function emit(name: "changed" | "agentMerge" | "open" | "prepared", data: ChangedEvent | { job: AgentMergeJob } | OpenEvent | PreparedEvent) {
   shared.emitters.at(-1)?.({ name, data } as Parameters<Shared["emitters"][number]>[0])
 }
 
@@ -137,6 +150,17 @@ async function saveSettings(ctx: Context, patch: Partial<Settings>) {
   if (patch.searchRoots || patch.cloneRoot) forgetScan()
   emit("changed", { scope: "settings" })
   return next
+}
+
+/** Adds the GitHub repository of a folder on this computer to the list, and remembers that checkout. */
+async function addFolder(ctx: Context, directory: string) {
+  const root = (await gitOk(directory, ["rev-parse", "--show-toplevel"])) ?? directory
+  const found = await repoOf(root)
+  if (!found) throw new CommandError("This folder isn't a GitHub repository. A session in it is a chat.", "not_github")
+  await ctx.storage.set(`repo/${found.repo}`, root)
+  await listRepository(ctx, found.repo, true)
+  invalidate({ scope: "repos", repo: found.repo, directory: root })
+  return { repo: found.repo, directory: root }
 }
 
 /** Adds a repository to the list or removes it. */
@@ -314,6 +338,30 @@ async function newSession(ctx: Context, input: NewSessionInput, settings: Settin
   const sessionID = await createRepoSession(ctx, { repo, directory, title, agent: input.agent, model: input.model }, settings)
   invalidate({ scope: "sessions", repo })
   return { directory, branch: branch ?? base, title, prompt: input.prompt ?? "", sessionID, reused, repo }
+}
+
+/**
+ * A session an agent's tool prepares: for an issue or a pull request in its own worktree, else in a worktree or the
+ * checkout of the repository. Nothing is sent to it.
+ */
+async function prepareForAgent(ctx: Context, input: PrepareInput): Promise<PreparedSession> {
+  const settings = await loadSettings(ctx)
+  const number = input.issue ?? input.pull
+  if (number) {
+    const kind = input.issue ? ("issue" as const) : ("pull" as const)
+    const result = await start(ctx, { repo: input.repo, number, kind, intent: "work" }, settings)
+    if (!result.sessionID) throw new CommandError("The session wasn't created", "failed")
+    await listRepository(ctx, input.repo, true)
+    invalidate({ scope: "inbox", repo: input.repo, number })
+    invalidate({ scope: "sessions", repo: input.repo, directory: result.directory })
+    const route = kind === "issue" ? { page: "issue" as const, repo: input.repo, number } : { page: "pull" as const, repo: input.repo, number }
+    return { sessionID: result.sessionID, title: result.title, prompt: result.prompt, directory: result.directory, branch: result.branch, route }
+  }
+  const result = await newSession(ctx, { repo: input.repo, workspace: input.workspace ?? "worktree", prompt: input.prompt, title: input.title }, settings)
+  await listRepository(ctx, input.repo, true)
+  shared.repositories = undefined
+  invalidate({ scope: "sessions", repo: input.repo, directory: result.directory })
+  return { sessionID: result.sessionID, title: result.title, prompt: result.prompt, directory: result.directory, branch: result.branch, route: { page: "repo", repo: input.repo } }
 }
 
 async function branchStatus(directory: string, refresh?: boolean): Promise<BranchStatus> {
@@ -634,16 +682,8 @@ export default Plugin.define({
         }),
       listRepo: async (input, context) => guard(context, () => listRepository(ctx, input.repo, input.listed)),
       chatsFolder: async (_input, context) => guard(context, async () => chatsFolder(await loadSettings(ctx))),
-      addFolder: async (input, context) =>
-        guard(context, async () => {
-          const root = (await gitOk(input.directory, ["rev-parse", "--show-toplevel"])) ?? input.directory
-          const found = await repoOf(root)
-          if (!found) throw new CommandError("This folder isn't a GitHub repository. A session in it is a chat.", "not_github")
-          await ctx.storage.set(`repo/${found.repo}`, root)
-          await listRepository(ctx, found.repo, true)
-          invalidate({ scope: "repos", repo: found.repo, directory: root })
-          return { repo: found.repo, directory: root }
-        }),
+      tools: async (_input, context) => guard(context, async () => ({ tools: toolSummaries() })),
+      addFolder: async (input, context) => guard(context, () => addFolder(ctx, input.directory)),
       pullAction: async (input, context) =>
         guard(context, async () => {
           const message = await more.pullAction(input, input.action, input.reviewers)
@@ -705,6 +745,31 @@ export default Plugin.define({
       shared.runner.start()
     }
 
+    // Tools that let an agent see and change the panel. Every change asks first: OpenCode's base rule allows any
+    // action, so each agent gets an ask rule per change, which the user's own rules and Always approvals override.
+    const toolApi: ToolApi = {
+      repositories: async () => (await repositories(ctx)).repos,
+      settings: () => loadSettings(ctx),
+      sessions: (archived) => sessionEntries(ctx, archived),
+      pulls: (heads) => branchPullsCached(heads, false),
+      listRepo: async (repo, listed) => {
+        await listRepository(ctx, repo, listed)
+        invalidate({ scope: "repos", repo })
+      },
+      addFolder: (directory) => addFolder(ctx, directory),
+      archive: async (sessionID, archived) => {
+        await ctx.session.update({ sessionID, archived })
+        invalidate({ scope: "sessions" })
+      },
+      prepare: (input) => prepareForAgent(ctx, input),
+      emit: ((name: "open" | "prepared", data: OpenEvent | PreparedEvent) =>
+        name === "open" ? emit("open", data as OpenEvent) : emit("prepared", data as PreparedEvent)) as ToolApi["emit"],
+      ask: (request) => ctx.permission.assert(request),
+    }
+    await ctx.tool.transform((editor) => {
+      for (const tool of panelTools(toolApi)) editor.add(tool)
+    })
+
     await ctx.agent.transform((editor) => {
       const build = editor.get("build")
       editor.update("autopilot", (agent) => {
@@ -718,6 +783,7 @@ export default Plugin.define({
           { action: "question", resource: "*", effect: "deny" as const },
         ]
       })
+      for (const agent of editor.list()) editor.update(agent.id, (value) => void (value.permissions = askForChanges(value.permissions)))
     })
 
     const requirePull = async (sessionID: string) => {

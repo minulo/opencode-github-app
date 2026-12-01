@@ -1733,3 +1733,22 @@ button.gha-thread-path:hover {
   margin: 0 -8px;
   overflow-y: auto;
 }
+
+/* On the settings page, which sits outside the panel: what each agent tool may do. */
+.gha-tool-kind {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border: 1px solid var(--v2-border-border-base, rgba(127, 127, 127, 0.25));
+  border-radius: 10px;
+  color: var(--v2-text-text-muted, #a0a0a0);
+  font-size: 11px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.gha-tool-change {
+  border-color: color-mix(in srgb, var(--v2-state-fg-warning, #d29922) 45%, transparent);
+  color: var(--v2-state-fg-warning, #d29922);
+}

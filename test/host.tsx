@@ -42,7 +42,17 @@ export function host(handlers: Record<string, Handler>, options: { live?: Live }
   /** Each session's side panel, as the host keeps it: the tabs in its strip and the one on screen, by panel key. */
   const [panels, setPanels] = createStore<Record<string, { tabs: string[]; visible?: string }>>({})
   const shown: Array<{ key: string; session: string; options?: unknown }> = []
-  const members: Record<string, unknown> = { events: { on: () => () => undefined } }
+  /** Listeners of the server part's events, by name; `emit` delivers one as the RPC client does. */
+  const listeners: Record<string, Array<(event: { data: unknown }) => void>> = {}
+  const members: Record<string, unknown> = {
+    events: {
+      on: (name: string, listener: (event: { data: unknown }) => void) => {
+        listeners[name] = [...(listeners[name] ?? []), listener]
+        return () => void (listeners[name] = (listeners[name] ?? []).filter((entry) => entry !== listener))
+      },
+    },
+  }
+  const emit = (name: string, data: unknown) => (listeners[name] ?? []).forEach((listener) => listener({ data }))
   const rpc = new Proxy(members, {
     get(target, name) {
       if (typeof name !== "string" || name === "then") return undefined
@@ -215,7 +225,7 @@ export function host(handlers: Record<string, Handler>, options: { live?: Live }
     attention: { notify: async () => ({ notification: false, sound: false }) },
   }
   const route = (id: string | undefined) => void setRouted(id ? { id } : undefined)
-  return { ctx, calls, opened, drafts, composed, route, shown, toasts, setLive }
+  return { ctx, calls, opened, drafts, composed, route, shown, toasts, setLive, emit }
 }
 
 /**

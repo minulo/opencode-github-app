@@ -1,4 +1,4 @@
-import { createMemo, createSignal, onCleanup } from "solid-js"
+import { createEffect, createMemo, createSignal, onCleanup } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
 import { createKeyed, type Plugin, type SessionRef } from "@opencode/plugin/gui"
 import { GitHubApp, errorMessage } from "../rpc"
@@ -15,6 +15,8 @@ import type {
   SessionEntry,
   SessionLink,
   Settings,
+  OpenEvent,
+  PreparedEvent,
 } from "../shared/types"
 import { branchKey, itemKey } from "../shared/types"
 import { AGENT_MERGE_LABELS } from "../shared/format"
@@ -337,9 +339,14 @@ export function createState(ctx: Ctx) {
         if (data.scope === "sessions") void loadSessions(true)
       })
       const offJobs = rpc.events.on("agentMerge", (event) => onJob(event.data.job))
+      // An agent's tool showed a page in its session's panel, or prepared a session for the user to send.
+      const offOpen = rpc.events.on("open", (event) => onOpen(event.data))
+      const offPrepared = rpc.events.on("prepared", (event) => onPrepared(event.data))
       onCleanup(() => {
         offChanged()
         offJobs()
+        offOpen()
+        offPrepared()
       })
     },
   )
@@ -541,6 +548,36 @@ export function createState(ctx: Ctx) {
     fallback: undefined as undefined | (() => void),
     closeBrowser: undefined as undefined | (() => void),
   }
+
+  /** A page an agent's tool asked for: it shows in that session's panel, which comes up if the session is on screen. */
+  function onOpen(event: OpenEvent) {
+    state.goIn(event.sessionID, event.route)
+    if (ctx.sessions.current()?.id === event.sessionID) openWork()
+  }
+
+  /** Prompts of sessions an agent's tool prepared, waiting for each session to come on screen. */
+  const [waiting, setWaiting] = createSignal<Record<string, string>>({})
+
+  /** A session an agent's tool prepared: its panel opens on its page, and its message box gets the prompt once it shows. */
+  function onPrepared(event: PreparedEvent) {
+    state.goIn(event.sessionID, event.route)
+    setWaiting((all) => ({ ...all, [event.sessionID]: event.prompt }))
+    void loadSessions(true)
+    ctx.toast.show({
+      variant: "success",
+      title: `An agent prepared “${event.title}”`,
+      description: "Its prompt waits in its message box: nothing has been sent.",
+      actions: [{ label: "Open session", run: () => openSession(event.sessionID) }],
+    })
+  }
+
+  createEffect(() => {
+    const id = ctx.sessions.current()?.id
+    const prompt = id ? waiting()[id] : undefined
+    if (!id || prompt === undefined) return
+    setWaiting((all) => Object.fromEntries(Object.entries(all).filter(([key]) => key !== id)))
+    fillComposer(id, prompt)
+  })
 
   /** Goes to a page and shows the GitHub panel, wherever the request came from. */
   function open(route: Route) {

@@ -567,6 +567,44 @@ describe("each session keeps its own page", () => {
   })
 })
 
+describe("what an agent's tools do to the panel", () => {
+  test("open shows a page in the panel of the agent's session, and brings the panel up when that session is on screen", async () => {
+    const { state, emit, shown } = mount()
+
+    emit("open", { sessionID: "ses_1", route: ISSUE })
+
+    expect(state.nav.route()).toEqual(ISSUE)
+    expect(shown.map((entry) => entry.key)).toContain("github-app:work")
+  })
+
+  test("open for another session moves that session's panel, and leaves the one on screen alone", async () => {
+    const { state, emit, route } = mount(REPO)
+
+    emit("open", { sessionID: "ses_2", route: ISSUE })
+
+    expect(state.nav.route()).toEqual(REPO)
+    route("ses_2")
+    expect(state.nav.route()).toEqual(ISSUE)
+  })
+
+  test("a prepared session gets its prompt in its message box once it is on screen, and only then", async () => {
+    const { state, emit, route, composed, toasts } = mount()
+
+    emit("prepared", { sessionID: "ses_new", title: "#3 Uploads give up too early", prompt: "Work on acme/app#3", route: ISSUE })
+
+    expect(composed).toEqual({})
+    expect(toasts.find((shown) => shown.title === "An agent prepared “#3 Uploads give up too early”")?.actions?.map((action) => action.label)).toEqual(["Open session"])
+    route("ses_new")
+    await until(() => composed.ses_new === "Work on acme/app#3")
+    expect(state.nav.route()).toEqual(ISSUE)
+    composed.ses_new = "Work on acme/app#3, and keep the old retry count"
+    route("ses_1")
+    route("ses_new")
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(composed.ses_new).toBe("Work on acme/app#3, and keep the old retry count")
+  })
+})
+
 describe("links in what people wrote", () => {
   const link = async (container: HTMLElement, label: string) => until(() => [...container.querySelectorAll<HTMLAnchorElement>(".gha-markdown a")].find((anchor) => anchor.textContent === label))
   // jsdom has no pages to go to: a click nothing handled must end here.

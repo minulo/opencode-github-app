@@ -18,6 +18,8 @@ import type {
   ItemRef,
   MergeMethod,
   NewSessionInput,
+  OpenEvent,
+  PreparedEvent,
   PromptIntent,
   PullAction,
   PullCommit,
@@ -32,6 +34,7 @@ import type {
   Settings,
   StartInput,
   StartResult,
+  ToolSummary,
 } from "./shared/types"
 
 export type * from "./shared/types"
@@ -99,6 +102,8 @@ export const GitHubApp = Rpc.define({
     addFolder: method<{ directory: string }, { repo: string; directory: string }>(),
     /** The folder new chats run in, made if it is missing. */
     chatsFolder: method<Empty, { directory: string }>(),
+    /** The tools agents have for the panel, and whether each asks first. */
+    tools: method<Empty, { tools: ToolSummary[] }>(),
     pullAction: method<ItemRef & { action: PullAction; reviewers?: string[] }, { message: string }>(),
     issueAction: method<ItemRef & { action: IssueAction }, { message: string }>(),
     createIssue: method<{ repo: string; title: string; body: string; labels?: string[] }, { repo: string; number: number; url: string }>(),
@@ -111,6 +116,10 @@ export const GitHubApp = Rpc.define({
   events: {
     changed: { schema: shape<ChangedEvent>() },
     agentMerge: { schema: shape<AgentMergeEvent>() },
+    /** An agent's tool asks the panel of its session to show a page. */
+    open: { schema: shape<OpenEvent>() },
+    /** An agent's tool prepared a session, whose message box waits for its prompt. */
+    prepared: { schema: shape<PreparedEvent>() },
   },
 })
 

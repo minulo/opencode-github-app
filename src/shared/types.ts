@@ -1,3 +1,5 @@
+import type { Route } from "../gui/nav"
+
 export type CheckState = "success" | "failure" | "pending" | "neutral" | "none"
 
 export type ReviewDecision = "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED" | null
@@ -421,3 +423,12 @@ export type ChangedEvent = {
 export type AgentMergeEvent = { job: AgentMergeJob }
 
 export const itemKey = (ref: ItemRef) => `${ref.repo}#${ref.number}`
+
+/** An agent's tool asks the GitHub panel of its session to show a page. */
+export type OpenEvent = { sessionID: string; route: Route }
+
+/** An agent's tool prepared a session: its message box gets the prompt once the session is on screen. */
+export type PreparedEvent = { sessionID: string; title: string; prompt: string; route: Route }
+
+/** One of the agent tools, as the settings page lists it: whether it only reads, only moves the panel, or changes something. */
+export type ToolSummary = { name: string; description: string; kind: "read" | "panel" | "change" }
