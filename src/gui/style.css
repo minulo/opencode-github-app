@@ -1092,27 +1092,71 @@
   color: var(--gha-text);
 }
 
-/* A repository in the Sessions view, with its sessions under it. */
+/* A group of the session list: a repository with its sessions, or the chats. The header is a soft rounded row; the
+   repository whose page is on screen is tinted with the accent. */
 .gha-folder-header {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 2px;
   min-height: 30px;
-  padding: 0 8px 0 10px;
+  margin: 1px 6px;
+  padding: 0 4px 0 2px;
+  border-radius: var(--gha-radius);
   color: var(--gha-muted);
+  transition:
+    background-color 160ms ease,
+    color 160ms ease;
 }
 
-.gha-folder-header-static {
-  padding-left: 12px;
+.gha-folder-header:hover {
+  background: var(--gha-hover);
+  color: var(--gha-text);
 }
 
-.gha-folder-toggle {
+.gha-folder-selected {
+  background: color-mix(in srgb, var(--gha-accent) 16%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gha-accent) 22%, transparent);
+  color: var(--gha-text);
+}
+
+.gha-folder-selected:hover {
+  background: color-mix(in srgb, var(--gha-accent) 22%, transparent);
+}
+
+.gha-folder-chevron {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.gha-folder-chevron:hover {
+  background: var(--gha-hover);
+}
+
+.gha-folder-chevron > * {
+  transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.gha-folder-chevron[aria-expanded="true"] > * {
+  transform: rotate(90deg);
+}
+
+.gha-folder-open {
   display: flex;
+  flex: 1;
   align-items: center;
   gap: 6px;
-  flex: 1;
   min-width: 0;
-  padding: 5px 0;
+  padding: 5px 4px;
   border: 0;
   background: transparent;
   color: inherit;
@@ -1121,9 +1165,8 @@
   cursor: pointer;
 }
 
-.gha-folder-toggle:hover,
-.gha-folder-header:hover {
-  color: var(--gha-text);
+.gha-folder-label {
+  cursor: default;
 }
 
 .gha-folder-name {
@@ -1143,6 +1186,7 @@
   align-items: center;
   gap: 2px;
   opacity: 0;
+  transition: opacity 140ms ease;
 }
 
 .gha-folder-header:hover .gha-folder-actions,
@@ -1150,12 +1194,37 @@
   opacity: 1;
 }
 
+/* New chat stays in sight, quietly, until the Chats row is hovered. */
+.gha-folder-actions-shown {
+  opacity: 0.65;
+}
+
+/* A group's rows slide closed and open: the grid row animates from the content's height to nothing. */
+.gha-collapse {
+  display: grid;
+  grid-template-rows: 1fr;
+  opacity: 1;
+  transition:
+    grid-template-rows 240ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 200ms ease;
+}
+
+.gha-collapse-closed {
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
+
+.gha-collapse-inner {
+  min-height: 0;
+  overflow: hidden;
+}
+
 .gha-folder .gha-list {
   padding-left: 14px;
 }
 
 .gha-folder-empty {
-  padding: 2px 12px 8px 36px;
+  padding: 2px 12px 8px 38px;
   text-align: left;
   font-size: 11.5px;
 }

@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, type JSX } from "solid-js"
 import { usePanel, usePlugin, type PanelFrame } from "@opencode/plugin/gui"
 import { errorMessage } from "../rpc"
 import type { BranchPull, RepoEntry, SessionEntry } from "../shared/types"
@@ -189,23 +189,59 @@ export function SessionRow(props: { session: SessionNode; showRepo?: boolean }) 
   )
 }
 
-/** A repository in the list, with its sessions under a header that folds them away. */
+/** Whether a group of the list is folded away, kept with the app's preferences, and the switch that folds it. */
+function useFolded(id: () => string) {
+  const ctx = usePlugin<typeof definition>()
+  const folded = () => ctx.stores.prefs.value.collapsed.includes(id())
+  const toggle = () =>
+    ctx.stores.prefs.update((draft) => {
+      draft.collapsed = folded() ? draft.collapsed.filter((entry) => entry !== id()) : [...draft.collapsed, id()]
+      return undefined
+    })
+  return [folded, toggle] as const
+}
+
+/** The chevron that folds a group away and back. It turns, rather than changing icon. */
+function Chevron(props: { name: string; folded: boolean; onToggle: () => void }) {
+  const ctx = usePlugin<typeof definition>()
+  return (
+    <button class="gha-folder-chevron" aria-label={`${props.folded ? "Expand" : "Collapse"} ${props.name}`} aria-expanded={!props.folded} onClick={props.onToggle}>
+      <ctx.ui.Icon name="chevron-right" size="small" />
+    </button>
+  )
+}
+
+/**
+ * A group's rows, which slide closed and open instead of jumping. They stay in the page while folded, out of reach
+ * of the keyboard and screen readers.
+ */
+function Fold(props: { folded: boolean; children: JSX.Element }) {
+  let element!: HTMLDivElement
+  // The attribute, not the property: it is what browsers act on, and what every one of them reflects.
+  createEffect(() => (props.folded ? element.setAttribute("inert", "") : element.removeAttribute("inert")))
+  return (
+    <div ref={element} class={`gha-collapse${props.folded ? " gha-collapse-closed" : ""}`}>
+      <div class="gha-collapse-inner">{props.children}</div>
+    </div>
+  )
+}
+
+/**
+ * A repository in the list, with its sessions under a header that folds them away. Its name opens the repository's
+ * page, and the repository that page belongs to is highlighted, as in the Copilot app.
+ */
 function FolderSection(props: { folder: Folder }) {
   const ctx = usePlugin<typeof definition>()
   const state = useState()
   const ui = ctx.ui
   const repo = () => props.folder.repo
-  const id = () => `folder:${repo()}`
-  const collapsed = () => ctx.stores.prefs.value.collapsed.includes(id())
-  const toggle = () =>
-    ctx.stores.prefs.update((draft) => {
-      draft.collapsed = collapsed() ? draft.collapsed.filter((entry) => entry !== id()) : [...draft.collapsed, id()]
-      return undefined
-    })
+  const [folded, toggle] = useFolded(() => `folder:${repo()}`)
+  const open = () => state.open({ page: "repo", repo: repo() })
+  const selected = () => {
+    const route = state.nav.route()
+    return route.page !== "home" && route.repo === repo()
+  }
   const menu = () => [
-    { label: "Open repository", icon: "folder" as const, onSelect: () => state.open({ page: "repo", repo: repo() }) },
-    { label: "New session", icon: "new-session" as const, onSelect: () => newSession(ctx, repo()) },
-    { type: "separator" as const },
     { label: "Remove from the list", icon: "minus" as const, onSelect: () => void listRepo(ctx, repo(), false) },
     {
       label: "Open on GitHub",
@@ -218,28 +254,61 @@ function FolderSection(props: { folder: Folder }) {
       : []),
   ]
   return (
-    <section class="gha-section gha-folder">
-      <div class="gha-folder-header">
-        <button class="gha-folder-toggle" onClick={toggle} aria-expanded={!collapsed()} title={repo()}>
-          <ui.Icon name={collapsed() ? "chevron-right" : "chevron-down"} size="small" />
+    <section class="gha-section gha-folder" data-repo={repo()}>
+      <div class={`gha-folder-header${selected() ? " gha-folder-selected" : ""}`}>
+        <Chevron name={repo()} folded={folded()} onToggle={toggle} />
+        <button class="gha-folder-open" aria-label={`Open ${repo()}`} title={`Open ${repo()}`} onClick={open}>
           <ui.Icon name={props.folder.entry?.isPrivate ? "lock" : "folder"} size="small" />
           <span class="gha-folder-name gha-ellipsis">{repoName(repo())}</span>
           <span class="gha-folder-owner gha-ellipsis">{repo().split("/")[0]}</span>
         </button>
         <div class="gha-folder-actions">
+          <ui.Tooltip value="Open repository">
+            <ui.IconButton icon={ctx.icons.pull} label="Open repository" variant="ghost" size="small" onClick={open} />
+          </ui.Tooltip>
           <ui.Tooltip value={`New session in ${repoName(repo())}`}>
             <ui.IconButton icon="new-session" label="New session" variant="ghost" size="small" onClick={() => newSession(ctx, repo())} />
           </ui.Tooltip>
           <ui.Menu label={`Actions for ${repo()}`} trigger="icon" icon="outline-dots" placement="bottom-end" items={menu()} />
         </div>
       </div>
-      <Show when={!collapsed()}>
+      <Fold folded={folded()}>
         <Show when={props.folder.sessions.length > 0} fallback={<div class="gha-empty gha-folder-empty">No sessions yet</div>}>
           <div class="gha-list">
             <For each={props.folder.sessions}>{(session) => <SessionRow session={session} showRepo={false} />}</For>
           </div>
         </Show>
-      </Show>
+      </Fold>
+    </section>
+  )
+}
+
+/** Chats: sessions in no repository, in a group like a repository's, whose + starts a new one. */
+function ChatsSection(props: { chats: SessionNode[] }) {
+  const ctx = usePlugin<typeof definition>()
+  const ui = ctx.ui
+  const [folded, toggle] = useFolded(() => "chats")
+  return (
+    <section class="gha-section gha-folder gha-chats">
+      <div class="gha-folder-header">
+        <Chevron name="chats" folded={folded()} onToggle={toggle} />
+        <span class="gha-folder-open gha-folder-label">
+          <ui.Icon name="comment" size="small" />
+          <span class="gha-folder-name">Chats</span>
+        </span>
+        <div class="gha-folder-actions gha-folder-actions-shown">
+          <ui.Tooltip value="New chat, in no repository">
+            <ui.IconButton icon="plus" label="New chat" variant="ghost" size="small" onClick={() => void newChat(ctx)} />
+          </ui.Tooltip>
+        </div>
+      </div>
+      <Fold folded={folded()}>
+        <Show when={props.chats.length > 0} fallback={<div class="gha-empty gha-folder-empty">No chats yet</div>}>
+          <div class="gha-list">
+            <For each={props.chats}>{(session) => <SessionRow session={session} />}</For>
+          </div>
+        </Show>
+      </Fold>
     </section>
   )
 }
@@ -381,9 +450,6 @@ export function Sidebar(props: { beside?: boolean }) {
           <SessionsToggle in="list" />
           <span class="gha-sidebar-title">Sessions</span>
           <span class="gha-spacer" />
-          <ui.Tooltip value="New chat, in no repository">
-            <ui.IconButton icon="comment" label="New chat" variant="ghost" size="small" onClick={() => void newChat(ctx)} />
-          </ui.Tooltip>
           <ui.Tooltip value="New session">
             <ui.IconButton icon="new-session" label="New session" variant="ghost" size="small" onClick={() => void pickNewSession(ctx)} />
           </ui.Tooltip>
@@ -446,16 +512,8 @@ export function Sidebar(props: { beside?: boolean }) {
               </ui.Button>
             </div>
           </Show>
-          <Show when={tree().chats.length > 0}>
-            <section class="gha-section gha-folder">
-              <div class="gha-folder-header gha-folder-header-static">
-                <ui.Icon name="comment" size="small" />
-                <span class="gha-folder-name">Chats</span>
-              </div>
-              <div class="gha-list">
-                <For each={tree().chats}>{(session) => <SessionRow session={session} />}</For>
-              </div>
-            </section>
+          <Show when={tree().chats.length > 0 || !filter().trim()}>
+            <ChatsSection chats={tree().chats} />
           </Show>
           <For each={tree().folders}>{(folder) => <FolderSection folder={folder} />}</For>
           <Show when={empty()}>

@@ -246,11 +246,12 @@ describe("Hub", () => {
     expect(container.querySelector(".gha-hub-search")).toBeNull()
   })
 
-  test("New chat in the header opens a draft in the Chats folder", async () => {
+  test("New chat in the Sessions tab's Chats group opens a draft in the Chats folder, and the header has none", async () => {
     const { container, drafts } = mount({ chatsFolder: () => ({ directory: "/Users/m/OpenCode Chats" }) })
-    const header = () => container.querySelector<HTMLElement>(".gha-hub-header")
+    const chats = () => container.querySelector<HTMLElement>(".gha-chats .gha-folder-header")
 
-    ;(await until(() => header() && button(header()!, "New chat"))).click()
+    ;(await until(() => chats() && button(chats()!, "New chat"))).click()
+    expect(button(container.querySelector<HTMLElement>(".gha-hub-header")!, "New chat")).toBeUndefined()
 
     await until(() => drafts.length)
     expect(drafts).toEqual([{ server: "sidecar", directory: "/Users/m/OpenCode Chats", prompt: "" }])

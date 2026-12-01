@@ -289,6 +289,46 @@ describe("the session list", () => {
     await until(() => row("Old investigation"))
   })
 
+  test("a repository's name opens its page, and the repository on screen is highlighted", async () => {
+    const { container, row, state } = mount({ route: "ses_chat" })
+    await until(() => row("Retry uploads"))
+    const folder = () => container.querySelector<HTMLElement>('.gha-folder[data-repo="acme/app"] .gha-folder-header')!
+    expect(folder().classList.contains("gha-folder-selected")).toBe(false)
+
+    button(folder(), "Open acme/app")!.click()
+
+    expect(state().nav.route()).toEqual({ page: "repo", repo: "acme/app" })
+    expect(folder().classList.contains("gha-folder-selected")).toBe(true)
+    state().nav.go({ page: "pull", repo: "acme/app", number: 7 })
+    expect(folder().classList.contains("gha-folder-selected")).toBe(true)
+    state().nav.go({ page: "home" })
+    expect(folder().classList.contains("gha-folder-selected")).toBe(false)
+  })
+
+  test("Open repository is a button on the repository's row too", async () => {
+    const { container, row, state } = mount({ route: "ses_chat" })
+    await until(() => row("Retry uploads"))
+
+    button(container.querySelector<HTMLElement>('.gha-folder[data-repo="acme/app"] .gha-folder-actions')!, "Open repository")!.click()
+
+    expect(state().nav.route()).toEqual({ page: "repo", repo: "acme/app" })
+  })
+
+  test("the chevron folds a repository's sessions away and back, keeping them ready to slide open", async () => {
+    const { container, row } = mount()
+    await until(() => row("Retry uploads"))
+    const folder = () => container.querySelector<HTMLElement>('.gha-folder[data-repo="acme/app"]')!
+    const fold = () => folder().querySelector<HTMLElement>(".gha-collapse")!
+
+    button(folder(), "Collapse acme/app")!.click()
+
+    expect(fold().classList.contains("gha-collapse-closed")).toBe(true)
+    expect(fold().hasAttribute("inert")).toBe(true)
+    button(folder(), "Expand acme/app")!.click()
+    expect(fold().classList.contains("gha-collapse-closed")).toBe(false)
+    expect(fold().hasAttribute("inert")).toBe(false)
+  })
+
   test("Remove from the list asks first, then takes the repository and its sessions out", async () => {
     const asked: Array<{ title: string }> = []
     const { container, row, called, ctx } = mount()
@@ -451,9 +491,9 @@ describe("the panel beside the session list", () => {
       panel: panelFrame({ opened: true }),
       handlers: { chatsFolder: () => ({ directory: "/Users/m/OpenCode Chats" }) },
     })
-    const header = () => container.querySelector<HTMLElement>(".gha-sidebar-header")
+    const chats = () => container.querySelector<HTMLElement>(".gha-chats .gha-folder-header")
 
-    ;(await until(() => header() && button(header()!, "New chat"))).click()
+    ;(await until(() => chats() && button(chats()!, "New chat"))).click()
 
     await until(() => drafts.length)
     expect(called("chatsFolder")).toEqual([{}])
@@ -470,13 +510,23 @@ describe("the panel beside the session list", () => {
         },
       },
     })
-    const header = () => container.querySelector<HTMLElement>(".gha-sidebar-header")
+    const chats = () => container.querySelector<HTMLElement>(".gha-chats .gha-folder-header")
 
-    ;(await until(() => header() && button(header()!, "New chat"))).click()
+    ;(await until(() => chats() && button(chats()!, "New chat"))).click()
 
     const toast = await until(() => toasts.find((shown) => shown.title === "Couldn't start a new chat"))
     expect(toast.description).toBe("EACCES: permission denied, mkdir '/Users/m/OpenCode Chats'")
     expect(drafts).toEqual([])
+  })
+
+  test("New chat sits in the Chats group, not the list's header, and the group shows with no chats yet", async () => {
+    const { container } = mount({ frame: true, panel: panelFrame({ opened: true }), handlers: { sessions: () => ({ sessions: SESSIONS.filter((session) => session.repo) }) } })
+
+    const chats = await until(() => container.querySelector<HTMLElement>(".gha-chats"))
+
+    expect(button(chats, "New chat")).toBeDefined()
+    expect(button(container.querySelector<HTMLElement>(".gha-sidebar-header")!, "New chat")).toBeUndefined()
+    await until(() => chats.textContent?.includes("No chats yet"))
   })
 
   test("Pull requests and Issues beside the page open those lists on the home page", async () => {
