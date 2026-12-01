@@ -182,6 +182,24 @@ describe("Hub", () => {
     expect(changes.getAttribute("title")).toBe("56 lines added, 9 removed")
   })
 
+  test("a pull request's row shows who worked on its branch, three faces then how many more, with initials when a picture fails", async () => {
+    const contributors = ["minulo", "weiiwang01", "Thanhphan1147", "DeeKay3"].map((login) => ({ login, name: login, avatar: `https://avatars.githubusercontent.com/${login}` }))
+    const { container } = mount({ search: (() => ({ items: [pull({ contributors })] })) as never })
+
+    button(container, "Pull requests")!.click()
+
+    const row = await until(() => [...container.querySelectorAll<HTMLElement>(".gha-row")].find((element) => element.textContent?.includes("architecture-agnostic")))
+    const pile = row.querySelector<HTMLElement>(".gha-facepile")!
+    expect([...pile.querySelectorAll("img")].map((image) => image.getAttribute("src"))).toEqual(contributors.slice(0, 3).map((person) => person.avatar))
+    expect(pile.querySelector(".gha-avatar-more")?.textContent).toBe("+1")
+    expect(pile.getAttribute("title")).toBe("@minulo, @weiiwang01, @Thanhphan1147, @DeeKay3")
+
+    pile.querySelector("img")!.dispatchEvent(new Event("error"))
+
+    await until(() => pile.querySelector(".gha-avatar-initials")?.textContent === "MI")
+    expect(pile.querySelectorAll("img")).toHaveLength(2)
+  })
+
   test("past three labels, a row shows how many more, and names them on hover", async () => {
     const labels = ["bug", "docs", "ci", "Libraries: OK", "help wanted"].map((name) => ({ name, color: "888888" }))
     const { container } = mount({ search: (() => ({ items: [pull({ labels })] })) as never })

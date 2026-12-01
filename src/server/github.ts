@@ -10,6 +10,7 @@ import type {
   ItemRef,
   Label,
   MergeMethod,
+  Person,
   PullDetail,
   PullFile,
   PullFiles,
@@ -31,7 +32,8 @@ export function splitRepo(repo: string) {
 /** What every list asks of a pull request. The pull request page asks for the same labels, so the two merge. */
 export const PULL_FIELDS = `
   number title url isDraft state updatedAt additions deletions headRefName baseRefName reviewDecision
-  author { login }
+  author { login avatarUrl(size: 48) }
+  contributors: commits(last: 10) { nodes { commit { authors(first: 3) { nodes { name avatarUrl(size: 48) user { login } } } } } }
   repository { nameWithOwner }
   labels(first: 20) { nodes { name color } }
   comments { totalCount }
@@ -71,13 +73,17 @@ type RawPull = {
   headRefName: string
   baseRefName: string
   reviewDecision: ReviewDecision
-  author: { login: string } | null
+  author: { login: string; avatarUrl?: string } | null
   repository: { nameWithOwner: string }
   /** Missing from an answer to a query written before lists showed labels. */
   labels?: { nodes: Label[] }
+  /** Missing from an answer to a query written before lists showed faces. */
+  contributors?: { nodes: Array<{ commit: { authors: { nodes: RawCommitAuthor[] } } }> }
   comments: { totalCount: number }
   commits: { nodes: Array<{ commit: { statusCheckRollup: { state: string } | null } }> }
 }
+
+type RawCommitAuthor = { name: string | null; avatarUrl?: string | null; user: { login: string } | null }
 
 type RawIssue = {
   number: number
@@ -144,8 +150,26 @@ export function toPull(raw: RawPull): PullSummary {
     additions: raw.additions,
     deletions: raw.deletions,
     labels: raw.labels?.nodes ?? [],
+    contributors: contributorsOf(raw),
     comments: raw.comments.totalCount,
   }
+}
+
+/** Who worked on a pull request's branch: its author, then who committed to it, newest commit first, each person once. A
+ * GitHub App opens a pull request as `renovate` and commits as `renovate[bot]`; the two are one person. */
+function contributorsOf(raw: RawPull): Person[] {
+  const people: Person[] = []
+  const seen = new Set<string>()
+  const add = (login: string | undefined, name: string, avatar: string | null | undefined) => {
+    const key = (login ?? name).replace(/\[bot\]$/, "").toLowerCase()
+    if (!key || seen.has(key)) return
+    seen.add(key)
+    people.push({ ...(login ? { login } : {}), name: login ?? name, ...(avatar ? { avatar } : {}) })
+  }
+  if (raw.author) add(raw.author.login, raw.author.login, raw.author.avatarUrl)
+  for (const node of [...(raw.contributors?.nodes ?? [])].reverse())
+    for (const author of node.commit.authors.nodes) add(author.user?.login, author.name ?? "", author.avatarUrl)
+  return people
 }
 
 function toIssue(raw: RawIssue): IssueSummary {

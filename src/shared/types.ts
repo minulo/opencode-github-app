@@ -6,6 +6,9 @@ export type ReviewDecision = "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED
 
 export type Label = { name: string; color: string }
 
+/** Someone who worked on a pull request's branch. A commit author git couldn't match to a GitHub account has a name and no login. */
+export type Person = { login?: string; name: string; avatar?: string }
+
 /** A GitHub issue or pull request, addressed as `owner/name#number`. */
 export type ItemRef = { repo: string; number: number }
 
@@ -34,6 +37,8 @@ export type PullSummary = {
   deletions: number
   /** Missing from a summary kept from before lists showed labels. */
   labels?: Label[]
+  /** Its author, then who committed to its branch, newest first. Missing from a summary kept from before lists showed faces. */
+  contributors?: Person[]
   comments: number
 }
 

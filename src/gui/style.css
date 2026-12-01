@@ -20,6 +20,7 @@
   --gha-accent: var(--v2-text-text-accent, #a371f7);
   --gha-merged: #a371f7;
   --gha-radius: var(--radius-md, 6px);
+  --gha-bg: var(--v2-background-bg-base, #1b1b1b);
   color: var(--gha-text);
   font-family: var(--v2-font-family-sans, inherit);
   font-size: 13px;
@@ -359,6 +360,46 @@
 
 .gha-del {
   color: var(--gha-danger);
+}
+
+/* The people who worked on a pull request's branch: small round faces that overlap, each ringed in the panel's colour,
+   and that spread a little apart under the pointer. */
+.gha-facepile {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  padding-left: 2px;
+}
+
+.gha-avatar {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--gha-bg);
+  background: var(--gha-layer-2);
+  color: var(--gha-muted);
+  font-size: 8.5px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  object-fit: cover;
+}
+
+.gha-avatar + .gha-avatar {
+  margin-left: -6px;
+  transition: margin-left 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.gha-facepile:hover .gha-avatar + .gha-avatar {
+  margin-left: -1px;
+}
+
+.gha-avatar-more {
+  font-size: 9px;
 }
 
 /* How many lines a pull request adds and removes, at the end of its row as on GitHub. */
