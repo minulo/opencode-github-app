@@ -16,7 +16,8 @@ It works in the OpenCode desktop app and in the terminal UI, and talks to GitHub
     branch's pull request with its state and checks; the chip opens that session on its pull request.
   - **Each session keeps its own page**: switching sessions switches the panel, as in the Copilot app. A session opens
     on its branch's pull request, else the issue or pull request it was started from, else its repository.
-  - **Your list**: it holds the repositories you added and the ones with sessions. **Add repository** is a checklist of
+  - **Your list**: it holds the repositories you added and every repository you have had a session in, which stays
+    even after its sessions are archived. **Add repository** is a checklist of
     the repositories found on disk and on GitHub, and of a search of GitHub: tick several and add them together. A
     folder you choose on this computer is added at once. **Remove from the list** hides a repository and its sessions
     until you add it again; nothing is deleted.

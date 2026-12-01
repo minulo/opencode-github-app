@@ -29,7 +29,7 @@ import * as timeline from "./server/timeline"
 import { AUTOPILOT_SYSTEM, feedbackPrompt, fixChecksPrompt, issuePrompt, openThreads, pullReviewPrompt, pullWorkPrompt } from "./server/prompts"
 import { clone, cloneTarget, currentBranch, expandHome, forgetScan, remotes, repoOf, slug } from "./server/repos"
 import { listed, toSessionEntry } from "./server/sessions"
-import { relistAll } from "./server/listing"
+import { joining, relistAll } from "./server/listing"
 import { allLinks, chatsFolder, createRepoSession, findLocal, getLink, liveLinks, prepareSession, rememberCheckout, setLink, start } from "./server/workspace"
 import { askForChanges, panelTools, toolSummaries, type PrepareInput, type PreparedSession, type ToolApi } from "./server/tools"
 
@@ -282,7 +282,19 @@ async function sessionEntries(ctx: Context, archived = false): Promise<SessionEn
         return { ...entry, worktree: !!main && main !== directory }
       }),
   )
-  return entries.sort((a, b) => b.updatedAt - a.updatedAt)
+  const sorted = entries.sort((a, b) => b.updatedAt - a.updatedAt)
+  // A repository in the list because it has a session stays there, so archiving its last session doesn't take it out.
+  if (!archived) await keepInList(ctx, sorted).catch(() => undefined)
+  return sorted
+}
+
+/** Adds to the list, for good, the repositories of sessions that it doesn't hold yet, unless you removed them. */
+async function keepInList(ctx: Context, sessions: readonly SessionEntry[]) {
+  const repos = joining(
+    sessions.map((session) => session.repo),
+    await loadSettings(ctx),
+  )
+  if (repos.length) await listRepositories(ctx, repos, true)
 }
 
 /** The newest pull request of each branch, kept for a minute. */

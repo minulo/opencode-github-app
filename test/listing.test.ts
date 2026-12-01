@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import { relist, relistAll } from "../src/server/listing"
+import { joining, relist, relistAll } from "../src/server/listing"
 
 describe("adding a repository to the list and removing it", () => {
   test("adding puts it in the list once and takes it off the removed ones", () => {
@@ -21,5 +21,13 @@ describe("adding a repository to the list and removing it", () => {
 
   test("several at once leave the list together", () => {
     expect(relistAll({ pinned: ["a/one", "a/two", "a/four"], removed: [] }, ["a/one", "a/two"], false)).toEqual({ pinned: ["a/four"], removed: ["a/one", "a/two"] })
+  })
+
+  test("a repository with a session joins the list for good, so archiving its sessions leaves it there", () => {
+    expect(joining(["a/one", undefined, "a/two", "a/one", "a/three", "a/four"], { pinned: ["a/two"], removed: ["a/three"] })).toEqual(["a/one", "a/four"])
+  })
+
+  test("a repository you removed stays out, sessions or not", () => {
+    expect(joining(["a/three"], { pinned: [], removed: ["a/three"] })).toEqual([])
   })
 })

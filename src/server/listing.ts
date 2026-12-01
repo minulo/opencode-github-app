@@ -16,3 +16,11 @@ export function relist(settings: Lists, repo: string, listed: boolean): Lists {
 export function relistAll(settings: Lists, repos: readonly string[], listed: boolean): Lists {
   return repos.reduce((lists, repo) => relist(lists, repo, listed), { pinned: [...settings.pinned], removed: [...settings.removed] })
 }
+
+/**
+ * The repositories of these sessions that the list doesn't hold yet. They join it for good: a repository stays in the
+ * list once it has had a session, even after its sessions are archived, until you remove it. One you removed stays out.
+ */
+export function joining(repos: ReadonlyArray<string | undefined>, settings: Lists): string[] {
+  return [...new Set(repos.filter((repo): repo is string => !!repo))].filter((repo) => !settings.pinned.includes(repo) && !settings.removed.includes(repo))
+}
