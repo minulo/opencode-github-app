@@ -1,5 +1,7 @@
 # opencode-github-app
 
+[![CI](https://github.com/minulo/opencode-github-app/actions/workflows/ci.yml/badge.svg)](https://github.com/minulo/opencode-github-app/actions/workflows/ci.yml)
+
 The GitHub Copilot app experience, inside OpenCode: one place to find GitHub work, start agent sessions from it, review
 pull requests, watch CI, and land changes.
 
