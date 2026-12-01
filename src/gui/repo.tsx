@@ -4,12 +4,13 @@ import { errorMessage } from "../rpc"
 import type { RepoEntry } from "../shared/types"
 import { itemKey } from "../shared/types"
 import type { definition } from "./definition"
-import { newIssue, newSession, pinRepo } from "./actions"
+import { listRepo, newIssue, newSession } from "./actions"
 import type { ListView } from "./model"
 import type { RepoTab } from "./nav"
-import { SessionRow } from "./hub"
+import { SessionRow } from "./sidebar"
 import { useState } from "./state"
 import { ItemRow } from "./work"
+import { bounce } from "./bounce"
 
 type Filter = "open" | "closed"
 
@@ -135,8 +136,8 @@ export function RepoView(props: { repo: string; tab?: RepoTab; onTab: (tab: Repo
           <ui.Button size="small" icon="plus-small" onClick={() => newIssue(ctx, props.repo)}>
             New issue
           </ui.Button>
-          <ui.Button size="small" variant="ghost" icon="check" onClick={() => void pinRepo(ctx, props.repo, !entry()?.pinned)}>
-            {entry()?.pinned ? "Unpin" : "Pin"}
+          <ui.Button size="small" variant="ghost" icon="check" onClick={() => void listRepo(ctx, props.repo, !state.inList(props.repo))}>
+            {state.inList(props.repo) ? "Remove from list" : "Add to list"}
           </ui.Button>
           <ui.Button size="small" variant="ghost" icon="square-arrow-top-right" onClick={() => ctx.system.openExternal(url())}>
             GitHub
@@ -196,7 +197,7 @@ export function RepoView(props: { repo: string; tab?: RepoTab; onTab: (tab: Repo
           }}
         />
       </div>
-      <div class="gha-scroll">
+      <div class="gha-scroll" ref={bounce}>
         <Show when={sessions().length > 0 && filter() === "open" && !query()}>
           <section class="gha-section">
             <div class="gha-section-header gha-section-header-static">

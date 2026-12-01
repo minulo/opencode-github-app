@@ -1,4 +1,5 @@
 import type {
+  BranchPull,
   Check,
   CheckState,
   ChecksSummary,
@@ -9,6 +10,7 @@ import type {
   ItemRef,
   Label,
   MergeMethod,
+  Person,
   PullDetail,
   PullFile,
   PullFiles,
@@ -27,10 +29,13 @@ export function splitRepo(repo: string) {
   return { owner, name }
 }
 
-const PULL_FIELDS = `
+/** What every list asks of a pull request. The pull request page asks for the same labels, so the two merge. */
+export const PULL_FIELDS = `
   number title url isDraft state updatedAt additions deletions headRefName baseRefName reviewDecision
-  author { login }
+  author { login avatarUrl(size: 48) }
+  contributors: commits(last: 10) { nodes { commit { authors(first: 3) { nodes { name avatarUrl(size: 48) user { login } } } } } }
   repository { nameWithOwner }
+  labels(first: 20) { nodes { name color } }
   comments { totalCount }
   commits(last: 1) { nodes { commit { statusCheckRollup { state } } } }
 `
@@ -68,11 +73,17 @@ type RawPull = {
   headRefName: string
   baseRefName: string
   reviewDecision: ReviewDecision
-  author: { login: string } | null
+  author: { login: string; avatarUrl?: string } | null
   repository: { nameWithOwner: string }
+  /** Missing from an answer to a query written before lists showed labels. */
+  labels?: { nodes: Label[] }
+  /** Missing from an answer to a query written before lists showed faces. */
+  contributors?: { nodes: Array<{ commit: { authors: { nodes: RawCommitAuthor[] } } }> }
   comments: { totalCount: number }
   commits: { nodes: Array<{ commit: { statusCheckRollup: { state: string } | null } }> }
 }
+
+type RawCommitAuthor = { name: string | null; avatarUrl?: string | null; user: { login: string } | null }
 
 type RawIssue = {
   number: number
@@ -121,7 +132,7 @@ function rollupState(state: string | null | undefined): CheckState {
   }
 }
 
-function toPull(raw: RawPull): PullSummary {
+export function toPull(raw: RawPull): PullSummary {
   return {
     kind: "pull",
     repo: raw.repository.nameWithOwner,
@@ -138,8 +149,27 @@ function toPull(raw: RawPull): PullSummary {
     reviewDecision: raw.reviewDecision,
     additions: raw.additions,
     deletions: raw.deletions,
+    labels: raw.labels?.nodes ?? [],
+    contributors: contributorsOf(raw),
     comments: raw.comments.totalCount,
   }
+}
+
+/** Who worked on a pull request's branch: its author, then who committed to it, newest commit first, each person once. A
+ * GitHub App opens a pull request as `renovate` and commits as `renovate[bot]`; the two are one person. */
+function contributorsOf(raw: RawPull): Person[] {
+  const people: Person[] = []
+  const seen = new Set<string>()
+  const add = (login: string | undefined, name: string, avatar: string | null | undefined) => {
+    const key = (login ?? name).replace(/\[bot\]$/, "").toLowerCase()
+    if (!key || seen.has(key)) return
+    seen.add(key)
+    people.push({ ...(login ? { login } : {}), name: login ?? name, ...(avatar ? { avatar } : {}) })
+  }
+  if (raw.author) add(raw.author.login, raw.author.login, raw.author.avatarUrl)
+  for (const node of [...(raw.contributors?.nodes ?? [])].reverse())
+    for (const author of node.commit.authors.nodes) add(author.user?.login, author.name ?? "", author.avatarUrl)
+  return people
 }
 
 function toIssue(raw: RawIssue): IssueSummary {
@@ -361,7 +391,6 @@ export async function pullDetail(ref: ItemRef): Promise<PullDetail> {
           body headRefOid mergeable mergeStateStatus changedFiles
           headRepository { nameWithOwner }
           autoMergeRequest { enabledAt }
-          labels(first: 20) { nodes { name color } }
           assignees(first: 10) { nodes { login } }
           reviewRequests(first: 20) { nodes { requestedReviewer { ... on User { login } ... on Team { name } } } }
           latestReviews(first: 20) { nodes { author { login } state } }
@@ -570,6 +599,96 @@ export async function issueDetail(ref: ItemRef): Promise<IssueDetail> {
 }
 
 /** The open pull request whose head is `branch`, searched in each candidate base repository. */
+export type Head = { repo: string; branch: string }
+
+type RawBranchPull = {
+  number: number
+  title: string
+  url: string
+  state: "OPEN" | "CLOSED" | "MERGED"
+  isDraft: boolean
+  author: { login: string } | null
+  headRepositoryOwner: { login: string } | null
+  commits: { nodes: Array<{ commit: { statusCheckRollup: { state: string } | null } }> }
+}
+
+/** The branches to look up, grouped by repository, each once, in the order first asked. */
+function groupHeads(heads: readonly Head[]) {
+  const groups = new Map<string, string[]>()
+  for (const head of heads) {
+    const branches = groups.get(head.repo) ?? []
+    if (!branches.includes(head.branch)) branches.push(head.branch)
+    groups.set(head.repo, branches)
+  }
+  return [...groups]
+}
+
+/**
+ * One GraphQL query for the newest pull request of every branch: `r<i>` is a repository, `b<i>_<j>` one of its
+ * branches. Names travel as variables, so a branch name can hold any character.
+ */
+export function branchPullsQuery(heads: readonly Head[]) {
+  const variables: Record<string, string> = {}
+  const declarations: string[] = []
+  const repos = groupHeads(heads).map(([repo, branches], i) => {
+    const { owner, name } = splitRepo(repo)
+    variables[`o${i}`] = owner
+    variables[`n${i}`] = name
+    declarations.push(`$o${i}: String!`, `$n${i}: String!`)
+    const pulls = branches.map((branch, j) => {
+      variables[`h${i}_${j}`] = branch
+      declarations.push(`$h${i}_${j}: String!`)
+      return `b${i}_${j}: pullRequests(headRefName: $h${i}_${j}, first: 5, orderBy: { field: CREATED_AT, direction: DESC }) {
+        nodes { number title url state isDraft author { login } headRepositoryOwner { login }
+          commits(last: 1) { nodes { commit { statusCheckRollup { state } } } } }
+      }`
+    })
+    return `r${i}: repository(owner: $o${i}, name: $n${i}) { ${pulls.join("\n")} }`
+  })
+  const query = `query(${declarations.join(", ")}) { viewer { login } ${repos.join("\n")} }`
+  return { query, variables }
+}
+
+/**
+ * The answer to `branchPullsQuery`, by `repo\nbranch`. A branch name is not unique across forks, so a pull request
+ * from the repository itself or from your own fork wins over one from someone else's fork.
+ */
+export function toBranchPulls(data: Record<string, unknown>, heads: readonly Head[]): Record<string, BranchPull> {
+  const viewer = (data.viewer as { login?: string } | undefined)?.login
+  const found: Record<string, BranchPull> = {}
+  groupHeads(heads).forEach(([repo, branches], i) => {
+    const owner = repo.split("/")[0]
+    const repository = data[`r${i}`] as Record<string, { nodes: RawBranchPull[] } | null> | null | undefined
+    if (!repository) return
+    branches.forEach((branch, j) => {
+      const nodes = repository[`b${i}_${j}`]?.nodes ?? []
+      const ours = (pull: RawBranchPull) => {
+        const head = pull.headRepositoryOwner?.login
+        return !head || head === owner || head === viewer
+      }
+      const pull = nodes.find(ours) ?? nodes[0]
+      if (!pull) return
+      found[`${repo}\n${branch}`] = {
+        repo,
+        number: pull.number,
+        title: pull.title,
+        url: pull.url,
+        state: pull.state,
+        isDraft: pull.isDraft,
+        checks: rollupState(pull.commits.nodes[0]?.commit.statusCheckRollup?.state),
+      }
+    })
+  })
+  return found
+}
+
+/** The newest pull request of each branch, in any state. */
+export async function branchPulls(heads: readonly Head[]): Promise<Record<string, BranchPull>> {
+  if (!heads.length) return {}
+  const { query, variables } = branchPullsQuery(heads)
+  return toBranchPulls(await graphql<Record<string, unknown>>(query, variables), heads)
+}
+
 export async function pullForBranch(candidates: readonly string[], branch: string, headOwners: readonly string[]) {
   const query = `
     query BranchPull($owner: String!, $name: String!, $branch: String!) {

@@ -4,6 +4,7 @@ import type {
   AgentMergeEvent,
   AgentMergeJob,
   AgentMergeOptions,
+  BranchPull,
   BranchStatus,
   ChangedEvent,
   Conversation,
@@ -17,6 +18,8 @@ import type {
   ItemRef,
   MergeMethod,
   NewSessionInput,
+  OpenEvent,
+  PreparedEvent,
   PromptIntent,
   PullAction,
   PullCommit,
@@ -31,6 +34,7 @@ import type {
   Settings,
   StartInput,
   StartResult,
+  ToolSummary,
 } from "./shared/types"
 
 export type * from "./shared/types"
@@ -90,9 +94,18 @@ export const GitHubApp = Rpc.define({
     repositories: method<{ refresh?: boolean }, Repositories>(),
     searchRepos: method<{ query: string }, { repos: RepoEntry[] }>(),
     repoItems: method<{ repo: string }, { defaultBranch: string; pulls: Item[]; issues: Item[]; links: Record<string, SessionLink> }>(),
-    sessions: method<Empty, { sessions: SessionEntry[] }>(),
+    sessions: method<{ archived?: boolean }, { sessions: SessionEntry[] }>(),
+    archiveSession: method<{ sessionID: string; archived: boolean }, Empty>(),
+    sessionPulls: method<{ heads: { repo: string; branch: string }[]; refresh?: boolean }, { pulls: Record<string, BranchPull> }>(),
     newSession: method<NewSessionInput, StartResult>(),
-    pinRepo: method<{ repo: string; pinned: boolean }, Settings>(),
+    listRepo: method<{ repo: string; listed: boolean }, Settings>(),
+    addFolder: method<{ directory: string }, { repo: string; directory: string }>(),
+    /** Adds several repositories to the list at once, or removes them. */
+    listRepos: method<{ repos: string[]; listed: boolean }, Settings>(),
+    /** The folder new chats run in, made if it is missing. */
+    chatsFolder: method<Empty, { directory: string }>(),
+    /** The tools agents have for the panel, and whether each asks first. */
+    tools: method<Empty, { tools: ToolSummary[] }>(),
     pullAction: method<ItemRef & { action: PullAction; reviewers?: string[] }, { message: string }>(),
     issueAction: method<ItemRef & { action: IssueAction }, { message: string }>(),
     createIssue: method<{ repo: string; title: string; body: string; labels?: string[] }, { repo: string; number: number; url: string }>(),
@@ -105,6 +118,10 @@ export const GitHubApp = Rpc.define({
   events: {
     changed: { schema: shape<ChangedEvent>() },
     agentMerge: { schema: shape<AgentMergeEvent>() },
+    /** An agent's tool asks the panel of its session to show a page. */
+    open: { schema: shape<OpenEvent>() },
+    /** An agent's tool prepared a session, whose message box waits for its prompt. */
+    prepared: { schema: shape<PreparedEvent>() },
   },
 })
 

@@ -1,6 +1,6 @@
-import { For, Show, type JSX } from "solid-js"
+import { createSignal, For, Show, type JSX } from "solid-js"
 import { usePlugin } from "@opencode/plugin/gui"
-import type { AgentMergeJob, IssueSummary, Item, PullSummary, SessionLink } from "../shared/types"
+import type { AgentMergeJob, Item, Label, Person, PullSummary, SessionLink } from "../shared/types"
 import { AGENT_MERGE_LABELS, agentMergeTone, checkGlyph, relativeTime, repoName, reviewLabel } from "../shared/format"
 import type { definition } from "./definition"
 import { startSession } from "./actions"
@@ -40,18 +40,70 @@ export function Chips(props: { item: Item }) {
           </>
         )}
       </Show>
-      <Show when={props.item.kind === "issue" && (props.item as IssueSummary)}>
-        {(issue) => (
-          <For each={issue().labels.slice(0, 3)}>
-            {(label) => (
-              <span class="gha-label" style={{ "--gha-label": `#${label.color}` } as JSX.CSSProperties}>
-                {label.name}
-              </span>
-            )}
-          </For>
+      <Labels labels={props.item.labels ?? []} />
+    </>
+  )
+}
+
+/** A pull request's or issue's labels in their colours: the first three, then how many more, named on hover. */
+export function Labels(props: { labels: readonly Label[] }) {
+  const rest = () => props.labels.slice(3)
+  return (
+    <>
+      <For each={props.labels.slice(0, 3)}>
+        {(label) => (
+          <span class="gha-label" style={{ "--gha-label": `#${label.color}` } as JSX.CSSProperties}>
+            {label.name}
+          </span>
         )}
+      </For>
+      <Show when={rest().length > 0}>
+        <span class="gha-chip gha-label-more" title={rest().map((label) => label.name).join(", ")}>
+          +{rest().length}
+        </span>
       </Show>
     </>
+  )
+}
+
+/** The people who worked on a pull request's branch: three faces that overlap, then how many more, all named on hover. */
+export function Facepile(props: { people: readonly Person[] }) {
+  const names = () => props.people.map((person) => (person.login ? `@${person.login}` : person.name)).join(", ")
+  const rest = () => props.people.length - 3
+  return (
+    <Show when={props.people.length > 0}>
+      <span class="gha-facepile" role="img" aria-label={`Worked on by ${names()}`} title={names()}>
+        <For each={props.people.slice(0, 3)}>{(person) => <Avatar person={person} />}</For>
+        <Show when={rest() > 0}>
+          <span class="gha-avatar gha-avatar-more">+{rest()}</span>
+        </Show>
+      </span>
+    </Show>
+  )
+}
+
+/** A person's picture; their initials when it has none, or when it doesn't load. */
+function Avatar(props: { person: Person }) {
+  const [failed, setFailed] = createSignal(false)
+  return (
+    <Show when={props.person.avatar && !failed()} fallback={<span class="gha-avatar gha-avatar-initials">{initials(props.person)}</span>}>
+      <img class="gha-avatar" src={props.person.avatar} alt="" loading="lazy" draggable={false} onError={() => setFailed(true)} />
+    </Show>
+  )
+}
+
+function initials(person: Person) {
+  const words = (person.login ?? person.name).replace(/\[bot\]$/, "").split(/[\s._-]+/).filter(Boolean)
+  return (words.length > 1 ? words[0]![0]! + words[1]![0]! : (words[0] ?? "?").slice(0, 2)).toUpperCase()
+}
+
+/** How many lines a pull request adds and removes, as GitHub shows it. */
+export function DiffStat(props: { additions: number; deletions: number }) {
+  return (
+    <span class="gha-diffstat" title={`${props.additions} line${props.additions === 1 ? "" : "s"} added, ${props.deletions} removed`}>
+      <span class="gha-add">+{props.additions}</span>
+      <span class="gha-del">−{props.deletions}</span>
+    </span>
   )
 }
 
@@ -103,6 +155,14 @@ export function ItemRow(props: { item: Item; link?: SessionLink; showRepo?: bool
           </Show>
         </div>
       </div>
+      <Show when={props.item.kind === "pull" && (props.item as PullSummary)}>
+        {(pull) => (
+          <>
+            <Facepile people={pull().contributors ?? []} />
+            <DiffStat additions={pull().additions} deletions={pull().deletions} />
+          </>
+        )}
+      </Show>
       <div class="gha-row-actions" onClick={(event) => event.stopPropagation()}>
         <Show
           when={props.link?.sessionID}

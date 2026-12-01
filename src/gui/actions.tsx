@@ -1,7 +1,7 @@
 import { createSignal, For, onMount, Show } from "solid-js"
 import { usePlugin } from "@opencode/plugin/gui"
 import { errorMessage } from "../rpc"
-import type { AgentMergeJob, ItemRef, MergeMethod, PromptIntent, PullDetail, SessionMode, StartIntent } from "../shared/types"
+import type { AgentMergeJob, ItemRef, MergeMethod, PromptIntent, PullDetail, RepoEntry, SessionMode, StartIntent } from "../shared/types"
 import { itemKey } from "../shared/types"
 import { AGENT_MERGE_LABELS, checkLabel } from "../shared/format"
 import type { definition } from "./definition"
@@ -74,7 +74,6 @@ function StartDialog(props: { item: StartItem; intent?: StartIntent; close: () =
   const [mode, setMode] = createSignal<SessionMode>(
     props.intent === "review" ? "plan" : (state.settings()?.sessionAgent ?? "build"),
   )
-  const [edit, setEdit] = createSignal(false)
   const [busy, setBusy] = createSignal<string>()
   const [error, setError] = createSignal<string>()
 
@@ -98,23 +97,20 @@ function StartDialog(props: { item: StartItem; intent?: StartIntent; close: () =
       setBusy(item.kind === "pull" ? "Checking out the pull request in a new worktree…" : "Creating a worktree and branch…")
       const result = await state
         .gh()
-        .start(
-          { repo: item.repo, number: item.number, kind: item.kind, intent: intent(), agent: mode(), send: !edit() },
-          { location: { directory: directory! } },
-        )
+        .start({ repo: item.repo, number: item.number, kind: item.kind, intent: intent(), agent: mode() }, { location: { directory: directory! } })
       props.close()
       if (result.sessionID) {
         // The session opens with the GitHub panel beside it, on the page of what it was started from.
-        state.nav.go({ page: item.kind === "pull" ? "pull" : "issue", repo: item.repo, number: item.number })
+        state.goIn(result.sessionID, { page: item.kind === "pull" ? "pull" : "issue", repo: item.repo, number: item.number })
         state.openSession(result.sessionID)
-        // Held back for editing: the session exists in its worktree, and its composer gets the prompt. An app draft
-        // for the worktree's directory would run in the project's main checkout instead.
-        if (edit()) state.fillComposer(result.sessionID, result.prompt)
+        // Nothing runs until you press Send: the session exists in its worktree, and its composer gets the prompt.
+        // An app draft for the worktree's directory would run in the project's main checkout instead.
+        state.fillComposer(result.sessionID, result.prompt)
       }
       ctx.toast.show({
         variant: "success",
-        title: result.reused ? "Using the existing worktree" : edit() ? "Prompt ready to edit" : "Session started",
-        description: `Branch ${result.branch}`,
+        title: result.reused ? "Using the existing worktree" : "Session ready",
+        description: `Branch ${result.branch}. The prompt is in the message box: change it if you like, then press Send.`,
       })
       void state.loadInbox()
     } catch (cause) {
@@ -135,7 +131,7 @@ function StartDialog(props: { item: StartItem; intent?: StartIntent; close: () =
             Cancel
           </ui.Button>
           <ui.Button variant="contrast" icon="new-session" busy={!!busy()} onClick={() => void start()}>
-            {edit() ? "Prepare draft" : "Start session"}
+            Create session
           </ui.Button>
         </div>
       }
@@ -160,14 +156,9 @@ function StartDialog(props: { item: StartItem; intent?: StartIntent; close: () =
         <Field label="Mode" hint="Sets the session's agent. You can switch it later.">
           <ui.Select<SessionMode> label="Mode" value={mode()} onChange={setMode} options={MODES} />
         </Field>
-        <Toggle
-          label="Edit the prompt before sending"
-          description="Opens a draft with the prompt filled in instead of starting right away."
-          checked={edit()}
-          onChange={setEdit}
-        />
         <p class="gha-muted">
-          The session gets its own git worktree, so it can't collide with your other work.
+          The session gets its own git worktree, so it can't collide with your other work. Its prompt waits in the
+          message box until you press Send.
         </p>
         <Status busy={busy()} error={error()} />
       </div>
@@ -212,15 +203,17 @@ function NewSessionDialog(props: { repo: string; close: () => void }) {
         agent: mode(),
         prompt: prompt().trim() || undefined,
         title: title().trim() || undefined,
-        send: true,
       })
       props.close()
-      if (result.sessionID) state.openSession(result.sessionID)
-      else ctx.layout.draft({ server: SERVER, directory: result.directory, prompt: result.prompt })
+      if (result.sessionID) {
+        state.openSession(result.sessionID)
+        // Nothing runs until you press Send: what you wrote waits in the session's message box.
+        if (result.prompt.trim()) state.fillComposer(result.sessionID, result.prompt)
+      }
       ctx.toast.show({
         variant: "success",
-        title: "Session started",
-        description: `${props.repo} · ${result.branch}`,
+        title: "Session ready",
+        description: `${props.repo} · ${result.branch}. ${result.prompt.trim() ? "Your prompt is in the message box: press Send when it's right." : "Write what the agent should do, then press Send."}`,
       })
       void state.loadSessions(true)
       void state.loadRepositories(true)
@@ -242,13 +235,13 @@ function NewSessionDialog(props: { repo: string; close: () => void }) {
             Cancel
           </ui.Button>
           <ui.Button variant="contrast" icon="new-session" busy={!!busy()} onClick={() => void start()}>
-            Start session
+            Create session
           </ui.Button>
         </div>
       }
     >
       <div class="gha-form">
-        <Field label="What should the agent do?" hint="Leave it empty to start a blank session.">
+        <Field label="What should the agent do?" hint="It waits in the session's message box until you press Send. Leave it empty to write it there.">
           <textarea
             class="gha-textarea gha-textarea-tall"
             placeholder={`Work on something in ${props.repo}…`}
@@ -283,6 +276,38 @@ function NewSessionDialog(props: { repo: string; close: () => void }) {
 
 export function newSession(ctx: Ctx, repo: string) {
   ctx.dialogs.open((dialog) => <NewSessionDialog repo={repo} close={dialog.close} />)
+}
+
+/**
+ * New chat: a conversation in no repository, run in the Chats folder. The app opens it as a draft, and nothing runs
+ * until you send.
+ */
+export async function newChat(ctx: Ctx) {
+  const state = useState()
+  try {
+    const { directory } = await state.gh().chatsFolder({})
+    state.closeBrowser?.()
+    ctx.layout.draft({ server: SERVER, directory, prompt: "" })
+  } catch (error) {
+    ctx.toast.show({ variant: "error", title: "Couldn't start a new chat", description: errorMessage(error) })
+  }
+}
+
+/** New session without a repository yet: asks which one, then opens the New session dialog for it. */
+export async function pickNewSession(ctx: Ctx) {
+  const state = useState()
+  if (!state.repositories()) await state.loadRepositories()
+  const repos = state.repositories()?.repos ?? []
+  const picked = await ctx.dialogs.select<RepoEntry>({
+    title: "New session",
+    placeholder: "Choose a repository",
+    options: repos.map((repo) => ({
+      title: repo.repo,
+      description: repo.local ? repo.local.directory : "not cloned yet",
+      value: repo,
+    })),
+  })
+  if (picked) newSession(ctx, picked.repo)
 }
 
 function NewIssueDialog(props: { repo?: string; close: () => void }) {
@@ -357,13 +382,51 @@ export function newIssue(ctx: Ctx, repo?: string) {
   ctx.dialogs.open((dialog) => <NewIssueDialog repo={repo} close={dialog.close} />)
 }
 
-export async function pinRepo(ctx: Ctx, repo: string, pinned: boolean) {
+/**
+ * Adds a repository to the list, or removes it after asking. Removing hides its sessions with it; nothing is deleted,
+ * and Undo or adding it again brings everything back.
+ */
+export async function listRepo(ctx: Ctx, repo: string, listed: boolean) {
+  const state = useState()
+  if (!listed) {
+    const count = state.sessions().filter((session) => session.repo === repo).length
+    const ok = await ctx.dialogs.confirm({
+      title: `Remove ${repo} from the list?`,
+      description: count
+        ? `Its ${count === 1 ? "session leaves" : `${count} sessions leave`} the list with it, and come${count === 1 ? "s" : ""} back when you add it again. Nothing is deleted: its files and sessions stay as they are.`
+        : "Nothing is deleted: its files stay where they are, and you can add it again from Add repository.",
+      confirm: "Remove",
+    })
+    if (!ok) return
+  }
+  try {
+    state.setSettings(await state.gh().listRepo({ repo, listed }))
+    void state.loadRepositories(true)
+    ctx.toast.show({
+      variant: "success",
+      title: listed ? `Added ${repo} to the list` : `Removed ${repo} from the list`,
+      actions: listed ? [] : [{ label: "Undo", run: () => void listRepo(ctx, repo, true) }],
+    })
+  } catch (error) {
+    ctx.toast.show({ variant: "error", title: listed ? `Couldn't add ${repo}` : `Couldn't remove ${repo}`, description: errorMessage(error) })
+  }
+}
+
+/** Adds several repositories to the list at once. Says whether it worked, so a dialog can stay open when it didn't. */
+export async function addRepos(ctx: Ctx, repos: string[]) {
   const state = useState()
   try {
-    await state.gh().pinRepo({ repo, pinned })
+    state.setSettings(await state.gh().listRepos({ repos, listed: true }))
     void state.loadRepositories(true)
+    ctx.toast.show({
+      variant: "success",
+      title: repos.length === 1 ? `Added ${repos[0]} to the list` : `Added ${repos.length} repositories to the list`,
+      description: repos.length === 1 ? undefined : repos.join(", "),
+    })
+    return true
   } catch (error) {
-    ctx.toast.show({ variant: "error", title: pinned ? "Couldn't pin the repository" : "Couldn't unpin the repository", description: errorMessage(error) })
+    ctx.toast.show({ variant: "error", title: repos.length === 1 ? `Couldn't add ${repos[0]}` : "Couldn't add the repositories", description: errorMessage(error) })
+    return false
   }
 }
 

@@ -1,6 +1,9 @@
+import { existsSync, mkdtempSync, rmSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import type { Plugin } from "@opencode/plugin"
-import { describe, expect, test } from "vitest"
-import { launch } from "../src/server/workspace"
+import { afterEach, describe, expect, test } from "vitest"
+import { chatsFolder, createRepoSession, launch } from "../src/server/workspace"
 import type { Settings } from "../src/shared/types"
 
 const settings = { sessionAgent: "build" } as Settings
@@ -32,10 +35,10 @@ function opencode() {
 }
 
 describe("the session of a prepared worktree", () => {
-  test("with the prompt held back for editing, the session is still created in the worktree and nothing is sent", async () => {
+  test("is made in the worktree, and its prompt comes back for the composer instead of being sent", async () => {
     const { ctx, created, prompts, stored } = opencode()
 
-    const result = await launch(ctx, { ...issue, send: false }, prepared, settings)
+    const result = await launch(ctx, issue, prepared, settings)
 
     expect(created).toMatchObject([{ title: "#8 Dependency Dashboard", location: { directory: prepared.directory } }])
     expect(prompts).toEqual([])
@@ -43,22 +46,60 @@ describe("the session of a prepared worktree", () => {
     expect(stored.get("link/acme/app#8")).toMatchObject({ directory: prepared.directory, sessionID: "ses_1" })
   })
 
-  test("asked to start right away, the prompt goes to that session", async () => {
+  test("sends nothing even when a panel from before asks it to", async () => {
     const { ctx, created, prompts } = opencode()
 
-    const result = await launch(ctx, { ...issue, send: true }, prepared, settings)
+    await launch(ctx, { ...issue, send: true } as never, prepared, settings)
 
     expect(created).toHaveLength(1)
-    expect(prompts).toEqual([{ sessionID: "ses_1", text: prepared.prompt }])
-    expect(result.sessionID).toBe("ses_1")
+    expect(prompts).toEqual([])
   })
 
   test("a review runs with the plan agent unless another is chosen", async () => {
     const { ctx, created } = opencode()
 
-    await launch(ctx, { repo: "acme/app", number: 9, kind: "pull", intent: "review", send: true }, prepared, settings)
-    await launch(ctx, { repo: "acme/app", number: 9, kind: "pull", intent: "review", agent: "build", send: true }, prepared, settings)
+    await launch(ctx, { repo: "acme/app", number: 9, kind: "pull", intent: "review" }, prepared, settings)
+    await launch(ctx, { repo: "acme/app", number: 9, kind: "pull", intent: "review", agent: "build" }, prepared, settings)
 
     expect(created.map((session) => session.agent)).toEqual(["plan", "build"])
+  })
+})
+
+describe("a new session in a repository", () => {
+  test("is made in its checkout or worktree, tagged with the repository, and sends nothing", async () => {
+    const { ctx, created, prompts } = opencode()
+
+    const id = await createRepoSession(ctx, { repo: "acme/app", directory: "/worktrees/session-flaky-test", title: "Fix the flaky test" }, settings)
+
+    expect(id).toBe("ses_1")
+    expect(created).toMatchObject([
+      { title: "Fix the flaky test", agent: "build", location: { directory: "/worktrees/session-flaky-test" }, metadata: { "github-app": { repo: "acme/app", kind: "repo" } } },
+    ])
+    expect(prompts).toEqual([])
+  })
+})
+
+describe("the Chats folder", () => {
+  let home: string | undefined
+
+  afterEach(() => {
+    if (home) rmSync(home, { recursive: true, force: true })
+    home = undefined
+  })
+
+  test("is made where the setting says, and its full path comes back", async () => {
+    home = mkdtempSync(join(tmpdir(), "chats-"))
+    const folder = join(home, "OpenCode Chats")
+
+    const result = await chatsFolder({ chatsFolder: folder })
+
+    expect(result).toEqual({ directory: folder })
+    expect(existsSync(folder)).toBe(true)
+  })
+
+  test("that already exists is used as it is", async () => {
+    home = mkdtempSync(join(tmpdir(), "chats-"))
+
+    expect(await chatsFolder({ chatsFolder: home })).toEqual({ directory: home })
   })
 })

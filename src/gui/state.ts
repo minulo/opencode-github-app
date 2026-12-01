@@ -1,9 +1,10 @@
-import { createSignal, onCleanup } from "solid-js"
+import { createEffect, createMemo, createSignal, onCleanup } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
 import { createKeyed, type Plugin, type SessionRef } from "@opencode/plugin/gui"
 import { GitHubApp, errorMessage } from "../rpc"
 import type {
   AgentMergeJob,
+  BranchPull,
   BranchStatus,
   Inbox,
   Item,
@@ -14,12 +15,14 @@ import type {
   SessionEntry,
   SessionLink,
   Settings,
+  OpenEvent,
+  PreparedEvent,
 } from "../shared/types"
-import { itemKey } from "../shared/types"
+import { branchKey, itemKey } from "../shared/types"
 import { AGENT_MERGE_LABELS } from "../shared/format"
 import { resilient } from "../shared/resilient"
 import type { ListView } from "./model"
-import { back, canBack, canForward, current as currentRoute, decode, encode, forward, replace, visit, type History, type Route } from "./nav"
+import { back, canBack, canForward, current as currentRoute, decode, encode, forward, HOME, replace, visit, type History, type Route } from "./nav"
 import { keep, kept, remember, remembered } from "./remember"
 import type { definition } from "./definition"
 
@@ -137,6 +140,8 @@ export function createState(ctx: Ctx) {
       .then((value) => {
         setRepositories(value)
         setRepositoriesError(undefined)
+        // The catalog says which branch is each repository's default: sessions on it are looked up no more.
+        void loadBranchPulls()
       })
       .catch((error) => {
         setRepositoriesError(errorMessage(error))
@@ -174,6 +179,41 @@ export function createState(ctx: Ctx) {
   const [sessionsLoading, setSessionsLoading] = createSignal(false)
   let sessionsRequest: Promise<void> | undefined
 
+  /** The newest pull request of each session's branch, by `repo\nbranch`, from the server's lookup. */
+  const [found, setFound] = createStore<Record<string, BranchPull>>({})
+  /**
+   * The pull request of each session's branch: your open pull requests from the inbox while the lookup has not
+   * answered, and what the lookup found, in any state, once it has.
+   */
+  const branchPulls = createMemo(() => {
+    const pulls: Record<string, BranchPull> = {}
+    for (const pull of inbox()?.pulls ?? [])
+      pulls[branchKey(pull.repo, pull.headRef)] = {
+        repo: pull.repo,
+        number: pull.number,
+        title: pull.title,
+        url: pull.url,
+        state: pull.state,
+        isDraft: pull.isDraft,
+        checks: pull.checks,
+      }
+    return { ...pulls, ...found }
+  })
+
+  /** Looks up the pull request of every session's branch, except a repository's default branch. */
+  const loadBranchPulls = (refresh = false) => {
+    const defaults = new Map((repositories()?.repos ?? []).map((entry) => [entry.repo, entry.defaultBranch]))
+    const heads = sessions()
+      .filter((session) => session.repo && session.branch)
+      .map((session) => ({ repo: session.repo!, branch: session.branch! }))
+      .filter((head) => head.branch !== (defaults.get(head.repo) ?? "main") && head.branch !== "master")
+    if (!heads.length) return Promise.resolve()
+    return gh()
+      .sessionPulls({ heads, refresh })
+      .then((value) => setFound(reconcile(value.pulls)))
+      .catch(() => undefined)
+  }
+
   const loadSessions = (refresh = false) => {
     if (sessionsRequest && !refresh) return sessionsRequest
     setSessionsLoading(true)
@@ -181,6 +221,7 @@ export function createState(ctx: Ctx) {
       .sessions({})
       .then((value) => {
         setSessions(value.sessions)
+        void loadBranchPulls()
       })
       .catch(() => undefined)
       .finally(() => {
@@ -300,9 +341,14 @@ export function createState(ctx: Ctx) {
         if (data.scope === "sessions") void loadSessions(true)
       })
       const offJobs = rpc.events.on("agentMerge", (event) => onJob(event.data.job))
+      // An agent's tool showed a page in its session's panel, or prepared a session for the user to send.
+      const offOpen = rpc.events.on("open", (event) => onOpen(event.data))
+      const offPrepared = rpc.events.on("prepared", (event) => onPrepared(event.data))
       onCleanup(() => {
         offChanged()
         offJobs()
+        offOpen()
+        offPrepared()
       })
     },
   )
@@ -316,18 +362,51 @@ export function createState(ctx: Ctx) {
     },
   )
 
-  /** Where the panel is, and where it has been: one history for the window, whichever session is on screen. */
-  const [history, setHistory] = createSignal<History>(decode(kept("gha.nav")))
+  /**
+   * Where the panel is, and where it has been, for each session: switching sessions switches pages, as the Copilot app
+   * does. With no session on screen, in the dialog, the window has a history of its own.
+   */
+  const navKey = () => ctx.sessions.current()?.id ?? "window"
+  const [histories, setHistories] = createSignal<Record<string, History>>({})
+
+  /** Where a session's panel starts: its branch's pull request, else what it was started from, else its repository. */
+  const homeOf = (key: string): Route => {
+    const entry = sessions().find((session) => session.id === key)
+    if (!entry?.repo) return HOME
+    const pull = entry.branch ? branchPulls()[branchKey(entry.repo, entry.branch)] : undefined
+    if (pull) return { page: "pull", repo: pull.repo, number: pull.number }
+    if (entry.item) return { page: entry.item.kind === "issue" ? "issue" : "pull", repo: entry.repo, number: entry.item.number }
+    return { page: "repo", repo: entry.repo }
+  }
+
+  /** Histories read back from the window's storage, read once each. */
+  const restored = new Map<string, History | undefined>()
+  /** A session's history: the one it has, else the one kept with the window, else a fresh one at its own page. */
+  const historyOf = (key: string): History => {
+    const known = histories()[key]
+    if (known) return known
+    if (!restored.has(key)) {
+      const saved = kept(`gha.nav:${key}`)
+      restored.set(key, saved ? decode(saved) : undefined)
+    }
+    return restored.get(key) ?? { entries: [homeOf(key)], index: 0 }
+  }
+
   /** Every move is written down, so a panel that is set up again opens where it was. */
-  const move = (step: (value: History) => History) => keep("gha.nav", encode(setHistory(step)))
+  const moveIn = (key: string, step: (value: History) => History) => {
+    const next = step(historyOf(key))
+    setHistories((all) => ({ ...all, [key]: next }))
+    keep(`gha.nav:${key}`, encode(next))
+  }
+  const move = (step: (value: History) => History) => moveIn(navKey(), step)
   const nav = {
-    route: () => currentRoute(history()),
+    route: () => currentRoute(historyOf(navKey())),
     go: (route: Route) => move((value) => visit(value, route)),
     replace: (route: Route) => move((value) => replace(value, route)),
     back: () => move(back),
     forward: () => move(forward),
-    canBack: () => canBack(history()),
-    canForward: () => canForward(history()),
+    canBack: () => canBack(historyOf(navKey())),
+    canForward: () => canForward(historyOf(navKey())),
   }
 
   /** What the home page shows. It lives here so it is the same when the page comes back, in this session or another. */
@@ -335,7 +414,6 @@ export function createState(ctx: Ctx) {
   const [hub, setHub] = createStore({
     view: (view === "pulls" || view === "issues" ? view : "sessions") as "sessions" | "pulls" | "issues",
     filter: "",
-    more: remembered("gha.hub.more") === "open",
     pull: { active: remembered("gha.hub.pull.view"), text: "", found: undefined as ListView | undefined },
     issue: { active: remembered("gha.hub.issue.view"), text: "", found: undefined as ListView | undefined },
   })
@@ -422,7 +500,17 @@ export function createState(ctx: Ctx) {
     jobs,
     loadJobs,
     settings,
+    setSettings,
     loadSettings,
+    branchPulls,
+    loadBranchPulls,
+    /** Whether a repository is in the list: added, or with sessions, and not removed. */
+    inList: (repo: string) => {
+      // Settings from a server part older than the panel may lack the lists.
+      const value = settings()
+      if (value?.removed?.includes(repo)) return false
+      return !!value?.pinned?.includes(repo) || sessions().some((session) => session.repo === repo)
+    },
     versions,
     bump,
     titles,
@@ -432,6 +520,8 @@ export function createState(ctx: Ctx) {
     fillComposer,
     openTab,
     nav,
+    /** Goes to a page in another session's panel, without leaving the one on screen. */
+    goIn: (sessionID: string, route: Route) => moveIn(sessionID, (value) => visit(value, route)),
     hub,
     setHub,
     pages,
@@ -460,6 +550,36 @@ export function createState(ctx: Ctx) {
     fallback: undefined as undefined | (() => void),
     closeBrowser: undefined as undefined | (() => void),
   }
+
+  /** A page an agent's tool asked for: it shows in that session's panel, which comes up if the session is on screen. */
+  function onOpen(event: OpenEvent) {
+    state.goIn(event.sessionID, event.route)
+    if (ctx.sessions.current()?.id === event.sessionID) openWork()
+  }
+
+  /** Prompts of sessions an agent's tool prepared, waiting for each session to come on screen. */
+  const [waiting, setWaiting] = createSignal<Record<string, string>>({})
+
+  /** A session an agent's tool prepared: its panel opens on its page, and its message box gets the prompt once it shows. */
+  function onPrepared(event: PreparedEvent) {
+    state.goIn(event.sessionID, event.route)
+    setWaiting((all) => ({ ...all, [event.sessionID]: event.prompt }))
+    void loadSessions(true)
+    ctx.toast.show({
+      variant: "success",
+      title: `An agent prepared “${event.title}”`,
+      description: "Its prompt waits in its message box: nothing has been sent.",
+      actions: [{ label: "Open session", run: () => openSession(event.sessionID) }],
+    })
+  }
+
+  createEffect(() => {
+    const id = ctx.sessions.current()?.id
+    const prompt = id ? waiting()[id] : undefined
+    if (!id || prompt === undefined) return
+    setWaiting((all) => Object.fromEntries(Object.entries(all).filter(([key]) => key !== id)))
+    fillComposer(id, prompt)
+  })
 
   /** Goes to a page and shows the GitHub panel, wherever the request came from. */
   function open(route: Route) {

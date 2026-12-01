@@ -1,9 +1,15 @@
-import { createSignal, onMount, Show } from "solid-js"
+import { createSignal, For, onMount, Show } from "solid-js"
 import { usePlugin } from "@opencode/plugin/gui"
 import { errorMessage } from "../rpc"
-import type { GhStatus, MergeMethod, SessionMode, Settings } from "../shared/types"
+import type { GhStatus, MergeMethod, SessionMode, Settings, ToolSummary } from "../shared/types"
 import type { definition } from "./definition"
 import { useState } from "./state"
+
+const TOOL_KINDS: Record<ToolSummary["kind"], string> = {
+  read: "Reads only",
+  panel: "Moves the panel",
+  change: "Asks first",
+}
 
 export function SettingsView() {
   const ctx = usePlugin<typeof definition>()
@@ -14,6 +20,8 @@ export function SettingsView() {
   const [roots, setRoots] = createSignal("")
   const [cloneRoot, setCloneRoot] = createSignal("")
   const [prefix, setPrefix] = createSignal("")
+  const [chats, setChats] = createSignal("")
+  const [tools, setTools] = createSignal<ToolSummary[]>()
 
   const check = async () => {
     setChecking(true)
@@ -31,11 +39,19 @@ export function SettingsView() {
     setRoots(value.searchRoots.join(", "))
     setCloneRoot(value.cloneRoot)
     setPrefix(value.branchPrefix)
+    // A server part from before New chat has no Chats folder yet.
+    setChats(value.chatsFolder ?? "")
   }
 
   onMount(() => {
     void check()
     void state.loadSettings().then(() => sync(state.settings()))
+    // A server part from before the agent tools has no list of them.
+    void state
+      .gh()
+      .tools({})
+      .then((value) => setTools(value.tools))
+      .catch(() => setTools([]))
   })
 
   const save = async (patch: Partial<Settings>) => {
@@ -85,6 +101,9 @@ export function SettingsView() {
               </ui.SettingsRow>
               <ui.SettingsRow id="github-app-prefix" title="Branch prefix" description="New branches for issues are named <prefix><number>-<title>.">
                 <ui.TextInput label="Branch prefix" value={prefix()} onInput={setPrefix} onSubmit={() => void save({ branchPrefix: prefix() })} />
+              </ui.SettingsRow>
+              <ui.SettingsRow id="github-app-chats" title="Chats folder" description="Where New chat runs: a folder outside any repository, made when you start a chat.">
+                <ui.TextInput label="Chats folder" value={chats()} onInput={setChats} onSubmit={() => void save({ chatsFolder: chats() })} />
               </ui.SettingsRow>
             </ui.SettingsSection>
             <ui.SettingsSection
@@ -148,6 +167,25 @@ export function SettingsView() {
             </ui.SettingsSection>
           </>
         )}
+      </Show>
+      <Show when={tools()?.length}>
+        <ui.SettingsSection
+          title="Agent tools"
+          footer={
+            <span class="gha-muted">
+              Agents in every session have these tools. A change asks first through OpenCode's approval prompt, where you
+              can allow it always. No tool deletes a session, a worktree or a clone, and none sends anything to a session.
+            </span>
+          }
+        >
+          <For each={tools()}>
+            {(tool) => (
+              <ui.SettingsRow id={`github-app-tool-${tool.name}`} title={tool.name} description={tool.description}>
+                <span class={`gha-tool-kind gha-tool-${tool.kind}`}>{TOOL_KINDS[tool.kind]}</span>
+              </ui.SettingsRow>
+            )}
+          </For>
+        </ui.SettingsSection>
       </Show>
     </ui.SettingsLayout>
   )

@@ -12,6 +12,7 @@ import { issueTabId, useState } from "./state"
 import { Opening } from "./pull"
 import { Comment, Incomplete, Showing, Timeline } from "./timeline"
 import { itemIcon, itemTone } from "./work"
+import { bounce } from "./bounce"
 
 /**
  * An issue's page, laid out as on GitHub: the description, then everything that happened, then the comment box.
@@ -162,7 +163,7 @@ export function IssueView(props: { item: ItemRef; onPull?: (ref: ItemRef) => voi
                 </Show>
               </div>
             </header>
-            <div class="gha-scroll">
+            <div class="gha-scroll" ref={bounce}>
               <div class="gha-conversation">
                 <Show when={value().assignees.length}>
                   <dl class="gha-facts">

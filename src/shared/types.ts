@@ -1,8 +1,13 @@
+import type { Route } from "../gui/nav"
+
 export type CheckState = "success" | "failure" | "pending" | "neutral" | "none"
 
 export type ReviewDecision = "APPROVED" | "CHANGES_REQUESTED" | "REVIEW_REQUIRED" | null
 
 export type Label = { name: string; color: string }
+
+/** Someone who worked on a pull request's branch. A commit author git couldn't match to a GitHub account has a name and no login. */
+export type Person = { login?: string; name: string; avatar?: string }
 
 /** A GitHub issue or pull request, addressed as `owner/name#number`. */
 export type ItemRef = { repo: string; number: number }
@@ -30,6 +35,10 @@ export type PullSummary = {
   reviewDecision: ReviewDecision
   additions: number
   deletions: number
+  /** Missing from a summary kept from before lists showed labels. */
+  labels?: Label[]
+  /** Its author, then who committed to its branch, newest first. Missing from a summary kept from before lists showed faces. */
+  contributors?: Person[]
   comments: number
 }
 
@@ -253,7 +262,12 @@ export type Settings = {
   mergeMethod: MergeMethod
   maxAttempts: number
   deleteBranch: boolean
+  /** Repositories you added to the list. */
   pinned: string[]
+  /** Repositories you removed from the list: their sessions stay out of it until you add them again. */
+  removed: string[]
+  /** Where new chats run: a folder outside any repository. */
+  chatsFolder: string
   views: SavedView[]
 }
 
@@ -271,8 +285,6 @@ export type StartInput = ItemRef & {
   kind: "issue" | "pull"
   intent?: StartIntent
   agent?: SessionMode
-  /** Send the prompt to the new session. When false, the session is created without it and the prompt is returned. */
-  send: boolean
 }
 
 export type StartResult = {
@@ -282,6 +294,8 @@ export type StartResult = {
   prompt: string
   sessionID?: string
   reused: boolean
+  /** The repository the session works in. */
+  repo?: string
 }
 
 export type PromptIntent = "fix-checks" | "address-feedback" | "review" | "continue" | "fix-thread"
@@ -330,6 +344,31 @@ export type SessionEntry = {
   updatedAt: number
   item?: { kind: "issue" | "pull"; number: number; intent?: string }
   automation?: boolean
+  /** When the agent's last run ended. */
+  idleAt?: number
+  /** When the user last looked at the session in the app. */
+  viewedAt?: number
+  /** How the last run ended. */
+  outcome?: "succeeded" | "failed" | "interrupted"
+  archived?: boolean
+  /** The chat whose agent prepared this session. */
+  from?: string
+}
+
+/** The newest pull request of a session's branch, in any state. */
+export type BranchPull = {
+  repo: string
+  number: number
+  title: string
+  url: string
+  state: "OPEN" | "CLOSED" | "MERGED"
+  isDraft: boolean
+  checks: CheckState
+}
+
+/** A branch of a repository, as `repo\nbranch`: the key of the pull request found for it. */
+export function branchKey(repo: string, branch: string) {
+  return `${repo}\n${branch}`
 }
 
 export type NewSessionInput = {
@@ -340,10 +379,9 @@ export type NewSessionInput = {
   branch?: string
   agent?: SessionMode
   model?: { providerID: string; id: string; variant?: string }
+  /** What the session's composer starts with. It is not sent: the user sends it. */
   prompt?: string
   title?: string
-  /** Create the session and send the prompt. When false, only the workspace is prepared. */
-  send: boolean
 }
 
 export type PullAction = "ready" | "draft" | "close" | "reopen" | "update-branch" | "rerun-failed" | "copilot-review" | "add-reviewers"
@@ -394,3 +432,12 @@ export type ChangedEvent = {
 export type AgentMergeEvent = { job: AgentMergeJob }
 
 export const itemKey = (ref: ItemRef) => `${ref.repo}#${ref.number}`
+
+/** An agent's tool asks the GitHub panel of its session to show a page. */
+export type OpenEvent = { sessionID: string; route: Route }
+
+/** An agent's tool prepared a session: its message box gets the prompt once the session is on screen. */
+export type PreparedEvent = { sessionID: string; title: string; prompt: string; route: Route }
+
+/** One of the agent tools, as the settings page lists it: whether it only reads, only moves the panel, or changes something. */
+export type ToolSummary = { name: string; description: string; kind: "read" | "panel" | "change" }

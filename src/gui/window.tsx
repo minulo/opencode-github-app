@@ -25,6 +25,7 @@ import { PullView } from "./pull"
 import { SettingsView } from "./settings"
 import { createState, parseTabId, useState, type Ctx } from "./state"
 import { keepPanel } from "./follow"
+import { Frame } from "./frame"
 import { parseUrl, place } from "./nav"
 import { Shell } from "./shell"
 import css from "./style.css?inline"
@@ -48,7 +49,7 @@ export function PanelContent(props: { tab: PanelTab; session: MountedSession }) 
     <Switch>
       {/* On a narrow window the host shows the panel as one view, whose tab carries the panel's id. */}
       <Match when={props.tab.id === "work" || props.tab.id === "github"}>
-        <Shell session={props.session} />
+        <Frame session={props.session} />
       </Match>
       {/* A pull request or an issue opened as a tab of its own, next to the GitHub tab. */}
       <Match when={ref()?.kind === "pull" && ref()}>
@@ -155,6 +156,8 @@ export const setup: Plugin.Setup<typeof definition> = (ctx) => {
     id: "github",
     region: "side",
     wide: true,
+    // Room for the session list beside the page. The host keeps the width the user drags the region to instead.
+    width: 720,
     mobile: { title: "GitHub", order: 60, kind: "menu", icon: "github" },
     list: (input) => [tabFor("work"), ...input.open.filter((id) => !!parseTabId(id)).map(tabFor)],
     render: (props) => <PanelContent tab={props.tab} session={props.session} />,

@@ -73,6 +73,8 @@ const settings: Settings = {
   maxAttempts: 5,
   deleteBranch: true,
   pinned: [],
+  removed: [],
+  chatsFolder: "~/OpenCode Chats",
   views: [],
 }
 
@@ -127,18 +129,19 @@ describe("Hub", () => {
     expect(text).toContain("Chats")
     expect(text).toContain("Merge queue lab")
     expect(text).toContain("rockcraft")
-    await until(() => container.querySelector(".gha-session-pull")?.textContent?.includes("#1289"))
+    await until(() => container.querySelector(".gha-pull-chip")?.textContent?.includes("#1289"))
   })
 
-  test("a cloned repository without sessions waits under More repositories, closed until asked for", async () => {
+  test("a cloned repository without sessions is not in the list, and Add repository offers it", async () => {
     const { container } = mount({})
 
-    const more = await until(() => [...container.querySelectorAll("button")].find((element) => element.textContent?.includes("More repositories on this computer")))
-    expect(container.textContent).not.toContain("canonical/rockcraft")
+    await until(() => container.textContent?.includes("No sessions yet."))
+    expect(container.textContent).not.toContain("rockcraft")
 
-    more.click()
+    button(container, "Add repository")!.click()
 
-    await until(() => container.textContent?.includes("canonical/rockcraft"))
+    const picker = await until(() => document.querySelector<HTMLElement>('[role="dialog"][aria-label="Add a repository"]'))
+    await until(() => picker.textContent?.includes("canonical/rockcraft"))
   })
 
   test("Pull requests opens on Authored by me, and a chip loads its own GitHub search", async () => {
@@ -160,6 +163,54 @@ describe("Hub", () => {
 
     container.querySelector<HTMLElement>(".gha-row")!.click()
     expect(picked.map((item) => item.number)).toEqual([80])
+  })
+
+  test("a pull request's row shows its labels, and the lines it adds and removes", async () => {
+    const labels = [
+      { name: "Libraries: Out of sync", color: "d73a4a" },
+      { name: "help wanted", color: "008672" },
+    ]
+    const { container } = mount({ search: (() => ({ items: [pull({ labels })] })) as never })
+
+    button(container, "Pull requests")!.click()
+
+    const row = await until(() => [...container.querySelectorAll<HTMLElement>(".gha-row")].find((element) => element.textContent?.includes("architecture-agnostic")))
+    expect([...row.querySelectorAll(".gha-label")].map((label) => label.textContent)).toEqual(["Libraries: Out of sync", "help wanted"])
+    expect((row.querySelector<HTMLElement>(".gha-label")!.style.getPropertyValue("--gha-label"))).toBe("#d73a4a")
+    const changes = row.querySelector<HTMLElement>(".gha-diffstat")!
+    expect([...changes.children].map((part) => part.textContent)).toEqual(["+56", "−9"])
+    expect(changes.getAttribute("title")).toBe("56 lines added, 9 removed")
+  })
+
+  test("a pull request's row shows who worked on its branch, three faces then how many more, with initials when a picture fails", async () => {
+    const contributors = ["minulo", "weiiwang01", "Thanhphan1147", "DeeKay3"].map((login) => ({ login, name: login, avatar: `https://avatars.githubusercontent.com/${login}` }))
+    const { container } = mount({ search: (() => ({ items: [pull({ contributors })] })) as never })
+
+    button(container, "Pull requests")!.click()
+
+    const row = await until(() => [...container.querySelectorAll<HTMLElement>(".gha-row")].find((element) => element.textContent?.includes("architecture-agnostic")))
+    const pile = row.querySelector<HTMLElement>(".gha-facepile")!
+    expect([...pile.querySelectorAll("img")].map((image) => image.getAttribute("src"))).toEqual(contributors.slice(0, 3).map((person) => person.avatar))
+    expect(pile.querySelector(".gha-avatar-more")?.textContent).toBe("+1")
+    expect(pile.getAttribute("title")).toBe("@minulo, @weiiwang01, @Thanhphan1147, @DeeKay3")
+
+    pile.querySelector("img")!.dispatchEvent(new Event("error"))
+
+    await until(() => pile.querySelector(".gha-avatar-initials")?.textContent === "MI")
+    expect(pile.querySelectorAll("img")).toHaveLength(2)
+  })
+
+  test("past three labels, a row shows how many more, and names them on hover", async () => {
+    const labels = ["bug", "docs", "ci", "Libraries: OK", "help wanted"].map((name) => ({ name, color: "888888" }))
+    const { container } = mount({ search: (() => ({ items: [pull({ labels })] })) as never })
+
+    button(container, "Pull requests")!.click()
+
+    const row = await until(() => [...container.querySelectorAll<HTMLElement>(".gha-row")].find((element) => element.textContent?.includes("architecture-agnostic")))
+    expect([...row.querySelectorAll(".gha-label")].map((label) => label.textContent)).toEqual(["bug", "docs", "ci"])
+    const more = row.querySelector<HTMLElement>(".gha-label-more")!
+    expect(more.textContent).toBe("+2")
+    expect(more.getAttribute("title")).toBe("Libraries: OK, help wanted")
   })
 
   test("a list that fails shows why with a retry, and the retry loads it", async () => {
@@ -211,6 +262,17 @@ describe("Hub", () => {
     expect(container.textContent).toContain("gh: command not found")
     expect(container.textContent).toContain("gh auth login")
     expect(container.querySelector(".gha-hub-search")).toBeNull()
+  })
+
+  test("New chat in the Sessions tab's Chats group opens a draft in the Chats folder, and the header has none", async () => {
+    const { container, drafts } = mount({ chatsFolder: () => ({ directory: "/Users/m/OpenCode Chats" }) })
+    const chats = () => container.querySelector<HTMLElement>(".gha-chats .gha-folder-header")
+
+    ;(await until(() => chats() && button(chats()!, "New chat"))).click()
+    expect(button(container.querySelector<HTMLElement>(".gha-hub-header")!, "New chat")).toBeUndefined()
+
+    await until(() => drafts.length)
+    expect(drafts).toEqual([{ server: "sidecar", directory: "/Users/m/OpenCode Chats", prompt: "" }])
   })
 
   test("a plugin that is still loading when the panel asks is asked again, so the view fills in", async () => {

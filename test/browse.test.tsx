@@ -105,6 +105,20 @@ describe("going from page to page inside the panel", () => {
     expect(container.querySelector(".gha-page-hidden .gha-hub")).not.toBeNull()
   })
 
+  test("each page's list stretches past its ends and springs back", async () => {
+    for (const at of [undefined, PULL, ISSUE, REPO]) {
+      const { container } = mount(at)
+      const lists = () => [...container.querySelectorAll(".gha-page:not(.gha-page-hidden) .gha-scroll")]
+
+      await until(() => lists().length > 0)
+
+      expect(lists().every((list) => list.classList.contains("gha-bounce"))).toBe(true)
+      dispose?.()
+      dispose = undefined
+      document.body.replaceChildren()
+    }
+  })
+
   test("a row of a home list opens in place", async () => {
     const { state, container, text } = mount()
     state.setHub("view", "pulls")
@@ -484,6 +498,140 @@ describe("an issue's page", () => {
     await until(() => text().includes("wants to merge"))
     state.nav.back()
     expect(state.nav.route()).toEqual({ page: "home" })
+  })
+})
+
+describe("each session keeps its own page", () => {
+  const entries = [
+    { id: "ses_1", title: "Retry uploads", directory: "/work/retry-upload", repo: "acme/app", branch: "retry-upload", status: "idle", worktree: true, createdAt: 1, updatedAt: 5 },
+    { id: "ses_issue", title: "Fix #3", directory: "/work/issue-3", repo: "acme/app", branch: "issue-3-uploads", status: "idle", worktree: true, createdAt: 1, updatedAt: 4, item: { kind: "issue", number: 3 } },
+    { id: "ses_repo", title: "Spike", directory: "/work/spike", repo: "acme/app", branch: "spike", status: "idle", worktree: true, createdAt: 1, updatedAt: 3 },
+    { id: "ses_chat", title: "What does the limiter do?", directory: "/home/m", status: "idle", worktree: false, createdAt: 1, updatedAt: 2 },
+  ]
+  const found = {
+    "acme/app\nretry-upload": { repo: "acme/app", number: 7, title: "Retry the upload when the connection drops", url: "https://github.com/acme/app/pull/7", state: "OPEN", isDraft: false, checks: "failure" },
+  }
+  const more = { sessions: () => ({ sessions: entries }), sessionPulls: () => ({ pulls: found }), inbox: () => ({ viewer: "mona", reviewRequests: [], pulls: [], issues: [], links: {}, fetchedAt: 0 }) }
+
+  test("a session opens on the pull request of its branch, else what it was started from, else its repository", async () => {
+    const { state, route } = mount(undefined, more)
+    await until(() => state.sessions().length === 4)
+
+    await until(() => state.nav.route().page === "pull")
+    expect(state.nav.route()).toEqual(PULL)
+    route("ses_issue")
+    expect(state.nav.route()).toEqual(ISSUE)
+    route("ses_repo")
+    expect(state.nav.route()).toEqual(REPO)
+    route("ses_chat")
+    expect(state.nav.route()).toEqual({ page: "home" })
+  })
+
+  test("two sessions keep their own pages and their own way back", async () => {
+    const { state, route } = mount(undefined, more)
+    await until(() => state.sessions().length === 4)
+    route("ses_chat")
+    state.nav.go({ page: "issue", repo: "acme/app", number: 3 })
+    state.nav.go(REPO)
+
+    route("ses_repo")
+    state.nav.go(PULL)
+    route("ses_chat")
+
+    expect(state.nav.route()).toEqual(REPO)
+    state.nav.back()
+    expect(state.nav.route()).toEqual(ISSUE)
+    route("ses_repo")
+    expect(state.nav.route()).toEqual(PULL)
+    state.nav.back()
+    expect(state.nav.route()).toEqual(REPO)
+  })
+
+  test("another session's page can be set without leaving the one on screen", async () => {
+    const { state, route } = mount(undefined, more)
+    await until(() => state.sessions().length === 4)
+    route("ses_chat")
+
+    state.goIn("ses_repo", ISSUE)
+
+    expect(state.nav.route()).toEqual({ page: "home" })
+    route("ses_repo")
+    expect(state.nav.route()).toEqual(ISSUE)
+    state.nav.back()
+    expect(state.nav.route()).toEqual(REPO)
+  })
+
+  test("a session's page is still there after the panel is set up again", async () => {
+    const first = mount(undefined, more)
+    await until(() => first.state.sessions().length === 4)
+    first.route("ses_chat")
+    first.state.nav.go(ISSUE)
+    dispose?.()
+    document.body.replaceChildren()
+
+    const second = mount(undefined, more)
+    await until(() => second.state.sessions().length === 4)
+    second.route("ses_repo")
+    expect(second.state.nav.route()).toEqual(REPO)
+    second.route("ses_chat")
+
+    expect(second.state.nav.route()).toEqual(ISSUE)
+    second.state.nav.back()
+    expect(second.state.nav.route()).toEqual({ page: "home" })
+  })
+})
+
+describe("what an agent's tools do to the panel", () => {
+  test("open shows a page in the panel of the agent's session, and brings the panel up when that session is on screen", async () => {
+    const { state, emit, shown } = mount()
+
+    emit("open", { sessionID: "ses_1", route: ISSUE })
+
+    expect(state.nav.route()).toEqual(ISSUE)
+    expect(shown.map((entry) => entry.key)).toContain("github-app:work")
+  })
+
+  test("open for another session moves that session's panel, and leaves the one on screen alone", async () => {
+    const { state, emit, route } = mount(REPO)
+
+    emit("open", { sessionID: "ses_2", route: ISSUE })
+
+    expect(state.nav.route()).toEqual(REPO)
+    route("ses_2")
+    expect(state.nav.route()).toEqual(ISSUE)
+  })
+
+  test("a prepared session gets its prompt in its message box once it is on screen, and only then", async () => {
+    const { state, emit, route, composed, toasts } = mount()
+
+    emit("prepared", { sessionID: "ses_new", title: "#3 Uploads give up too early", prompt: "Work on acme/app#3", route: ISSUE })
+
+    expect(composed).toEqual({})
+    expect(toasts.find((shown) => shown.title === "An agent prepared “#3 Uploads give up too early”")?.actions?.map((action) => action.label)).toEqual(["Open session"])
+    route("ses_new")
+    await until(() => composed.ses_new === "Work on acme/app#3")
+    expect(state.nav.route()).toEqual(ISSUE)
+    composed.ses_new = "Work on acme/app#3, and keep the old retry count"
+    route("ses_1")
+    route("ses_new")
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(composed.ses_new).toBe("Work on acme/app#3, and keep the old retry count")
+  })
+})
+
+describe("a prepared session opened long after the agent prepared it", () => {
+  afterEach(() => vi.useRealTimers())
+
+  test("still gets its prompt, however long it waited", () => {
+    vi.useFakeTimers()
+    const { emit, route, composed, toasts } = mount()
+
+    emit("prepared", { sessionID: "ses_new", title: "#3 Uploads give up too early", prompt: "Work on acme/app#3", route: ISSUE })
+    vi.advanceTimersByTime(10 * 60_000)
+    route("ses_new")
+
+    expect(composed.ses_new).toBe("Work on acme/app#3")
+    expect(toasts.map((shown) => shown.title)).not.toContain("Couldn't fill in the prompt")
   })
 })
 

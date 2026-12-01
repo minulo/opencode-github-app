@@ -1,13 +1,18 @@
 import { existsSync } from "node:fs"
+import { readFile } from "node:fs/promises"
+import { fileURLToPath } from "node:url"
 import { Plugin } from "@opencode/plugin"
 import { GitHubApp, errorMessage } from "./rpc"
 import type {
   AgentMergeJob,
+  BranchPull,
   BranchStatus,
   ChangedEvent,
   Inbox,
   ItemRef,
   NewSessionInput,
+  OpenEvent,
+  PreparedEvent,
   PromptIntent,
   RepoEntry,
   Repositories,
@@ -16,7 +21,7 @@ import type {
   SessionMode,
   Settings,
 } from "./shared/types"
-import { itemKey } from "./shared/types"
+import { branchKey, itemKey } from "./shared/types"
 import { AgentMerge } from "./server/agent-merge"
 import { buildCatalog } from "./server/catalog"
 import { CommandError, gh, git, gitOk, setGhOverride } from "./server/exec"
@@ -25,8 +30,11 @@ import * as more from "./server/github-more"
 import * as timeline from "./server/timeline"
 import { AUTOPILOT_SYSTEM, feedbackPrompt, fixChecksPrompt, issuePrompt, openThreads, pullReviewPrompt, pullWorkPrompt } from "./server/prompts"
 import { clone, cloneTarget, currentBranch, expandHome, forgetScan, remotes, repoOf, slug } from "./server/repos"
-import { listed } from "./server/sessions"
-import { allLinks, findLocal, getLink, liveLinks, prepareSession, rememberCheckout, setLink, start } from "./server/workspace"
+import { listed, toSessionEntry } from "./server/sessions"
+import { joining, relistAll } from "./server/listing"
+import { allLinks, chatsFolder, createRepoSession, findLocal, getLink, liveLinks, prepareSession, rememberCheckout, setLink, start } from "./server/workspace"
+import { askForChanges, panelTools, toolSummaries, type PrepareInput, type PreparedSession, type ToolApi } from "./server/tools"
+import { loadOrigins, readSkill, saveOrigin, withHandoff } from "./server/handoff"
 
 type Context = Plugin.Context
 type Json = Parameters<Context["storage"]["set"]>[1]
@@ -36,7 +44,15 @@ const BUILD = `${Date.now()}-${Math.random()}`
 
 type Shared = {
   contexts: Context[]
-  emitters: Array<(event: { name: "changed"; data: ChangedEvent } | { name: "agentMerge"; data: { job: AgentMergeJob } }) => void>
+  emitters: Array<
+    (
+      event:
+        | { name: "changed"; data: ChangedEvent }
+        | { name: "agentMerge"; data: { job: AgentMergeJob } }
+        | { name: "open"; data: OpenEvent }
+        | { name: "prepared"; data: PreparedEvent },
+    ) => void
+  >
   runner?: AgentMerge
   runnerBuild?: string
   settings?: Settings
@@ -45,19 +61,28 @@ type Shared = {
   branches: Map<string, { value: BranchStatus; at: number }>
   repositories?: { value: Repositories; at: number }
   repositoriesPending?: Promise<unknown>
+  folders: Map<string, { value: { repo?: string; branch?: string }; at: number }>
+  branchPulls: Map<string, { value: BranchPull | undefined; at: number }>
 }
 
 const shared: Shared = ((globalThis as Record<symbol, unknown>)[Symbol.for("opencode-github-app.shared")] ??= {
   contexts: [],
   emitters: [],
   branches: new Map(),
+  folders: new Map(),
+  branchPulls: new Map(),
 }) as Shared
+// A copy loaded before these fields existed shares its object: give it the new ones.
+shared.folders ??= new Map()
+shared.branchPulls ??= new Map()
 
 const live = () => shared.contexts.at(-1)
 
 function emit(name: "changed", data: ChangedEvent): void
 function emit(name: "agentMerge", data: { job: AgentMergeJob }): void
-function emit(name: "changed" | "agentMerge", data: ChangedEvent | { job: AgentMergeJob }) {
+function emit(name: "open", data: OpenEvent): void
+function emit(name: "prepared", data: PreparedEvent): void
+function emit(name: "changed" | "agentMerge" | "open" | "prepared", data: ChangedEvent | { job: AgentMergeJob } | OpenEvent | PreparedEvent) {
   shared.emitters.at(-1)?.({ name, data } as Parameters<Shared["emitters"][number]>[0])
 }
 
@@ -81,6 +106,8 @@ function defaults(options: Readonly<Record<string, unknown>>): Settings {
     maxAttempts: 5,
     deleteBranch: true,
     pinned: [],
+    removed: [],
+    chatsFolder: "~/OpenCode Chats",
     views: [],
   }
   return sanitize(base, options as Partial<Settings>)
@@ -96,7 +123,10 @@ function sanitize(base: Settings, patch: Partial<Settings>): Settings {
   if (patch.mergeMethod === "squash" || patch.mergeMethod === "merge" || patch.mergeMethod === "rebase") next.mergeMethod = patch.mergeMethod
   if (typeof patch.maxAttempts === "number" && patch.maxAttempts >= 1) next.maxAttempts = Math.round(patch.maxAttempts)
   if (typeof patch.deleteBranch === "boolean") next.deleteBranch = patch.deleteBranch
-  if (Array.isArray(patch.pinned)) next.pinned = [...new Set(patch.pinned.filter((repo) => typeof repo === "string" && /^[^/\s]+\/[^/\s]+$/.test(repo)))]
+  const repos = (list: unknown[]) => [...new Set(list.filter((repo): repo is string => typeof repo === "string" && /^[^/\s]+\/[^/\s]+$/.test(repo)))]
+  if (Array.isArray(patch.pinned)) next.pinned = repos(patch.pinned)
+  if (Array.isArray(patch.removed)) next.removed = repos(patch.removed)
+  if (typeof patch.chatsFolder === "string" && patch.chatsFolder.trim()) next.chatsFolder = patch.chatsFolder.trim()
   if (Array.isArray(patch.views))
     next.views = patch.views
       .filter((view) => view && typeof view.name === "string" && typeof view.query === "string" && (view.kind === "pull" || view.kind === "issue"))
@@ -119,9 +149,34 @@ async function saveSettings(ctx: Context, patch: Partial<Settings>) {
   await ctx.storage.set("settings", next as unknown as Json)
   shared.settings = next
   shared.repositories = undefined
-  forgetScan()
+  // Only where to look for checkouts makes the disk scan stale; the list of repositories does not.
+  if (patch.searchRoots || patch.cloneRoot) forgetScan()
   emit("changed", { scope: "settings" })
   return next
+}
+
+/** Adds the GitHub repository of a folder on this computer to the list, and remembers that checkout. */
+async function addFolder(ctx: Context, directory: string) {
+  const root = (await gitOk(directory, ["rev-parse", "--show-toplevel"])) ?? directory
+  const found = await repoOf(root)
+  if (!found) throw new CommandError("This folder isn't a GitHub repository. A session in it is a chat.", "not_github")
+  await ctx.storage.set(`repo/${found.repo}`, root)
+  await listRepository(ctx, found.repo, true)
+  invalidate({ scope: "repos", repo: found.repo, directory: root })
+  return { repo: found.repo, directory: root }
+}
+
+/** Adds repositories to the list or removes them, in one save. */
+async function listRepositories(ctx: Context, repos: readonly string[], listed: boolean) {
+  const settings = await loadSettings(ctx)
+  const next = relistAll(settings, repos, listed)
+  if (next.pinned.join() === settings.pinned.join() && next.removed.join() === settings.removed.join()) return settings
+  return saveSettings(ctx, next)
+}
+
+/** Adds a repository to the list or removes it. */
+function listRepository(ctx: Context, repo: string, listed: boolean) {
+  return listRepositories(ctx, [repo], listed)
 }
 
 /** Fills in the session of links whose session was started from a draft, and drops links to deleted worktrees. */
@@ -205,44 +260,71 @@ async function checkouts(ctx: Context, settings: Settings) {
   return more.localCheckouts(settings.searchRoots, [ctx.location.project.canonical], remembered)
 }
 
-/** Sessions grouped by repository in the UI. Only top-level sessions, newest first. */
-async function sessionEntries(ctx: Context): Promise<SessionEntry[]> {
-  const page = await ctx.session.list({ limit: 60, order: "desc" }).catch(() => undefined)
-  const local = await checkouts(ctx, await loadSettings(ctx))
-  const entries = await Promise.all(
-    (page?.data ?? [])
-      .filter(listed)
-      .map(async (session): Promise<SessionEntry> => {
-        const directory = session.location.directory
-        const context = await repoOf(directory).catch(() => undefined)
-        const meta = (session.metadata as Record<string, unknown> | undefined)?.["github-app"] as
-          | { repo?: string; number?: number; kind?: string; intent?: string }
-          | undefined
-        const repo = meta?.repo ?? context?.repo
-        const main = repo ? local.get(repo) : undefined
-        const running = !!session.time.busy && (!session.time.idle || session.time.busy > session.time.idle)
-        return {
-          id: session.id,
-          title: session.title || "Untitled session",
-          directory,
-          repo,
-          branch: await currentBranch(directory).catch(() => undefined),
-          status: running ? "running" : "idle",
-          worktree: !!main && main !== directory,
-          agent: session.agent,
-          createdAt: session.time.created,
-          updatedAt: session.time.updated,
-          item:
-            meta?.kind && meta.number
-              ? { kind: meta.kind === "issue" ? "issue" : "pull", number: meta.number, intent: meta.intent }
-              : undefined,
-        }
-      }),
-  )
-  return entries.sort((a, b) => b.updatedAt - a.updatedAt)
+/** The repository and branch of a session's folder, kept for half a minute: the list reloads whenever a session changes. */
+async function folderInfo(directory: string) {
+  const cached = shared.folders.get(directory)
+  if (cached && Date.now() - cached.at < 30_000) return cached.value
+  const [context, branch] = await Promise.all([repoOf(directory).catch(() => undefined), currentBranch(directory).catch(() => undefined)])
+  const value = { repo: context?.repo, branch }
+  shared.folders.set(directory, { value, at: Date.now() })
+  return value
 }
 
-/** A session in a repository checkout or a fresh worktree, with an optional first prompt. */
+/** Sessions grouped by repository in the UI: top-level sessions, newest first, and only the archived ones when asked. */
+async function sessionEntries(ctx: Context, archived = false): Promise<SessionEntry[]> {
+  const page = await ctx.session.list({ limit: 60, order: "desc", ...(archived ? { archived: true } : {}) }).catch(() => undefined)
+  const local = await checkouts(ctx, await loadSettings(ctx))
+  const origins = await loadOrigins(ctx.storage).catch(() => new Map<string, string>())
+  const entries = await Promise.all(
+    (page?.data ?? [])
+      .filter((session) => (archived ? !session.parentID && !!session.time.archived : listed(session)))
+      .map(async (session): Promise<SessionEntry> => {
+        const directory = session.location.directory
+        const found = await folderInfo(directory)
+        const entry = toSessionEntry(session, { ...found, worktree: false })
+        const main = entry.repo ? local.get(entry.repo) : undefined
+        const from = origins.get(session.id)
+        return { ...entry, worktree: !!main && main !== directory, ...(from ? { from } : {}) }
+      }),
+  )
+  const sorted = entries.sort((a, b) => b.updatedAt - a.updatedAt)
+  // A repository in the list because it has a session stays there, so archiving its last session doesn't take it out.
+  if (!archived) await keepInList(ctx, sorted).catch(() => undefined)
+  return sorted
+}
+
+/** Adds to the list, for good, the repositories of sessions that it doesn't hold yet, unless you removed them. */
+async function keepInList(ctx: Context, sessions: readonly SessionEntry[]) {
+  const repos = joining(
+    sessions.map((session) => session.repo),
+    await loadSettings(ctx),
+  )
+  if (repos.length) await listRepositories(ctx, repos, true)
+}
+
+/** The newest pull request of each branch, kept for a minute. */
+async function branchPullsCached(heads: readonly { repo: string; branch: string }[], refresh = false) {
+  const now = Date.now()
+  const missing = heads.filter((head) => {
+    const cached = shared.branchPulls.get(branchKey(head.repo, head.branch))
+    return refresh || !cached || now - cached.at > 60_000
+  })
+  if (missing.length) {
+    const found = await github.branchPulls(missing)
+    for (const head of missing) {
+      const key = branchKey(head.repo, head.branch)
+      shared.branchPulls.set(key, { value: found[key], at: now })
+    }
+  }
+  const pulls: Record<string, BranchPull> = {}
+  for (const head of heads) {
+    const value = shared.branchPulls.get(branchKey(head.repo, head.branch))?.value
+    if (value) pulls[branchKey(head.repo, head.branch)] = value
+  }
+  return pulls
+}
+
+/** A session in a repository checkout or a fresh worktree. Its first prompt comes back for the composer, unsent. */
 async function newSession(ctx: Context, input: NewSessionInput, settings: Settings) {
   let local = input.directory && existsSync(input.directory) ? input.directory : undefined
   if (!local && input.repo) local = await findLocal(ctx, input.repo, settings)
@@ -275,20 +357,42 @@ async function newSession(ctx: Context, input: NewSessionInput, settings: Settin
     branch = await currentBranch(local)
   }
   const title = input.title?.trim() || (input.prompt?.trim() ? input.prompt.trim().slice(0, 72) : `${repo} session`)
-  let sessionID: string | undefined
-  if (input.send) {
-    const session = await ctx.session.create({
-      title,
-      agent: input.agent ?? settings.sessionAgent,
-      model: input.model,
-      location: { directory },
-      metadata: { "github-app": { repo, kind: "repo" } },
-    })
-    if (input.prompt?.trim()) await ctx.session.prompt({ sessionID: session.id, text: input.prompt })
-    sessionID = session.id
-  }
+  const sessionID = await createRepoSession(ctx, { repo, directory, title, agent: input.agent, model: input.model }, settings)
   invalidate({ scope: "sessions", repo })
-  return { directory, branch: branch ?? base, title, prompt: input.prompt ?? "", sessionID, reused }
+  return { directory, branch: branch ?? base, title, prompt: input.prompt ?? "", sessionID, reused, repo }
+}
+
+/**
+ * A session an agent's tool prepares: for an issue or a pull request in its own worktree, else in a worktree or the
+ * checkout of the repository. Nothing is sent to it.
+ */
+/** Prepares a session for an agent's tool call, with the chat's handoff in its prompt and a link back to the chat. */
+async function prepareForAgent(ctx: Context, input: PrepareInput): Promise<PreparedSession> {
+  const prepared = await prepareSessionFor(ctx, input)
+  const chat = input.from ? await ctx.session.get({ sessionID: input.from }).catch(() => undefined) : undefined
+  const prompt = withHandoff(prepared.prompt, input.handoff, chat?.title)
+  if (input.from && input.from !== prepared.sessionID) await saveOrigin(ctx.storage, prepared.sessionID, input.from).catch(() => undefined)
+  return { ...prepared, prompt }
+}
+
+async function prepareSessionFor(ctx: Context, input: PrepareInput): Promise<PreparedSession> {
+  const settings = await loadSettings(ctx)
+  const number = input.issue ?? input.pull
+  if (number) {
+    const kind = input.issue ? ("issue" as const) : ("pull" as const)
+    const result = await start(ctx, { repo: input.repo, number, kind, intent: "work" }, settings)
+    if (!result.sessionID) throw new CommandError("The session wasn't created", "failed")
+    await listRepository(ctx, input.repo, true)
+    invalidate({ scope: "inbox", repo: input.repo, number })
+    invalidate({ scope: "sessions", repo: input.repo, directory: result.directory })
+    const route = kind === "issue" ? { page: "issue" as const, repo: input.repo, number } : { page: "pull" as const, repo: input.repo, number }
+    return { sessionID: result.sessionID, title: result.title, prompt: result.prompt, directory: result.directory, branch: result.branch, route }
+  }
+  const result = await newSession(ctx, { repo: input.repo, workspace: input.workspace ?? "worktree", prompt: input.prompt, title: input.title }, settings)
+  await listRepository(ctx, input.repo, true)
+  shared.repositories = undefined
+  invalidate({ scope: "sessions", repo: input.repo, directory: result.directory })
+  return { sessionID: result.sessionID, title: result.title, prompt: result.prompt, directory: result.directory, branch: result.branch, route: { page: "repo", repo: input.repo } }
 }
 
 async function branchStatus(directory: string, refresh?: boolean): Promise<BranchStatus> {
@@ -450,6 +554,17 @@ async function guard<T, E>(
   }
 }
 
+const SKILL_FILE = fileURLToPath(new URL("../skills/github-app-sessions/SKILL.md", import.meta.url))
+
+/** Adds the plugin's skill, unless a skill of the same name is already there, such as a copy you edited. */
+async function addSkill(ctx: Context) {
+  const skill = readSkill(await readFile(SKILL_FILE, "utf8"))
+  await ctx.skill.transform((editor) => {
+    if (editor.list().some((entry) => entry.name === skill.name)) return
+    editor.add({ id: skill.name, name: skill.name, description: skill.description, path: SKILL_FILE, content: skill.content } as Parameters<typeof editor.add>[0])
+  })
+}
+
 async function sessionDirectory(ctx: Context, sessionID: string) {
   const session = await ctx.session.get({ sessionID })
   return session.location.directory as string
@@ -540,6 +655,7 @@ export default Plugin.define({
       start: async (input, context) =>
         guard(context, async () => {
           const result = await start(ctx, input, await loadSettings(ctx))
+          await listRepository(ctx, input.repo, true)
           invalidate({ scope: "inbox", repo: input.repo, number: input.number })
           return result
         }),
@@ -590,24 +706,28 @@ export default Plugin.define({
             links: Object.fromEntries(Object.entries(liveLinks(links)).filter(([key]) => key.startsWith(`${input.repo}#`))),
           }
         }),
-      sessions: async (_input, context) => guard(context, async () => ({ sessions: await sessionEntries(ctx) })),
+      sessions: async (input, context) => guard(context, async () => ({ sessions: await sessionEntries(ctx, input.archived) })),
+      archiveSession: async (input, context) =>
+        guard(context, async () => {
+          await ctx.session.update({ sessionID: input.sessionID, archived: input.archived })
+          invalidate({ scope: "sessions" })
+          return {}
+        }),
+      sessionPulls: async (input, context) => guard(context, async () => ({ pulls: await branchPullsCached(input.heads, input.refresh) })),
       newSession: async (input, context) =>
         guard(context, async () => {
           const result = await newSession(ctx, input, await loadSettings(ctx))
+          if (result.repo) await listRepository(ctx, result.repo, true)
           shared.repositories = undefined
           invalidate({ scope: "sessions", repo: input.repo, directory: result.directory })
           return result
         }),
-      pinRepo: async (input, context) =>
-        guard(context, async () => {
-          const settings = await loadSettings(ctx)
-          const pinned = input.pinned
-            ? [...new Set([...settings.pinned, input.repo])]
-            : settings.pinned.filter((repo) => repo !== input.repo)
-          const next = await saveSettings(ctx, { pinned })
-          shared.repositories = undefined
-          return next
-        }),
+      listRepo: async (input, context) => guard(context, () => listRepository(ctx, input.repo, input.listed)),
+      listRepos: async (input, context) =>
+        guard(context, () => listRepositories(ctx, (input.repos ?? []).filter((repo) => typeof repo === "string"), input.listed)),
+      chatsFolder: async (_input, context) => guard(context, async () => chatsFolder(await loadSettings(ctx))),
+      tools: async (_input, context) => guard(context, async () => ({ tools: toolSummaries() })),
+      addFolder: async (input, context) => guard(context, () => addFolder(ctx, input.directory)),
       pullAction: async (input, context) =>
         guard(context, async () => {
           const message = await more.pullAction(input, input.action, input.reviewers)
@@ -669,6 +789,34 @@ export default Plugin.define({
       shared.runner.start()
     }
 
+    // Tools that let an agent see and change the panel. Every change asks first: OpenCode's base rule allows any
+    // action, so each agent gets an ask rule per change, which the user's own rules and Always approvals override.
+    const toolApi: ToolApi = {
+      repositories: async () => (await repositories(ctx)).repos,
+      settings: () => loadSettings(ctx),
+      sessions: (archived) => sessionEntries(ctx, archived),
+      pulls: (heads) => branchPullsCached(heads, false),
+      listRepo: async (repo, listed) => {
+        await listRepository(ctx, repo, listed)
+        invalidate({ scope: "repos", repo })
+      },
+      addFolder: (directory) => addFolder(ctx, directory),
+      archive: async (sessionID, archived) => {
+        await ctx.session.update({ sessionID, archived })
+        invalidate({ scope: "sessions" })
+      },
+      prepare: (input) => prepareForAgent(ctx, input),
+      emit: ((name: "open" | "prepared", data: OpenEvent | PreparedEvent) =>
+        name === "open" ? emit("open", data as OpenEvent) : emit("prepared", data as PreparedEvent)) as ToolApi["emit"],
+      ask: (request) => ctx.permission.assert(request),
+    }
+    await ctx.tool.transform((editor) => {
+      for (const tool of panelTools(toolApi)) editor.add(tool)
+    })
+
+    // The skill that tells agents when to move work from a chat into a session of its repository, and how.
+    await addSkill(ctx).catch((error) => console.warn(`github-app: the github-app-sessions skill wasn't added: ${errorMessage(error)}`))
+
     await ctx.agent.transform((editor) => {
       const build = editor.get("build")
       editor.update("autopilot", (agent) => {
@@ -682,6 +830,7 @@ export default Plugin.define({
           { action: "question", resource: "*", effect: "deny" as const },
         ]
       })
+      for (const agent of editor.list()) editor.update(agent.id, (value) => void (value.permissions = askForChanges(value.permissions)))
     })
 
     const requirePull = async (sessionID: string) => {
