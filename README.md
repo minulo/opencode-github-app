@@ -79,11 +79,25 @@ It works in the OpenCode desktop app and in the terminal UI, and talks to GitHub
 
 - OpenCode 2.4 or later
 - The [GitHub CLI](https://cli.github.com), signed in with `gh auth login`
-- [Node.js](https://nodejs.org) 22.12 or later to build it
+- [Node.js](https://nodejs.org) 22.12 or later, only to build it from a clone
 
 ## Install
 
-Build the desktop bundle, then add the plugin to your global `~/.config/opencode/opencode.jsonc`:
+Add the plugin to your global `~/.config/opencode/opencode.jsonc`, the one the desktop app reads plugin panels from:
+
+```jsonc
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugins": ["opencode-github-app"],
+}
+```
+
+OpenCode installs it from npm and reloads plugins when the config changes. Pin a release with
+`"opencode-github-app@0.2.0"`. The plugin then appears under **Settings → Extensions → Plugins**.
+
+### From a clone
+
+To run your own copy, for example to work on it, build the desktop bundle and point the config at the folder instead:
 
 ```bash
 npm run setup     # npm install, npm run build, then prints the line below with this folder's path filled in
@@ -95,8 +109,6 @@ npm run setup     # npm install, npm run build, then prints the line below with 
   "plugins": ["/absolute/path/to/opencode-github-app"],
 }
 ```
-
-The desktop app loads plugin GUIs from the global config only. OpenCode reloads plugins when the config changes.
 
 Run `npm run dev` while developing: it rebuilds the desktop bundle on every change, and the desktop app reloads it.
 

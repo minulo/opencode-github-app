@@ -1,0 +1,78 @@
+name: release
+
+# Runs when a GitHub release is published: checks the tag against package.json, runs the full check, attaches the
+# desktop bundle and the npm package to the release, and publishes the package to npm once npm trusts this workflow.
+# Run it by hand from the Actions tab to publish a release that was made before then.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: The release's tag, such as v0.2.0
+        required: true
+
+permissions:
+  contents: write
+  id-token: write
+
+concurrency:
+  group: release-${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  release:
+    name: release
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      TRUSTED: ${{ vars.NPM_TRUSTED_PUBLISHING }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.TAG }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          registry-url: https://registry.npmjs.org
+
+      - name: The tag matches the version in package.json
+        run: |
+          VERSION="$(node -p 'require("./package.json").version')"
+          echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "::error::The tag $TAG doesn't match version $VERSION in package.json; it should be v$VERSION."
+            exit 1
+          fi
+
+      - run: npm ci
+      - run: npm run check
+
+      - name: Attach the desktop bundle and the npm package to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          npm pack
+          gh release upload "$TAG" dist/gui-experimental.cjs "opencode-github-app-$VERSION.tgz" --clobber
+
+      - name: Publish to npm
+        run: |
+          if npm view "opencode-github-app@$VERSION" version > /dev/null 2>&1; then
+            echo "opencode-github-app@$VERSION is already on npm." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [ -z "$NODE_AUTH_TOKEN" ] && [ "$TRUSTED" != "true" ]; then
+            {
+              echo "Not published to npm: npm doesn't trust this workflow yet."
+              echo "Save an npm access token as the repository secret NPM_TOKEN, or set up trusted publishing for"
+              echo "release.yml and set the repository variable NPM_TRUSTED_PUBLISHING to true. Then run this workflow"
+              echo "from the Actions tab with the tag $TAG."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::Not published to npm: no NPM_TOKEN secret and trusted publishing isn't turned on."
+            exit 0
+          fi
+          # Trusted publishing needs npm 11.5.1 or later.
+          npm install --global npm@^11.5.1
+          npm publish --provenance --access public
+          echo "Published opencode-github-app@$VERSION to npm." >> "$GITHUB_STEP_SUMMARY"

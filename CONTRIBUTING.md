@@ -63,6 +63,19 @@ What `ci` runs depends on what you changed:
 | Only docs: Markdown files, `LICENSE`, or anything under `docs/` | The docs lint |
 | Anything else | The docs lint, the type check, the tests and the build |
 
+## Release a version
+
+1. In a pull request, set the new `version` in `package.json` and add its notes at the top of
+   [CHANGELOG.md](CHANGELOG.md). Merge it once `ci` is green.
+2. Create a GitHub release from `main` with the tag `v` plus that version, such as `v0.2.0`, and the changelog's notes.
+3. The `release` workflow checks that the tag matches `package.json`, runs `npm run check`, attaches the desktop
+   bundle and the npm package to the release, and publishes the package to npm.
+
+The workflow publishes to npm only once npm trusts it. Either save an npm access token as the repository secret
+`NPM_TOKEN`, or set up npm trusted publishing for `release.yml` and set the repository variable
+`NPM_TRUSTED_PUBLISHING` to `true`. Without either, it does everything else and says so in its summary. To publish a
+release that was made before then, run the workflow from the Actions tab with the release's tag.
+
 ## Trying things against GitHub
 
 Parts of this plugin change things on GitHub: they comment, review, open issues and pull requests, and merge. Try

@@ -1,7 +1,24 @@
 {
   "name": "opencode-github-app",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "The GitHub Copilot app experience for OpenCode: My Work, issues and PRs, reviews, CI, and Agent Merge.",
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "github",
+    "pull-requests",
+    "code-review",
+    "copilot"
+  ],
+  "homepage": "https://github.com/minulo/opencode-github-app#readme",
+  "bugs": {
+    "url": "https://github.com/minulo/opencode-github-app/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/minulo/opencode-github-app.git"
+  },
+  "author": "minulo (https://github.com/minulo)",
   "type": "module",
   "license": "MIT",
   "engines": {
@@ -25,7 +42,8 @@
     "build": "vite build",
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "vitest run",
-    "lint:docs": "markdownlint-cli2"
+    "lint:docs": "markdownlint-cli2",
+    "prepublishOnly": "npm run build"
   },
   "dependencies": {
     "@opencode/plugin": "2.4.1"
@@ -48,5 +66,8 @@
     "vite": "7.3.7",
     "vite-plugin-solid": "2.11.10",
     "vitest": "5.1.2"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }
