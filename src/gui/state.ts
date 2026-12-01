@@ -20,7 +20,7 @@ import { branchKey, itemKey } from "../shared/types"
 import { AGENT_MERGE_LABELS } from "../shared/format"
 import { resilient } from "../shared/resilient"
 import type { ListView } from "./model"
-import { back, canBack, canForward, current as currentRoute, decode, encode, forward, replace, visit, type History, type Route } from "./nav"
+import { back, canBack, canForward, current as currentRoute, decode, encode, forward, HOME, replace, visit, type History, type Route } from "./nav"
 import { keep, kept, remember, remembered } from "./remember"
 import type { definition } from "./definition"
 
@@ -353,18 +353,51 @@ export function createState(ctx: Ctx) {
     },
   )
 
-  /** Where the panel is, and where it has been: one history for the window, whichever session is on screen. */
-  const [history, setHistory] = createSignal<History>(decode(kept("gha.nav")))
+  /**
+   * Where the panel is, and where it has been, for each session: switching sessions switches pages, as the Copilot app
+   * does. With no session on screen, in the dialog, the window has a history of its own.
+   */
+  const navKey = () => ctx.sessions.current()?.id ?? "window"
+  const [histories, setHistories] = createSignal<Record<string, History>>({})
+
+  /** Where a session's panel starts: its branch's pull request, else what it was started from, else its repository. */
+  const homeOf = (key: string): Route => {
+    const entry = sessions().find((session) => session.id === key)
+    if (!entry?.repo) return HOME
+    const pull = entry.branch ? branchPulls()[branchKey(entry.repo, entry.branch)] : undefined
+    if (pull) return { page: "pull", repo: pull.repo, number: pull.number }
+    if (entry.item) return { page: entry.item.kind === "issue" ? "issue" : "pull", repo: entry.repo, number: entry.item.number }
+    return { page: "repo", repo: entry.repo }
+  }
+
+  /** Histories read back from the window's storage, read once each. */
+  const restored = new Map<string, History | undefined>()
+  /** A session's history: the one it has, else the one kept with the window, else a fresh one at its own page. */
+  const historyOf = (key: string): History => {
+    const known = histories()[key]
+    if (known) return known
+    if (!restored.has(key)) {
+      const saved = kept(`gha.nav:${key}`)
+      restored.set(key, saved ? decode(saved) : undefined)
+    }
+    return restored.get(key) ?? { entries: [homeOf(key)], index: 0 }
+  }
+
   /** Every move is written down, so a panel that is set up again opens where it was. */
-  const move = (step: (value: History) => History) => keep("gha.nav", encode(setHistory(step)))
+  const moveIn = (key: string, step: (value: History) => History) => {
+    const next = step(historyOf(key))
+    setHistories((all) => ({ ...all, [key]: next }))
+    keep(`gha.nav:${key}`, encode(next))
+  }
+  const move = (step: (value: History) => History) => moveIn(navKey(), step)
   const nav = {
-    route: () => currentRoute(history()),
+    route: () => currentRoute(historyOf(navKey())),
     go: (route: Route) => move((value) => visit(value, route)),
     replace: (route: Route) => move((value) => replace(value, route)),
     back: () => move(back),
     forward: () => move(forward),
-    canBack: () => canBack(history()),
-    canForward: () => canForward(history()),
+    canBack: () => canBack(historyOf(navKey())),
+    canForward: () => canForward(historyOf(navKey())),
   }
 
   /** What the home page shows. It lives here so it is the same when the page comes back, in this session or another. */
@@ -479,6 +512,8 @@ export function createState(ctx: Ctx) {
     fillComposer,
     openTab,
     nav,
+    /** Goes to a page in another session's panel, without leaving the one on screen. */
+    goIn: (sessionID: string, route: Route) => moveIn(sessionID, (value) => visit(value, route)),
     hub,
     setHub,
     pages,

@@ -487,6 +487,86 @@ describe("an issue's page", () => {
   })
 })
 
+describe("each session keeps its own page", () => {
+  const entries = [
+    { id: "ses_1", title: "Retry uploads", directory: "/work/retry-upload", repo: "acme/app", branch: "retry-upload", status: "idle", worktree: true, createdAt: 1, updatedAt: 5 },
+    { id: "ses_issue", title: "Fix #3", directory: "/work/issue-3", repo: "acme/app", branch: "issue-3-uploads", status: "idle", worktree: true, createdAt: 1, updatedAt: 4, item: { kind: "issue", number: 3 } },
+    { id: "ses_repo", title: "Spike", directory: "/work/spike", repo: "acme/app", branch: "spike", status: "idle", worktree: true, createdAt: 1, updatedAt: 3 },
+    { id: "ses_chat", title: "What does the limiter do?", directory: "/home/m", status: "idle", worktree: false, createdAt: 1, updatedAt: 2 },
+  ]
+  const found = {
+    "acme/app\nretry-upload": { repo: "acme/app", number: 7, title: "Retry the upload when the connection drops", url: "https://github.com/acme/app/pull/7", state: "OPEN", isDraft: false, checks: "failure" },
+  }
+  const more = { sessions: () => ({ sessions: entries }), sessionPulls: () => ({ pulls: found }), inbox: () => ({ viewer: "mona", reviewRequests: [], pulls: [], issues: [], links: {}, fetchedAt: 0 }) }
+
+  test("a session opens on the pull request of its branch, else what it was started from, else its repository", async () => {
+    const { state, route } = mount(undefined, more)
+    await until(() => state.sessions().length === 4)
+
+    await until(() => state.nav.route().page === "pull")
+    expect(state.nav.route()).toEqual(PULL)
+    route("ses_issue")
+    expect(state.nav.route()).toEqual(ISSUE)
+    route("ses_repo")
+    expect(state.nav.route()).toEqual(REPO)
+    route("ses_chat")
+    expect(state.nav.route()).toEqual({ page: "home" })
+  })
+
+  test("two sessions keep their own pages and their own way back", async () => {
+    const { state, route } = mount(undefined, more)
+    await until(() => state.sessions().length === 4)
+    route("ses_chat")
+    state.nav.go({ page: "issue", repo: "acme/app", number: 3 })
+    state.nav.go(REPO)
+
+    route("ses_repo")
+    state.nav.go(PULL)
+    route("ses_chat")
+
+    expect(state.nav.route()).toEqual(REPO)
+    state.nav.back()
+    expect(state.nav.route()).toEqual(ISSUE)
+    route("ses_repo")
+    expect(state.nav.route()).toEqual(PULL)
+    state.nav.back()
+    expect(state.nav.route()).toEqual(REPO)
+  })
+
+  test("another session's page can be set without leaving the one on screen", async () => {
+    const { state, route } = mount(undefined, more)
+    await until(() => state.sessions().length === 4)
+    route("ses_chat")
+
+    state.goIn("ses_repo", ISSUE)
+
+    expect(state.nav.route()).toEqual({ page: "home" })
+    route("ses_repo")
+    expect(state.nav.route()).toEqual(ISSUE)
+    state.nav.back()
+    expect(state.nav.route()).toEqual(REPO)
+  })
+
+  test("a session's page is still there after the panel is set up again", async () => {
+    const first = mount(undefined, more)
+    await until(() => first.state.sessions().length === 4)
+    first.route("ses_chat")
+    first.state.nav.go(ISSUE)
+    dispose?.()
+    document.body.replaceChildren()
+
+    const second = mount(undefined, more)
+    await until(() => second.state.sessions().length === 4)
+    second.route("ses_repo")
+    expect(second.state.nav.route()).toEqual(REPO)
+    second.route("ses_chat")
+
+    expect(second.state.nav.route()).toEqual(ISSUE)
+    second.state.nav.back()
+    expect(second.state.nav.route()).toEqual({ page: "home" })
+  })
+})
+
 describe("links in what people wrote", () => {
   const link = async (container: HTMLElement, label: string) => until(() => [...container.querySelectorAll<HTMLAnchorElement>(".gha-markdown a")].find((anchor) => anchor.textContent === label))
   // jsdom has no pages to go to: a click nothing handled must end here.
