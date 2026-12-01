@@ -140,6 +140,8 @@ export function createState(ctx: Ctx) {
       .then((value) => {
         setRepositories(value)
         setRepositoriesError(undefined)
+        // The catalog says which branch is each repository's default: sessions on it are looked up no more.
+        void loadBranchPulls()
       })
       .catch((error) => {
         setRepositoriesError(errorMessage(error))

@@ -170,6 +170,39 @@ describe("the session list", () => {
     expect(row("Spike")!.querySelector(".gha-pull-chip")).toBeNull()
   })
 
+  test("a session on its repository's default branch, on no branch, or in no repository gets no pull request", async () => {
+    const sessions = [
+      entry("ses_main", { title: "On main", repo: "acme/app", branch: "main", updatedAt: 9 }),
+      entry("ses_trunk", { title: "On trunk", repo: "acme/site", branch: "trunk", updatedAt: 8 }),
+      entry("ses_none", { title: "No branch", repo: "acme/app", updatedAt: 7 }),
+      entry("ses_chat2", { title: "A chat", updatedAt: 6 }),
+      entry("ses_feature", { title: "Feature", repo: "acme/app", branch: "feature", updatedAt: 5 }),
+    ]
+    // GitHub has a pull request for every branch it is asked about, including someone's from their fork's trunk.
+    const any = (input: { heads: Array<{ repo: string; branch: string }> }) => ({
+      pulls: Object.fromEntries(
+        input.heads.map((head, index) => [
+          `${head.repo}\n${head.branch}`,
+          { repo: head.repo, number: 100 + index, title: head.branch, url: "", state: "OPEN", isDraft: false, checks: "none" },
+        ]),
+      ),
+    })
+    const catalog = { ...repositories, repos: [repo("acme/app", { defaultBranch: "main" }), repo("acme/site", { defaultBranch: "trunk" })] }
+    // The catalog answers after the sessions, as it can in the app.
+    const later = () => new Promise((resolve) => setTimeout(() => resolve(catalog), 100))
+    const { row, called } = mount({ handlers: { ...(server(sessions) as Record<string, Handler>), sessionPulls: any as Handler, repositories: later } })
+
+    await until(() => row("Feature")?.querySelector(".gha-pull-chip"))
+    await until(() => called("repositories").length && !row("On trunk")?.querySelector(".gha-pull-chip"))
+    await new Promise((resolve) => setTimeout(resolve, 150))
+
+    expect(row("On trunk")!.querySelector(".gha-pull-chip")).toBeNull()
+    for (const title of ["On main", "No branch", "A chat"]) expect(row(title)!.querySelector(".gha-pull-chip")).toBeNull()
+    const asked = called("sessionPulls").flatMap((input) => (input as { heads: Array<{ branch: string }> }).heads.map((head) => head.branch))
+    expect(asked).not.toContain("main")
+    expect(asked).toContain("feature")
+  })
+
   test("what the app knows right now comes first: an approval or a question shows at once", async () => {
     const { row, glyph, setLive } = mount({ live: { running: [], approval: ["ses_failed"], question: ["ses_chat"] }, route: "ses_done" })
     await until(() => row("Spike"))
