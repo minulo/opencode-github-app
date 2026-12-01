@@ -253,7 +253,10 @@ export type Settings = {
   mergeMethod: MergeMethod
   maxAttempts: number
   deleteBranch: boolean
+  /** Repositories you added to the list. */
   pinned: string[]
+  /** Repositories you removed from the list: their sessions stay out of it until you add them again. */
+  removed: string[]
   views: SavedView[]
 }
 
@@ -282,6 +285,8 @@ export type StartResult = {
   prompt: string
   sessionID?: string
   reused: boolean
+  /** The repository the session works in. */
+  repo?: string
 }
 
 export type PromptIntent = "fix-checks" | "address-feedback" | "review" | "continue" | "fix-thread"

@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest"
 import { sessionState, sessionTree } from "../src/gui/model"
-import type { PullSummary, RepoEntry, SessionEntry } from "../src/shared/types"
+import type { BranchPull, RepoEntry, SessionEntry } from "../src/shared/types"
 
 function session(id: string, fields: Partial<SessionEntry> = {}): SessionEntry {
   return {
@@ -30,28 +30,20 @@ function repo(name: string, fields: Partial<RepoEntry> = {}): RepoEntry {
   }
 }
 
-function pull(repoName: string, number: number, headRef: string): PullSummary {
+function pull(repoName: string, number: number, fields: Partial<BranchPull> = {}): BranchPull {
   return {
-    kind: "pull",
     repo: repoName,
     number,
     title: `Pull ${number}`,
     url: `https://github.com/${repoName}/pull/${number}`,
-    author: "octocat",
-    isDraft: false,
     state: "OPEN",
-    headRef,
-    baseRef: "main",
-    updatedAt: "2026-11-29T00:00:00Z",
+    isDraft: false,
     checks: "success",
-    reviewDecision: null,
-    additions: 1,
-    deletions: 0,
-    comments: 0,
+    ...fields,
   }
 }
 
-const none = { sessions: [] as SessionEntry[], repos: [] as RepoEntry[], pulls: [] as PullSummary[] }
+const none = { sessions: [] as SessionEntry[], repos: [] as RepoEntry[] }
 
 describe("sessionTree", () => {
   test("sessions outside any repository are chats, newest first", () => {
@@ -89,35 +81,63 @@ describe("sessionTree", () => {
     expect(tree.folders).toEqual([{ repo: "someone/else", entry: undefined, sessions: [session("x", { repo: "someone/else" })] }])
   })
 
-  test("a pinned repository without sessions is an empty folder, after the ones with sessions", () => {
+  test("a repository you added is a folder even without sessions, after the ones with sessions", () => {
     const tree = sessionTree({
       ...none,
-      repos: [repo("a/pinned", { pinned: true }), repo("a/busy")],
+      repos: [repo("a/added"), repo("a/busy"), repo("a/pinned-before", { pinned: true })],
+      added: ["a/added"],
       sessions: [session("b", { repo: "a/busy" })],
     })
 
     expect(tree.folders.map((folder) => [folder.repo, folder.sessions.length])).toEqual([
       ["a/busy", 1],
-      ["a/pinned", 0],
+      ["a/added", 0],
+      ["a/pinned-before", 0],
     ])
   })
 
-  test("cloned repositories without sessions are kept apart, and ones that aren't cloned are left out", () => {
+  test("repositories you haven't added and that have no sessions are offered by Add repository, cloned ones first", () => {
     const tree = sessionTree({
       ...none,
-      repos: [repo("a/busy"), repo("a/idle"), repo("a/remote", { local: undefined, sources: ["contributed"] })],
+      repos: [repo("a/remote", { local: undefined, sources: ["contributed"] }), repo("a/busy"), repo("a/idle")],
       sessions: [session("b", { repo: "a/busy" })],
     })
 
     expect(tree.folders.map((folder) => folder.repo)).toEqual(["a/busy"])
-    expect(tree.more.map((entry) => entry.repo)).toEqual(["a/idle"])
+    expect(tree.available.map((entry) => entry.repo)).toEqual(["a/idle", "a/remote"])
   })
 
-  test("a session on the branch of one of your open pull requests carries that pull request", () => {
+  test("a removed repository leaves the list with its sessions, and Add repository offers it again", () => {
+    const tree = sessionTree({
+      ...none,
+      repos: [repo("a/gone", { pinned: true }), repo("a/kept")],
+      added: ["a/gone"],
+      removed: ["a/gone"],
+      sessions: [session("g", { repo: "a/gone" }), session("k", { repo: "a/kept" }), session("chat")],
+    })
+
+    expect(tree.folders.map((folder) => folder.repo)).toEqual(["a/kept"])
+    expect(tree.available.map((entry) => entry.repo)).toEqual(["a/gone"])
+    expect(tree.chats.map((entry) => entry.id)).toEqual(["chat"])
+  })
+
+  test("the session on screen stays listed when its repository was removed, alone in its folder", () => {
+    const tree = sessionTree({
+      ...none,
+      repos: [repo("a/gone")],
+      removed: ["a/gone"],
+      sessions: [session("here", { repo: "a/gone" }), session("other", { repo: "a/gone" })],
+      current: "here",
+    })
+
+    expect(tree.folders.map((folder) => [folder.repo, folder.sessions.map((entry) => entry.id)])).toEqual([["a/gone", ["here"]]])
+  })
+
+  test("a session carries the pull request of its branch, whatever its state", () => {
     const tree = sessionTree({
       ...none,
       repos: [repo("a/app")],
-      pulls: [pull("a/app", 7, "fix/login"), pull("a/other", 8, "fix/login")],
+      pulls: { "a/app\nfix/login": pull("a/app", 7, { state: "MERGED" }), "a/other\nfix/login": pull("a/other", 8) },
       sessions: [
         session("with", { repo: "a/app", branch: "fix/login" }),
         session("without", { repo: "a/app", branch: "main" }),
@@ -125,7 +145,7 @@ describe("sessionTree", () => {
     })
 
     const [first, second] = tree.folders[0].sessions
-    expect([first.id, first.pull?.number]).toEqual(["with", 7])
+    expect([first.id, first.pull?.number, first.pull?.state]).toEqual(["with", 7, "MERGED"])
     expect([second.id, second.pull]).toEqual(["without", undefined])
   })
 
@@ -138,7 +158,7 @@ describe("sessionTree", () => {
     })
 
     expect(tree.folders.map((folder) => [folder.repo, folder.sessions.map((entry) => entry.id)])).toEqual([["canonical/rockcraft", ["r"]]])
-    expect(tree.more.map((entry) => entry.repo)).toEqual(["canonical/rocks-toolbox"])
+    expect(tree.available.map((entry) => entry.repo)).toEqual(["canonical/rocks-toolbox"])
   })
 
   test("the filter keeps only the matching sessions of a repository whose name doesn't match", () => {

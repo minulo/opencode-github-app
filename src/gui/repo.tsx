@@ -4,7 +4,7 @@ import { errorMessage } from "../rpc"
 import type { RepoEntry } from "../shared/types"
 import { itemKey } from "../shared/types"
 import type { definition } from "./definition"
-import { newIssue, newSession, pinRepo } from "./actions"
+import { listRepo, newIssue, newSession } from "./actions"
 import type { ListView } from "./model"
 import type { RepoTab } from "./nav"
 import { SessionRow } from "./hub"
@@ -135,8 +135,8 @@ export function RepoView(props: { repo: string; tab?: RepoTab; onTab: (tab: Repo
           <ui.Button size="small" icon="plus-small" onClick={() => newIssue(ctx, props.repo)}>
             New issue
           </ui.Button>
-          <ui.Button size="small" variant="ghost" icon="check" onClick={() => void pinRepo(ctx, props.repo, !entry()?.pinned)}>
-            {entry()?.pinned ? "Unpin" : "Pin"}
+          <ui.Button size="small" variant="ghost" icon="check" onClick={() => void listRepo(ctx, props.repo, !state.inList(props.repo))}>
+            {state.inList(props.repo) ? "Remove from list" : "Add to list"}
           </ui.Button>
           <ui.Button size="small" variant="ghost" icon="square-arrow-top-right" onClick={() => ctx.system.openExternal(url())}>
             GitHub

@@ -1,9 +1,10 @@
-import { createSignal, onCleanup } from "solid-js"
+import { createMemo, createSignal, onCleanup } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
 import { createKeyed, type Plugin, type SessionRef } from "@opencode/plugin/gui"
 import { GitHubApp, errorMessage } from "../rpc"
 import type {
   AgentMergeJob,
+  BranchPull,
   BranchStatus,
   Inbox,
   Item,
@@ -15,7 +16,7 @@ import type {
   SessionLink,
   Settings,
 } from "../shared/types"
-import { itemKey } from "../shared/types"
+import { branchKey, itemKey } from "../shared/types"
 import { AGENT_MERGE_LABELS } from "../shared/format"
 import { resilient } from "../shared/resilient"
 import type { ListView } from "./model"
@@ -174,6 +175,41 @@ export function createState(ctx: Ctx) {
   const [sessionsLoading, setSessionsLoading] = createSignal(false)
   let sessionsRequest: Promise<void> | undefined
 
+  /** The newest pull request of each session's branch, by `repo\nbranch`, from the server's lookup. */
+  const [found, setFound] = createStore<Record<string, BranchPull>>({})
+  /**
+   * The pull request of each session's branch: your open pull requests from the inbox while the lookup has not
+   * answered, and what the lookup found, in any state, once it has.
+   */
+  const branchPulls = createMemo(() => {
+    const pulls: Record<string, BranchPull> = {}
+    for (const pull of inbox()?.pulls ?? [])
+      pulls[branchKey(pull.repo, pull.headRef)] = {
+        repo: pull.repo,
+        number: pull.number,
+        title: pull.title,
+        url: pull.url,
+        state: pull.state,
+        isDraft: pull.isDraft,
+        checks: pull.checks,
+      }
+    return { ...pulls, ...found }
+  })
+
+  /** Looks up the pull request of every session's branch, except a repository's default branch. */
+  const loadBranchPulls = (refresh = false) => {
+    const defaults = new Map((repositories()?.repos ?? []).map((entry) => [entry.repo, entry.defaultBranch]))
+    const heads = sessions()
+      .filter((session) => session.repo && session.branch)
+      .map((session) => ({ repo: session.repo!, branch: session.branch! }))
+      .filter((head) => head.branch !== (defaults.get(head.repo) ?? "main") && head.branch !== "master")
+    if (!heads.length) return Promise.resolve()
+    return gh()
+      .sessionPulls({ heads, refresh })
+      .then((value) => setFound(reconcile(value.pulls)))
+      .catch(() => undefined)
+  }
+
   const loadSessions = (refresh = false) => {
     if (sessionsRequest && !refresh) return sessionsRequest
     setSessionsLoading(true)
@@ -181,6 +217,7 @@ export function createState(ctx: Ctx) {
       .sessions({})
       .then((value) => {
         setSessions(value.sessions)
+        void loadBranchPulls()
       })
       .catch(() => undefined)
       .finally(() => {
@@ -422,7 +459,17 @@ export function createState(ctx: Ctx) {
     jobs,
     loadJobs,
     settings,
+    setSettings,
     loadSettings,
+    branchPulls,
+    loadBranchPulls,
+    /** Whether a repository is in the list: added, or with sessions, and not removed. */
+    inList: (repo: string) => {
+      // Settings from a server part older than the panel may lack the lists.
+      const value = settings()
+      if (value?.removed?.includes(repo)) return false
+      return !!value?.pinned?.includes(repo) || sessions().some((session) => session.repo === repo)
+    },
     versions,
     bump,
     titles,

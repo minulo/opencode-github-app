@@ -5,7 +5,7 @@ import type { GhStatus, GitHubNotification, Item, RepoEntry } from "../shared/ty
 import { itemKey } from "../shared/types"
 import { relativeTime, repoName } from "../shared/format"
 import type { definition } from "./definition"
-import { newIssue, newSession, pinRepo } from "./actions"
+import { listRepo, newIssue, newSession } from "./actions"
 import { ISSUE_VIEWS, PULL_VIEWS, sessionTree, type Folder, type ListView, type SessionNode } from "./model"
 import { NavArrows } from "./navbar"
 import { remember } from "./remember"
@@ -32,9 +32,9 @@ function RepoRow(props: { repo: RepoEntry; onOpen: () => void; onSession: () => 
     { label: "New session", icon: "new-session" as const, onSelect: props.onSession },
     { type: "separator" as const },
     {
-      label: props.repo.pinned ? "Unpin from the top" : "Pin to the top",
+      label: state.inList(props.repo.repo) ? "Remove from the list" : "Add to the list",
       icon: "check" as const,
-      onSelect: () => void pinRepo(ctx, props.repo.repo, !props.repo.pinned),
+      onSelect: () => void listRepo(ctx, props.repo.repo, !state.inList(props.repo.repo)),
     },
     {
       label: "Open on GitHub",
@@ -200,7 +200,7 @@ export function SessionRow(props: { session: SessionNode; showRepo?: boolean }) 
                 }}
               >
                 <ctx.ui.Icon name={pull().isDraft ? ctx.icons.draft : ctx.icons.pull} size="small" />#{pull().number}
-                <Chips item={pull()} />
+                <span class="gha-muted">{pull().state.toLowerCase()}</span>
               </span>
             )}
           </Show>
@@ -373,12 +373,16 @@ function SessionsView() {
     sessionTree({
       sessions: state.sessions(),
       repos: state.repositories()?.repos ?? [],
-      pulls: state.inbox()?.pulls ?? [],
+      added: state.settings()?.pinned,
+      removed: state.settings()?.removed,
+      pulls: state.branchPulls(),
+      current: ctx.sessions.current()?.id,
       filter: filter(),
     }),
   )
+  const cloned = createMemo(() => tree().available.filter((entry) => entry.local))
   const showMore = () => more() || !!filter().trim()
-  const empty = () => !tree().chats.length && !tree().folders.length && !tree().more.length && !state.repoResults()
+  const empty = () => !tree().chats.length && !tree().folders.length && !cloned().length && !state.repoResults()
 
   return (
     <>
@@ -434,7 +438,7 @@ function SessionsView() {
           </section>
         </Show>
         <For each={tree().folders}>{(entry) => <FolderSection folder={entry} onOpen={setSelected} />}</For>
-        <Show when={tree().more.length > 0}>
+        <Show when={cloned().length > 0}>
           <section class="gha-section">
             <button
               class="gha-section-header"
@@ -446,11 +450,11 @@ function SessionsView() {
             >
               <ui.Icon name={showMore() ? "chevron-down" : "chevron-right"} size="small" />
               <span class="gha-section-title">More repositories on this computer</span>
-              <span class="gha-count">{tree().more.length}</span>
+              <span class="gha-count">{cloned().length}</span>
             </button>
             <Show when={showMore()}>
               <div class="gha-list">
-                <For each={tree().more}>
+                <For each={cloned()}>
                   {(repo) => <RepoRow repo={repo} onOpen={() => setSelected(repo)} onSession={() => newSession(ctx, repo.repo)} />}
                 </For>
               </div>

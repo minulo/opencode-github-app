@@ -74,6 +74,7 @@ const handlers = {
     maxAttempts: 5,
     deleteBranch: true,
     pinned: [],
+    removed: [],
     views: [],
   }),
   agentMergeJobs: () => ({ jobs: [] }),

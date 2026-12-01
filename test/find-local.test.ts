@@ -40,6 +40,7 @@ function settings(): Settings {
     maxAttempts: 5,
     deleteBranch: true,
     pinned: [],
+    removed: [],
     views: [],
   }
 }

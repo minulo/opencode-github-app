@@ -27,6 +27,7 @@ import * as timeline from "./server/timeline"
 import { AUTOPILOT_SYSTEM, feedbackPrompt, fixChecksPrompt, issuePrompt, openThreads, pullReviewPrompt, pullWorkPrompt } from "./server/prompts"
 import { clone, cloneTarget, currentBranch, expandHome, forgetScan, remotes, repoOf, slug } from "./server/repos"
 import { listed, toSessionEntry } from "./server/sessions"
+import { relist } from "./server/listing"
 import { allLinks, findLocal, getLink, liveLinks, prepareSession, rememberCheckout, setLink, start } from "./server/workspace"
 
 type Context = Plugin.Context
@@ -89,6 +90,7 @@ function defaults(options: Readonly<Record<string, unknown>>): Settings {
     maxAttempts: 5,
     deleteBranch: true,
     pinned: [],
+    removed: [],
     views: [],
   }
   return sanitize(base, options as Partial<Settings>)
@@ -104,7 +106,9 @@ function sanitize(base: Settings, patch: Partial<Settings>): Settings {
   if (patch.mergeMethod === "squash" || patch.mergeMethod === "merge" || patch.mergeMethod === "rebase") next.mergeMethod = patch.mergeMethod
   if (typeof patch.maxAttempts === "number" && patch.maxAttempts >= 1) next.maxAttempts = Math.round(patch.maxAttempts)
   if (typeof patch.deleteBranch === "boolean") next.deleteBranch = patch.deleteBranch
-  if (Array.isArray(patch.pinned)) next.pinned = [...new Set(patch.pinned.filter((repo) => typeof repo === "string" && /^[^/\s]+\/[^/\s]+$/.test(repo)))]
+  const repos = (list: unknown[]) => [...new Set(list.filter((repo): repo is string => typeof repo === "string" && /^[^/\s]+\/[^/\s]+$/.test(repo)))]
+  if (Array.isArray(patch.pinned)) next.pinned = repos(patch.pinned)
+  if (Array.isArray(patch.removed)) next.removed = repos(patch.removed)
   if (Array.isArray(patch.views))
     next.views = patch.views
       .filter((view) => view && typeof view.name === "string" && typeof view.query === "string" && (view.kind === "pull" || view.kind === "issue"))
@@ -127,9 +131,18 @@ async function saveSettings(ctx: Context, patch: Partial<Settings>) {
   await ctx.storage.set("settings", next as unknown as Json)
   shared.settings = next
   shared.repositories = undefined
-  forgetScan()
+  // Only where to look for checkouts makes the disk scan stale; the list of repositories does not.
+  if (patch.searchRoots || patch.cloneRoot) forgetScan()
   emit("changed", { scope: "settings" })
   return next
+}
+
+/** Adds a repository to the list or removes it. */
+async function listRepository(ctx: Context, repo: string, listed: boolean) {
+  const settings = await loadSettings(ctx)
+  const next = relist(settings, repo, listed)
+  if (next.pinned.join() === settings.pinned.join() && next.removed.join() === settings.removed.join()) return settings
+  return saveSettings(ctx, next)
 }
 
 /** Fills in the session of links whose session was started from a draft, and drops links to deleted worktrees. */
@@ -309,7 +322,7 @@ async function newSession(ctx: Context, input: NewSessionInput, settings: Settin
     sessionID = session.id
   }
   invalidate({ scope: "sessions", repo })
-  return { directory, branch: branch ?? base, title, prompt: input.prompt ?? "", sessionID, reused }
+  return { directory, branch: branch ?? base, title, prompt: input.prompt ?? "", sessionID, reused, repo }
 }
 
 async function branchStatus(directory: string, refresh?: boolean): Promise<BranchStatus> {
@@ -561,6 +574,7 @@ export default Plugin.define({
       start: async (input, context) =>
         guard(context, async () => {
           const result = await start(ctx, input, await loadSettings(ctx))
+          await listRepository(ctx, input.repo, true)
           invalidate({ scope: "inbox", repo: input.repo, number: input.number })
           return result
         }),
@@ -622,19 +636,21 @@ export default Plugin.define({
       newSession: async (input, context) =>
         guard(context, async () => {
           const result = await newSession(ctx, input, await loadSettings(ctx))
+          if (result.repo) await listRepository(ctx, result.repo, true)
           shared.repositories = undefined
           invalidate({ scope: "sessions", repo: input.repo, directory: result.directory })
           return result
         }),
-      pinRepo: async (input, context) =>
+      listRepo: async (input, context) => guard(context, () => listRepository(ctx, input.repo, input.listed)),
+      addFolder: async (input, context) =>
         guard(context, async () => {
-          const settings = await loadSettings(ctx)
-          const pinned = input.pinned
-            ? [...new Set([...settings.pinned, input.repo])]
-            : settings.pinned.filter((repo) => repo !== input.repo)
-          const next = await saveSettings(ctx, { pinned })
-          shared.repositories = undefined
-          return next
+          const root = (await gitOk(input.directory, ["rev-parse", "--show-toplevel"])) ?? input.directory
+          const found = await repoOf(root)
+          if (!found) throw new CommandError("This folder isn't a GitHub repository. A session in it is a chat.", "not_github")
+          await ctx.storage.set(`repo/${found.repo}`, root)
+          await listRepository(ctx, found.repo, true)
+          invalidate({ scope: "repos", repo: found.repo, directory: root })
+          return { repo: found.repo, directory: root }
         }),
       pullAction: async (input, context) =>
         guard(context, async () => {

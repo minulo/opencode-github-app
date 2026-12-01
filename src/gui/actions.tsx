@@ -357,13 +357,33 @@ export function newIssue(ctx: Ctx, repo?: string) {
   ctx.dialogs.open((dialog) => <NewIssueDialog repo={repo} close={dialog.close} />)
 }
 
-export async function pinRepo(ctx: Ctx, repo: string, pinned: boolean) {
+/**
+ * Adds a repository to the list, or removes it after asking. Removing hides its sessions with it; nothing is deleted,
+ * and Undo or adding it again brings everything back.
+ */
+export async function listRepo(ctx: Ctx, repo: string, listed: boolean) {
   const state = useState()
+  if (!listed) {
+    const count = state.sessions().filter((session) => session.repo === repo).length
+    const ok = await ctx.dialogs.confirm({
+      title: `Remove ${repo} from the list?`,
+      description: count
+        ? `Its ${count === 1 ? "session leaves" : `${count} sessions leave`} the list with it, and come${count === 1 ? "s" : ""} back when you add it again. Nothing is deleted: its files and sessions stay as they are.`
+        : "Nothing is deleted: its files stay where they are, and you can add it again from Add repository.",
+      confirm: "Remove",
+    })
+    if (!ok) return
+  }
   try {
-    await state.gh().pinRepo({ repo, pinned })
+    state.setSettings(await state.gh().listRepo({ repo, listed }))
     void state.loadRepositories(true)
+    ctx.toast.show({
+      variant: "success",
+      title: listed ? `Added ${repo} to the list` : `Removed ${repo} from the list`,
+      actions: listed ? [] : [{ label: "Undo", run: () => void listRepo(ctx, repo, true) }],
+    })
   } catch (error) {
-    ctx.toast.show({ variant: "error", title: pinned ? "Couldn't pin the repository" : "Couldn't unpin the repository", description: errorMessage(error) })
+    ctx.toast.show({ variant: "error", title: listed ? `Couldn't add ${repo}` : `Couldn't remove ${repo}`, description: errorMessage(error) })
   }
 }
 
