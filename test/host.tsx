@@ -192,9 +192,11 @@ export function host(handlers: Record<string, Handler>, options: { live?: Live }
     },
     // The side panel is kept per session, as the host keeps it.
     layout: {
-      open: (key: string, session: { id: string }, options?: unknown) => {
+      open: (key: string, session: { id: string }, options?: { tab?: string }) => {
         shown.push({ key, session: session.id, options })
-        setPanels(session.id, { tabs: [...new Set([...(panels[session.id]?.tabs ?? []), key])], visible: key })
+        // `append` adds the tab without selecting it, so what the pane shows stays.
+        const visible = options?.tab === "append" ? panels[session.id]?.visible : key
+        setPanels(session.id, { tabs: [...new Set([...(panels[session.id]?.tabs ?? []), key])], visible })
       },
       state: (key: string, session: { id: string }) =>
         panels[session.id]?.visible === key ? ("visible" as const) : panels[session.id]?.tabs.includes(key) ? ("open" as const) : ("closed" as const),
@@ -202,6 +204,8 @@ export function host(handlers: Record<string, Handler>, options: { live?: Live }
       hide: (key: string, session: { id: string }) => {
         if (panels[session.id]?.visible === key) setPanels(session.id, "visible", undefined)
       },
+      // The side region is open while it shows a tab, ours or another plugin's.
+      side: { opened: (session: { id: string }) => panels[session.id]?.visible !== undefined },
       draft: (input: unknown) => void drafts.push(input),
     },
     dialogs: {

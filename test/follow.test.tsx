@@ -87,6 +87,39 @@ describe("the GitHub panel when the session on screen changes", () => {
     expect(fake.shown.map((entry) => entry.key)).toEqual(["github-app:pr/acme/app/7"])
   })
 
+  test("a session that shows another panel's tab keeps it on screen, with GitHub added to its strip", async () => {
+    const fake = mount()
+    fake.route("ses_2")
+    fake.ctx.layout.open("browser:page", { id: "ses_2" })
+    fake.route("ses_1")
+    fake.ctx.layout.open("github-app:work", { id: "ses_1" })
+    await settle()
+    fake.shown.length = 0
+
+    fake.route("ses_2")
+    await settle()
+
+    expect(fake.shown).toEqual([{ key: "github-app:work", session: "ses_2", options: { tab: "append" } }])
+    expect(fake.ctx.layout.state("browser:page", { id: "ses_2" })).toBe("visible")
+  })
+
+  test("a session that shows another panel's tab and already has GitHub in its strip is left as it is", async () => {
+    const fake = mount()
+    fake.route("ses_2")
+    fake.ctx.layout.open("github-app:work", { id: "ses_2" })
+    fake.ctx.layout.open("browser:page", { id: "ses_2" })
+    fake.route("ses_1")
+    fake.ctx.layout.open("github-app:work", { id: "ses_1" })
+    await settle()
+    fake.shown.length = 0
+
+    fake.route("ses_2")
+    await settle()
+
+    expect(fake.shown).toEqual([])
+    expect(fake.ctx.layout.state("browser:page", { id: "ses_2" })).toBe("visible")
+  })
+
   test("a session that already shows the panel is left as it is", async () => {
     const fake = mount()
     fake.route("ses_2")
