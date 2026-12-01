@@ -605,6 +605,22 @@ describe("what an agent's tools do to the panel", () => {
   })
 })
 
+describe("a prepared session opened long after the agent prepared it", () => {
+  afterEach(() => vi.useRealTimers())
+
+  test("still gets its prompt, however long it waited", () => {
+    vi.useFakeTimers()
+    const { emit, route, composed, toasts } = mount()
+
+    emit("prepared", { sessionID: "ses_new", title: "#3 Uploads give up too early", prompt: "Work on acme/app#3", route: ISSUE })
+    vi.advanceTimersByTime(10 * 60_000)
+    route("ses_new")
+
+    expect(composed.ses_new).toBe("Work on acme/app#3")
+    expect(toasts.map((shown) => shown.title)).not.toContain("Couldn't fill in the prompt")
+  })
+})
+
 describe("links in what people wrote", () => {
   const link = async (container: HTMLElement, label: string) => until(() => [...container.querySelectorAll<HTMLAnchorElement>(".gha-markdown a")].find((anchor) => anchor.textContent === label))
   // jsdom has no pages to go to: a click nothing handled must end here.

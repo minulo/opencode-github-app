@@ -1,7 +1,8 @@
 {
   // Every Markdown file in the repository, and nothing that is installed or built.
   "globs": ["**/*.md"],
-  "ignores": ["node_modules", "dist"],
+  // .superpowers holds git-ignored working notes from planning and executing a change.
+  "ignores": ["node_modules", "dist", ".superpowers"],
   "config": {
     // Prose is wrapped by the editor, and tables and links can't be.
     "MD013": false

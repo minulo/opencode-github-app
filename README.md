@@ -7,10 +7,20 @@ It works in the OpenCode desktop app and in the terminal UI, and talks to GitHub
 
 ## Features
 
-- **GitHub panel**: a tab in the session's side panel, laid out like the Copilot app's sidebar.
-  - **Sessions**: chats, then every repository with its sessions under it. A session on the branch of one of your open
-    pull requests shows that pull request. Repositories you have cloned but not used yet are one click away, and the
-    filter also searches GitHub for repositories to clone.
+- **GitHub panel**: a tab in the session's side panel, laid out like the Copilot app: the session list beside the
+  GitHub page (desktop, while the panel's inner sidebar is open; **Show sessions** and **Hide sessions** toggle it,
+  and its edge drags). On a narrow window, in the dialog, and with the inner sidebar closed, the list is the home
+  page's **Sessions** tab instead.
+  - **Sessions**: chats, then each repository in the list with its sessions under it. Every row shows what its agent is
+    doing (working, needs your approval, asked you a question, failed, finished while you were away, idle) and its
+    branch's pull request with its state and checks; the chip opens that session on its pull request.
+  - **Each session keeps its own page**: switching sessions switches the panel, as in the Copilot app. A session opens
+    on its branch's pull request, else the issue or pull request it was started from, else its repository.
+  - **Your list**: it holds the repositories you added and the ones with sessions. **Add repository** offers a folder on
+    this computer, the repositories found on disk and on GitHub, and a search of GitHub. **Remove from the list** hides
+    a repository and its sessions until you add it again; nothing is deleted.
+  - **Archive** a session from its row, with **Undo** in the toast; **Archived sessions** lists them with **Restore**.
+  - **New chat** starts a conversation in no repository, in the Chats folder (`~/OpenCode Chats` unless you change it).
   - **Pull requests**: Authored by me, Assigned to me, Involves me, and Review requests, with check status and review
     state, plus a GitHub search.
   - **Issues**: Assigned to me, Created by me, Mentioning me, and Done, with **New issue** and a GitHub search.
@@ -34,6 +44,12 @@ It works in the OpenCode desktop app and in the terminal UI, and talks to GitHub
   Issues get a new branch (`issue-<number>-<title>`); pull requests check out their head branch with `gh pr checkout`.
   The first prompt carries the issue or PR context: description, discussion, unresolved review threads, and failing
   checks. Repositories you don't have locally are cloned on request.
+- **Nothing runs until you press Send**: a new session, from an issue, a pull request or **New session**, opens with its
+  prompt in the message box. The terminal, which can't fill its message box, asks before sending.
+- **Agent tools**: agents in every session can list the repositories and sessions (with their states and pull
+  requests), add or remove a repository, archive or restore a session, prepare a session, and show a page in the
+  panel beside them. Every change asks first through OpenCode's approval prompt, where you can allow it always; a
+  prepared session waits for you to send its prompt. No tool deletes a session, a worktree or a clone.
 - **Session modes**: Interactive (`build`), Plan (`plan`), or Autopilot, an agent this plugin adds that works on its own
   until the task is done.
 - **Pull request review**: a diff of every file with existing review comments inline, checks, and conversation. On
@@ -91,8 +107,8 @@ runs on a pull request. [CONTRIBUTING.md](CONTRIBUTING.md) has the whole path fr
 - **Side panel tabs**: the GitHub tab is pinned first in every session. Pull requests and issues open inside it;
   **Open in a tab of its own** in a page's menu puts one beside it instead.
 - **Links**: a github.com link to a pull request or issue that OpenCode hands to the plugin opens in the panel.
-- **Settings → GitHub**: session mode, branch prefix, where to look for clones, where to clone, and Agent Merge
-  defaults.
+- **Settings → GitHub**: session mode, branch prefix, the Chats folder, where to look for clones, where to clone, Agent
+  Merge defaults, and the agent tools with what each may do.
 
 ## Commands
 
@@ -130,6 +146,7 @@ Optional, in the plugin's entry in `opencode.jsonc`:
         "gh": "/opt/homebrew/bin/gh",
         "searchRoots": ["~/code"],
         "cloneRoot": "~/code",
+        "chatsFolder": "~/OpenCode Chats",
         "branchPrefix": "issue-",
         "sessionAgent": "build",
         "mergeMethod": "squash",
@@ -148,13 +165,14 @@ Settings changed in **Settings → GitHub** take precedence over these defaults.
 
 ```text
 src/
-├── index.ts        Server part: RPC methods, slash commands, Autopilot agent, Agent Merge runner
+├── index.ts        Server part: RPC methods, slash commands, agent tools, Autopilot agent, Agent Merge runner
 ├── rpc.ts          Typed RPC contract shared by every part
-├── server/         gh and git, GitHub queries, worktrees, prompts, Agent Merge
+├── server/         gh and git, GitHub queries, worktrees, prompts, agent tools (tools.ts), Agent Merge
 ├── shared/         Types and formatting shared by the UIs
 ├── gui.tsx         Desktop entry (built to dist/gui-experimental.cjs)
-├── gui/            Desktop panel: shell.tsx shows one page at a time (hub, repo, pull, issue), nav.ts is its history,
-│                   conversation.ts orders a timeline as GitHub does; dialogs, composer pill, settings
+├── gui/            Desktop panel: frame.tsx puts sidebar.tsx (the session list) beside shell.tsx, which shows one
+│                   page at a time (hub, repo, pull, issue); nav.ts is each session's history, model.ts the list and
+│                   states, conversation.ts orders a timeline as GitHub does; dialogs, composer pill, settings
 ├── tui.tsx         Terminal entry
 └── tui/            Terminal pages, sidebar, session panel
 test/               Tests that need no running OpenCode: the logic, and the desktop views against a stand-in host (host.tsx)
@@ -167,7 +185,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). The code is under the [MIT License](LICE
 
 ## Limits
 
-- OpenCode plugins can't add a left sidebar or full pages, so the GitHub panel is a tab in the side region. The plugin
-  uses only the registries OpenCode documents and never reads or changes the app's own page structure.
+- OpenCode plugins can't add a left sidebar or full pages, so the GitHub panel is a tab in the side region, with the
+  session list in the panel's inner sidebar. The plugin uses only the registries OpenCode documents and never reads or
+  changes the app's own page structure.
 - The GUI plugin API is experimental and may change between OpenCode releases.
 - Cloud sessions and canvases from the Copilot app aren't part of this plugin.
