@@ -10,6 +10,7 @@ import type { RepoTab } from "./nav"
 import { SessionRow } from "./sidebar"
 import { useState } from "./state"
 import { ItemRow } from "./work"
+import { bounce } from "./bounce"
 
 type Filter = "open" | "closed"
 
@@ -196,7 +197,7 @@ export function RepoView(props: { repo: string; tab?: RepoTab; onTab: (tab: Repo
           }}
         />
       </div>
-      <div class="gha-scroll">
+      <div class="gha-scroll" ref={bounce}>
         <Show when={sessions().length > 0 && filter() === "open" && !query()}>
           <section class="gha-section">
             <div class="gha-section-header gha-section-header-static">

@@ -9,6 +9,7 @@ import { sessionState, sessionTree, type Folder, type LiveSession, type SessionN
 import { HOME, type Route } from "./nav"
 import { remember } from "./remember"
 import { SERVER, useState, type Ctx } from "./state"
+import { bounce } from "./bounce"
 
 /**
  * Where the host shows this render: the side region or a narrow screen, with the inner sidebar every side panel
@@ -484,7 +485,7 @@ export function Sidebar(props: { beside?: boolean }) {
           />
         </ui.Tooltip>
       </div>
-      <div class="gha-scroll">
+      <div class="gha-scroll" ref={bounce}>
         <Show when={!archived()} fallback={<ArchivedList />}>
           <Show when={props.beside}>
             <nav class="gha-sidebar-nav" aria-label="Lists">
@@ -690,7 +691,7 @@ function AddRepositoryDialog(props: { close: () => void }) {
             <ui.Loader size="small" />
           </Show>
         </div>
-        <div class="gha-add-repo-list">
+        <div class="gha-add-repo-list" ref={bounce}>
           <Group title="On this computer" repos={cloned()} />
           <Group title="On GitHub" repos={remote()} />
           <Group title="Found on GitHub" repos={found()} />

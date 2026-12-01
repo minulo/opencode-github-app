@@ -13,7 +13,9 @@ It works in the OpenCode desktop app and in the terminal UI, and talks to GitHub
   page's **Sessions** tab instead.
   - **Sessions**: chats, then each repository in the list with its sessions under it. Every row shows what its agent is
     doing (working, needs your approval, asked you a question, failed, finished while you were away, idle) and its
-    branch's pull request with its state and checks; the chip opens that session on its pull request.
+    branch's pull request with its state and checks; the chip opens that session on its pull request. A repository's
+    name, or the button on its row, opens the repository; the one on screen is highlighted. The chevron folds its
+    sessions away.
   - **Each session keeps its own page**: switching sessions switches the panel, as in the Copilot app. A session opens
     on its branch's pull request, else the issue or pull request it was started from, else its repository.
   - **Your list**: it holds the repositories you added and every repository you have had a session in, which stays
@@ -22,9 +24,10 @@ It works in the OpenCode desktop app and in the terminal UI, and talks to GitHub
     folder you choose on this computer is added at once. **Remove from the list** hides a repository and its sessions
     until you add it again; nothing is deleted.
   - **Archive** a session from its row, with **Undo** in the toast; **Archived sessions** lists them with **Restore**.
-  - **New chat** starts a conversation in no repository, in the Chats folder (`~/OpenCode Chats` unless you change it).
+  - **New chat**, the **+** on the Chats row, starts a conversation in no repository, in the Chats folder
+    (`~/OpenCode Chats` unless you change it).
   - **Pull requests**: Authored by me, Assigned to me, Involves me, and Review requests, with check status and review
-    state, plus a GitHub search.
+    state, labels, lines added and removed, and the faces of who worked on the branch, plus a GitHub search.
   - **Issues**: Assigned to me, Created by me, Mentioning me, and Done, with **New issue** and a GitHub search.
 - **Browse GitHub without leaving the panel** (desktop): repositories, pull requests and issues are pages of the
   panel, as they are pages of github.com. A trail (`GitHub / owner/repo / Pull requests / #12`) shows where you are,

@@ -13,6 +13,7 @@ import { pullTabId, useState } from "./state"
 import { keep, keptList } from "./remember"
 import { Comment, Incomplete, Showing, Timeline, type ThreadActions } from "./timeline"
 import { itemIcon, itemTone } from "./work"
+import { bounce } from "./bounce"
 
 const MERGE_STATE: Record<string, string> = {
   CLEAN: "Ready to merge",
@@ -753,7 +754,7 @@ export function PullView(props: { item: ItemRef; session?: MountedSession; tab?:
                 )}
               </For>
             </nav>
-            <div class="gha-scroll">
+            <div class="gha-scroll" ref={bounce}>
               <Switch>
                 <Match when={tab() === "conversation"}>
                   <ConversationView

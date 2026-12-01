@@ -12,6 +12,7 @@ import { remember } from "./remember"
 import { besideSessions, SessionsToggle, Sidebar, useFrame } from "./sidebar"
 import { useState } from "./state"
 import { ItemRow, JobRow } from "./work"
+import { bounce } from "./bounce"
 
 type HubView = "sessions" | "pulls" | "issues"
 
@@ -222,7 +223,7 @@ function ListsView(props: { kind: "pull" | "issue"; views: readonly ListView[]; 
           }}
         />
       </div>
-      <div class="gha-scroll">
+      <div class="gha-scroll" ref={bounce}>
         <Show when={jobs().length > 0}>
           <section class="gha-section">
             <div class="gha-section-header gha-section-header-static">

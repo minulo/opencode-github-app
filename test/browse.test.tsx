@@ -105,6 +105,20 @@ describe("going from page to page inside the panel", () => {
     expect(container.querySelector(".gha-page-hidden .gha-hub")).not.toBeNull()
   })
 
+  test("each page's list stretches past its ends and springs back", async () => {
+    for (const at of [undefined, PULL, ISSUE, REPO]) {
+      const { container } = mount(at)
+      const lists = () => [...container.querySelectorAll(".gha-page:not(.gha-page-hidden) .gha-scroll")]
+
+      await until(() => lists().length > 0)
+
+      expect(lists().every((list) => list.classList.contains("gha-bounce"))).toBe(true)
+      dispose?.()
+      dispose = undefined
+      document.body.replaceChildren()
+    }
+  })
+
   test("a row of a home list opens in place", async () => {
     const { state, container, text } = mount()
     state.setHub("view", "pulls")

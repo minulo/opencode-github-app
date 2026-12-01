@@ -356,6 +356,18 @@ describe("the session list", () => {
     input.dispatchEvent(new InputEvent("input", { bubbles: true }))
   }
 
+  test("the session list and the Add repository list stretch past their ends", async () => {
+    const { container, row, dialog } = mount()
+    await until(() => row("Retry uploads"))
+
+    expect(container.querySelector(".gha-scroll")!.classList.contains("gha-bounce")).toBe(true)
+
+    button(container, "Add repository")!.click()
+    const picker = await until(() => dialog("Add a repository"))
+
+    expect(picker.querySelector(".gha-add-repo-list")!.classList.contains("gha-bounce")).toBe(true)
+  })
+
   test("Add repository is a checklist of the repositories not in the list, cloned ones first, added together", async () => {
     const { container, row, called, dialog } = mount()
     await until(() => row("Retry uploads"))
