@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from "vitest"
 import { Frame } from "../src/gui/frame"
 import { Sidebar } from "../src/gui/sidebar"
 import { createState } from "../src/gui/state"
-import { relist } from "../src/server/listing"
+import { relist, relistAll } from "../src/server/listing"
 import type { BranchPull, RepoEntry, Repositories, SessionEntry, Settings } from "../src/shared/types"
 import { button, host, panelFrame, until, type Live } from "./host"
 
@@ -120,6 +120,7 @@ function server(all: SessionEntry[] = SESSIONS, archivedAtStart: string[] = []) 
       return {}
     },
     listRepo: (input: { repo: string; listed: boolean }) => (settings = { ...settings, ...relist(settings, input.repo, input.listed) }),
+    listRepos: (input: { repos: string[]; listed: boolean }) => (settings = { ...settings, ...relistAll(settings, input.repos, input.listed) }),
     addFolder: (input: { directory: string }) => ({ repo: "acme/tool", directory: input.directory }),
   }
 }
@@ -304,7 +305,18 @@ describe("the session list", () => {
     expect(row("What does the limiter do?")).toBeDefined()
   })
 
-  test("Add repository offers the repositories not in the list, cloned ones first, and adds the one chosen", async () => {
+  /** The checkbox of a repository in the Add repository checklist. */
+  const box = (picker: HTMLElement, repo: string) =>
+    [...picker.querySelectorAll<HTMLElement>(".gha-add-row")].find((element) => element.textContent?.includes(repo))?.querySelector<HTMLInputElement>('input[type="checkbox"]')
+  /** The checklist's Add button, whose label counts the repositories ticked. */
+  const adding = (picker: HTMLElement) => [...picker.querySelectorAll("button")].find((element) => element.textContent?.startsWith("Add "))
+  const filterTo = (picker: HTMLElement, text: string) => {
+    const input = picker.querySelector<HTMLInputElement>('input[aria-label="Filter repositories"]')!
+    input.value = text
+    input.dispatchEvent(new InputEvent("input", { bubbles: true }))
+  }
+
+  test("Add repository is a checklist of the repositories not in the list, cloned ones first, added together", async () => {
     const { container, row, called, dialog } = mount()
     await until(() => row("Retry uploads"))
 
@@ -317,31 +329,67 @@ describe("the session list", () => {
     expect([...picker.querySelectorAll(".gha-add-row .gha-row-title")].map((title) => title.textContent)).toEqual(["acme/site", "acme/docs"])
     // Without the desktop app there is no folder picker to offer.
     expect(button(picker, "Choose a folder…")).toBeUndefined()
-    const site = [...picker.querySelectorAll<HTMLElement>(".gha-add-row")].find((element) => element.textContent?.includes("acme/site"))!
-    button(site, "Add")!.click()
-    await until(() => called("listRepo").length === 1)
-    expect(called("listRepo")).toEqual([{ repo: "acme/site", listed: true }])
+    expect(adding(picker)!.textContent).toBe("Add repositories")
+    expect(adding(picker)!.disabled).toBe(true)
+
+    box(picker, "acme/site")!.click()
+    expect(adding(picker)!.textContent).toBe("Add 1 repository")
+    box(picker, "acme/docs")!.click()
+    expect(adding(picker)!.textContent).toBe("Add 2 repositories")
+    adding(picker)!.click()
+
+    await until(() => called("listRepos").length === 1)
+    expect(called("listRepos")).toEqual([{ repos: ["acme/site", "acme/docs"], listed: true }])
+    expect(called("listRepo")).toEqual([])
     await until(() => !dialog("Add a repository"))
+    await until(() => [...container.querySelectorAll(".gha-folder-name")].map((name) => name.textContent).includes("docs"))
   })
 
-  test("a folder chosen on this computer adds its repository, and one outside GitHub says why", async () => {
+  test("ticks stay while the checklist is filtered, a tick can be taken back, and Close adds nothing", async () => {
+    const { container, row, called, dialog } = mount()
+    await until(() => row("Retry uploads"))
+    button(container, "Add repository")!.click()
+    const picker = await until(() => dialog("Add a repository"))
+    await until(() => picker.querySelectorAll(".gha-add-row").length === 2)
+
+    box(picker, "acme/site")!.click()
+    filterTo(picker, "docs")
+    await until(() => picker.querySelectorAll(".gha-add-row").length === 1)
+    box(picker, "acme/docs")!.click()
+    expect(adding(picker)!.textContent).toBe("Add 2 repositories")
+    filterTo(picker, "")
+    await until(() => picker.querySelectorAll(".gha-add-row").length === 2)
+    expect(box(picker, "acme/site")!.checked).toBe(true)
+    box(picker, "acme/docs")!.click()
+    expect(adding(picker)!.textContent).toBe("Add 1 repository")
+
+    button(picker, "Close")!.click()
+
+    await until(() => !dialog("Add a repository"))
+    expect(called("listRepos")).toEqual([])
+  })
+
+  test("a folder chosen on this computer is added at once, the ticks stay, and one outside GitHub says why", async () => {
     let answer: () => unknown = () => ({ repo: "acme/tool", directory: "/Users/m/Code/tool" })
-    const { container, row, called, ctx, dialog } = mount({ handlers: { addFolder: () => answer() } })
+    const { container, row, called, ctx, dialog, toasts } = mount({ handlers: { addFolder: () => answer() } })
     ctx.desktop = { pick: async () => ["/Users/m/Code/tool"] }
     await until(() => row("Retry uploads"))
-
     button(container, "Add repository")!.click()
-    button(await until(() => dialog("Add a repository")), "Choose a folder…")!.click()
+    const picker = await until(() => dialog("Add a repository"))
+    await until(() => picker.querySelectorAll(".gha-add-row").length === 2)
+    box(picker, "acme/site")!.click()
+
+    button(picker, "Choose a folder…")!.click()
 
     await until(() => called("addFolder").length === 1)
     expect(called("addFolder")).toEqual([{ directory: "/Users/m/Code/tool" }])
-    await until(() => !dialog("Add a repository"))
+    await until(() => toasts.some((shown) => shown.title === "Added acme/tool to the list"))
+    expect(dialog("Add a repository")).toBe(picker)
+    expect(box(picker, "acme/site")!.checked).toBe(true)
 
     answer = () => {
       throw { message: "This folder isn't a GitHub repository. A session in it is a chat.", data: { code: "not_github" } }
     }
-    button(container, "Add repository")!.click()
-    const picker = await until(() => dialog("Add a repository"))
     button(picker, "Choose a folder…")!.click()
     await until(() => picker.textContent?.includes("This folder isn't a GitHub repository."))
   })

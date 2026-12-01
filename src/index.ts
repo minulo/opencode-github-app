@@ -29,7 +29,7 @@ import * as timeline from "./server/timeline"
 import { AUTOPILOT_SYSTEM, feedbackPrompt, fixChecksPrompt, issuePrompt, openThreads, pullReviewPrompt, pullWorkPrompt } from "./server/prompts"
 import { clone, cloneTarget, currentBranch, expandHome, forgetScan, remotes, repoOf, slug } from "./server/repos"
 import { listed, toSessionEntry } from "./server/sessions"
-import { relist } from "./server/listing"
+import { relistAll } from "./server/listing"
 import { allLinks, chatsFolder, createRepoSession, findLocal, getLink, liveLinks, prepareSession, rememberCheckout, setLink, start } from "./server/workspace"
 import { askForChanges, panelTools, toolSummaries, type PrepareInput, type PreparedSession, type ToolApi } from "./server/tools"
 
@@ -163,12 +163,17 @@ async function addFolder(ctx: Context, directory: string) {
   return { repo: found.repo, directory: root }
 }
 
-/** Adds a repository to the list or removes it. */
-async function listRepository(ctx: Context, repo: string, listed: boolean) {
+/** Adds repositories to the list or removes them, in one save. */
+async function listRepositories(ctx: Context, repos: readonly string[], listed: boolean) {
   const settings = await loadSettings(ctx)
-  const next = relist(settings, repo, listed)
+  const next = relistAll(settings, repos, listed)
   if (next.pinned.join() === settings.pinned.join() && next.removed.join() === settings.removed.join()) return settings
   return saveSettings(ctx, next)
+}
+
+/** Adds a repository to the list or removes it. */
+function listRepository(ctx: Context, repo: string, listed: boolean) {
+  return listRepositories(ctx, [repo], listed)
 }
 
 /** Fills in the session of links whose session was started from a draft, and drops links to deleted worktrees. */
@@ -681,6 +686,8 @@ export default Plugin.define({
           return result
         }),
       listRepo: async (input, context) => guard(context, () => listRepository(ctx, input.repo, input.listed)),
+      listRepos: async (input, context) =>
+        guard(context, () => listRepositories(ctx, (input.repos ?? []).filter((repo) => typeof repo === "string"), input.listed)),
       chatsFolder: async (_input, context) => guard(context, async () => chatsFolder(await loadSettings(ctx))),
       tools: async (_input, context) => guard(context, async () => ({ tools: toolSummaries() })),
       addFolder: async (input, context) => guard(context, () => addFolder(ctx, input.directory)),

@@ -412,6 +412,24 @@ export async function listRepo(ctx: Ctx, repo: string, listed: boolean) {
   }
 }
 
+/** Adds several repositories to the list at once. Says whether it worked, so a dialog can stay open when it didn't. */
+export async function addRepos(ctx: Ctx, repos: string[]) {
+  const state = useState()
+  try {
+    state.setSettings(await state.gh().listRepos({ repos, listed: true }))
+    void state.loadRepositories(true)
+    ctx.toast.show({
+      variant: "success",
+      title: repos.length === 1 ? `Added ${repos[0]} to the list` : `Added ${repos.length} repositories to the list`,
+      description: repos.length === 1 ? undefined : repos.join(", "),
+    })
+    return true
+  } catch (error) {
+    ctx.toast.show({ variant: "error", title: repos.length === 1 ? `Couldn't add ${repos[0]}` : "Couldn't add the repositories", description: errorMessage(error) })
+    return false
+  }
+}
+
 function CreatePullDialog(props: { directory: string; close: () => void }) {
   const ctx = usePlugin<typeof definition>()
   const state = useState()

@@ -1716,6 +1716,31 @@ button.gha-thread-path:hover {
   align-items: center;
 }
 
+/* A row of the Add repository checklist: the whole row ticks its box. */
+.gha-add-row {
+  border-radius: var(--gha-radius);
+}
+
+.gha-add-row-ticked {
+  background: color-mix(in srgb, var(--gha-accent) 10%, transparent);
+}
+
+.gha-add-check {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: var(--gha-accent);
+  cursor: pointer;
+}
+
+.gha-add-folder {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+}
+
 /* Add repository: a folder on this computer, or one found on disk or on GitHub. */
 .gha-add-repo {
   display: flex;

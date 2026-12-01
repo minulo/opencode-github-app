@@ -16,9 +16,10 @@ It works in the OpenCode desktop app and in the terminal UI, and talks to GitHub
     branch's pull request with its state and checks; the chip opens that session on its pull request.
   - **Each session keeps its own page**: switching sessions switches the panel, as in the Copilot app. A session opens
     on its branch's pull request, else the issue or pull request it was started from, else its repository.
-  - **Your list**: it holds the repositories you added and the ones with sessions. **Add repository** offers a folder on
-    this computer, the repositories found on disk and on GitHub, and a search of GitHub. **Remove from the list** hides
-    a repository and its sessions until you add it again; nothing is deleted.
+  - **Your list**: it holds the repositories you added and the ones with sessions. **Add repository** is a checklist of
+    the repositories found on disk and on GitHub, and of a search of GitHub: tick several and add them together. A
+    folder you choose on this computer is added at once. **Remove from the list** hides a repository and its sessions
+    until you add it again; nothing is deleted.
   - **Archive** a session from its row, with **Undo** in the toast; **Archived sessions** lists them with **Restore**.
   - **New chat** starts a conversation in no repository, in the Chats folder (`~/OpenCode Chats` unless you change it).
   - **Pull requests**: Authored by me, Assigned to me, Involves me, and Review requests, with check status and review

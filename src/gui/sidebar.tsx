@@ -4,7 +4,7 @@ import { errorMessage } from "../rpc"
 import type { BranchPull, RepoEntry, SessionEntry } from "../shared/types"
 import { checkGlyph, checkLabel, relativeTime, repoName } from "../shared/format"
 import type { definition } from "./definition"
-import { listRepo, newChat, newSession, pickNewSession } from "./actions"
+import { addRepos, listRepo, newChat, newSession, pickNewSession } from "./actions"
 import { sessionState, sessionTree, type Folder, type LiveSession, type SessionNode, type SessionState } from "./model"
 import { HOME, type Route } from "./nav"
 import { remember } from "./remember"
@@ -480,7 +480,10 @@ export function Sidebar(props: { beside?: boolean }) {
   )
 }
 
-/** Asks which repository to add to the list: a folder on this computer, one found on disk or on GitHub. */
+/**
+ * Asks which repositories to add to the list: a checklist of the ones found on disk and on GitHub, added together,
+ * and a folder on this computer, added at once.
+ */
 export function addRepository(ctx: Ctx) {
   ctx.dialogs.open((dialog) => <AddRepositoryDialog close={dialog.close} />)
 }
@@ -492,6 +495,13 @@ function AddRepositoryDialog(props: { close: () => void }) {
   const [text, setText] = createSignal("")
   const [busy, setBusy] = createSignal(false)
   const [error, setError] = createSignal<string>()
+  /** The repositories ticked, in the order they were ticked. A filter that hides one leaves it ticked. */
+  const [ticked, setTicked] = createSignal<string[]>([])
+  const toggle = (repo: string) => setTicked((list) => (list.includes(repo) ? list.filter((name) => name !== repo) : [...list, repo]))
+  const label = () => {
+    const count = ticked().length
+    return count === 0 ? "Add repositories" : count === 1 ? "Add 1 repository" : `Add ${count} repositories`
+  }
 
   onMount(() => {
     if (!state.repositories()) void state.loadRepositories()
@@ -513,14 +523,12 @@ function AddRepositoryDialog(props: { close: () => void }) {
   /** What a search of GitHub found that is neither in the list nor offered already. */
   const found = () => state.repoResults()?.filter((entry) => !state.inList(entry.repo) && !available().some((offered) => offered.repo === entry.repo)) ?? []
 
-  const add = async (repo: string) => {
+  /** Adds every ticked repository in one go. When that fails, the dialog stays open with the ticks as they were. */
+  const add = async () => {
     setBusy(true)
-    try {
-      await listRepo(ctx, repo, true)
-    } finally {
-      setBusy(false)
-    }
-    props.close()
+    const added = await addRepos(ctx, ticked())
+    setBusy(false)
+    if (added) props.close()
   }
 
   const pick = async () => {
@@ -532,8 +540,9 @@ function AddRepositoryDialog(props: { close: () => void }) {
       const added = await state.gh().addFolder({ directory })
       void state.loadSettings()
       void state.loadRepositories(true)
+      // The folder's repository is in the list now; the rest of the checklist stays as it was.
+      setTicked((list) => list.filter((name) => name !== added.repo))
       ctx.toast.show({ variant: "success", title: `Added ${added.repo} to the list`, description: added.directory })
-      props.close()
     } catch (cause) {
       setError(errorMessage(cause))
     } finally {
@@ -551,7 +560,15 @@ function AddRepositoryDialog(props: { close: () => void }) {
         <div class="gha-list">
           <For each={group.repos}>
             {(entry) => (
-              <div class="gha-row gha-row-static gha-add-row">
+              <label class={`gha-row gha-add-row${ticked().includes(entry.repo) ? " gha-add-row-ticked" : ""}`}>
+                <input
+                  class="gha-add-check"
+                  type="checkbox"
+                  aria-label={entry.repo}
+                  checked={ticked().includes(entry.repo)}
+                  disabled={busy()}
+                  onChange={() => toggle(entry.repo)}
+                />
                 <span class="gha-item-icon">
                   <ui.Icon name={entry.isPrivate ? "lock" : entry.isFork ? "fork" : "folder"} size="small" />
                 </span>
@@ -561,10 +578,7 @@ function AddRepositoryDialog(props: { close: () => void }) {
                     <span class="gha-ellipsis">{entry.local ? entry.local.directory : "Not cloned on this computer"}</span>
                   </div>
                 </div>
-                <ui.Button size="small" disabled={busy()} onClick={() => void add(entry.repo)}>
-                  Add
-                </ui.Button>
-              </div>
+              </label>
             )}
           </For>
         </div>
@@ -575,7 +589,7 @@ function AddRepositoryDialog(props: { close: () => void }) {
   return (
     <ui.Dialog
       title="Add a repository"
-      description="A repository in the list shows its sessions in the sidebar. Adding one changes nothing on disk or on GitHub."
+      description="Tick the repositories to show in the session list, then add them together. Adding changes nothing on disk or on GitHub."
       size="fit"
       footer={
         <div class="gha-dialog-footer">
@@ -583,14 +597,20 @@ function AddRepositoryDialog(props: { close: () => void }) {
           <ui.Button variant="ghost" onClick={props.close}>
             Close
           </ui.Button>
+          <ui.Button variant="contrast" icon="check" disabled={!ticked().length || busy()} busy={busy()} onClick={() => void add()}>
+            {label()}
+          </ui.Button>
         </div>
       }
     >
       <div class="gha-add-repo">
         <Show when={ctx.desktop}>
-          <ui.Button icon="folder" disabled={busy()} onClick={() => void pick()}>
-            Choose a folder…
-          </ui.Button>
+          <div class="gha-add-folder">
+            <ui.Button icon="folder" disabled={busy()} onClick={() => void pick()}>
+              Choose a folder…
+            </ui.Button>
+            <span class="gha-muted">A folder you choose is added at once.</span>
+          </div>
         </Show>
         <Show when={error()}>
           <div class="gha-error">

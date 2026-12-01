@@ -100,6 +100,8 @@ export const GitHubApp = Rpc.define({
     newSession: method<NewSessionInput, StartResult>(),
     listRepo: method<{ repo: string; listed: boolean }, Settings>(),
     addFolder: method<{ directory: string }, { repo: string; directory: string }>(),
+    /** Adds several repositories to the list at once, or removes them. */
+    listRepos: method<{ repos: string[]; listed: boolean }, Settings>(),
     /** The folder new chats run in, made if it is missing. */
     chatsFolder: method<Empty, { directory: string }>(),
     /** The tools agents have for the panel, and whether each asks first. */
