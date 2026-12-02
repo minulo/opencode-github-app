@@ -1,6 +1,6 @@
 {
   "name": "opencode-github-app",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "GitHub Copilot app-style panel for OpenCode V2 Desktop: browse and review pull requests and issues, merge, and keep your sessions beside them.",
   "keywords": [
     "opencode",
