@@ -547,6 +547,81 @@ describe("each session keeps its own page", () => {
     expect(state.nav.route()).toEqual(REPO)
   })
 
+  const LIB: Route = { page: "repo", repo: "acme/lib" }
+
+  test("selecting a session brings back its own page after another repository was opened in it", async () => {
+    const { state, route } = mount(undefined, more)
+    await until(() => state.sessions().length === 4)
+    route("ses_repo")
+    state.open(LIB)
+    expect(state.nav.route()).toEqual(LIB)
+
+    state.openSession("ses_repo")
+
+    expect(state.nav.route()).toEqual(REPO)
+    state.nav.back()
+    expect(state.nav.route()).toEqual(LIB)
+  })
+
+  test("coming back to a session shows its own page, not another repository left on screen in it", async () => {
+    const { state, route } = mount(undefined, more)
+    await until(() => state.sessions().length === 4)
+    route("ses_repo")
+    state.nav.go(LIB)
+
+    route("ses_chat")
+    route("ses_repo")
+
+    expect(state.nav.route()).toEqual(REPO)
+  })
+
+  test("a page of the session's own repository is still there when you come back or select it", async () => {
+    const { state, route } = mount(undefined, more)
+    await until(() => state.sessions().length === 4)
+    route("ses_repo")
+    state.nav.go(ISSUE)
+
+    route("ses_chat")
+    route("ses_repo")
+    expect(state.nav.route()).toEqual(ISSUE)
+    state.openSession("ses_repo")
+    expect(state.nav.route()).toEqual(ISSUE)
+  })
+
+  test("a session shows its own page as soon as the list knows its repository", async () => {
+    const { state, route } = mount(undefined, more)
+    route("ses_repo")
+    state.nav.go(LIB)
+
+    await until(() => state.sessions().length === 4)
+
+    expect(state.nav.route()).toEqual(REPO)
+  })
+
+  test("refreshing the list doesn't take a session away from another repository opened in it", async () => {
+    // A fresh list on every read, as the server sends one.
+    const { state, route } = mount(undefined, { ...more, sessions: () => ({ sessions: entries.map((entry) => ({ ...entry })) }) })
+    await until(() => state.sessions().length === 4)
+    route("ses_repo")
+    state.nav.go(LIB)
+
+    await state.loadSessions()
+
+    expect(state.nav.route()).toEqual(LIB)
+  })
+
+  test("a chat keeps whatever page it shows", async () => {
+    const { state, route } = mount(undefined, more)
+    await until(() => state.sessions().length === 4)
+    route("ses_chat")
+    state.nav.go(LIB)
+
+    route("ses_repo")
+    route("ses_chat")
+
+    expect(state.nav.route()).toEqual(LIB)
+  })
+
   test("another session's page can be set without leaving the one on screen", async () => {
     const { state, route } = mount(undefined, more)
     await until(() => state.sessions().length === 4)

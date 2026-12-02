@@ -1,4 +1,4 @@
-import { createEffect, createMemo, createSignal, onCleanup } from "solid-js"
+import { createEffect, createMemo, createSignal, on, onCleanup, untrack } from "solid-js"
 import { createStore, reconcile } from "solid-js/store"
 import { createKeyed, type Plugin, type SessionRef } from "@opencode/plugin/gui"
 import { GitHubApp, errorMessage } from "../rpc"
@@ -399,6 +399,22 @@ export function createState(ctx: Ctx) {
     keep(`gha.nav:${key}`, encode(next))
   }
   const move = (step: (value: History) => History) => moveIn(navKey(), step)
+
+  /**
+   * A session shows a page of its own: one left on another repository's page, or on home, goes back to the session's
+   * own page when you come to it, with the other page one step back. Chats, which have no repository, keep any page.
+   */
+  const showOwnPage = (key: string) => {
+    const repo = sessions().find((session) => session.id === key)?.repo
+    if (!repo) return
+    const home = homeOf(key)
+    const route = currentRoute(historyOf(key))
+    if (route.page !== "home" && (route.repo === repo || ("repo" in home && route.repo === home.repo))) return
+    moveIn(key, (value) => visit(value, home))
+  }
+  /** Changes when you come to a session, and once more when the list first knows its repository; not on refreshes. */
+  const arrival = createMemo(() => `${navKey()}\n${sessions().find((session) => session.id === navKey())?.repo ?? ""}`)
+  createEffect(on(arrival, () => untrack(() => showOwnPage(navKey()))))
   const nav = {
     route: () => currentRoute(historyOf(navKey())),
     go: (route: Route) => move((value) => visit(value, route)),
@@ -433,6 +449,7 @@ export function createState(ctx: Ctx) {
   const openSession = (sessionID: string) => {
     state.closeBrowser?.()
     ctx.tabs.open({ server: SERVER, id: sessionID }, { focus: true })
+    showOwnPage(sessionID)
     openTab("work", sessionID)
   }
 
