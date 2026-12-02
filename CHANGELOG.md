@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.1
+
+- A session shows its own page when you come to it or select its row. Opening another repository from the list while in
+  a session no longer leaves that session on the other repository; the other page is one step back.
+- The npm package's description matches the repository's.
+
 ## 0.2.0
 
 The GitHub Copilot app's way of working, inside OpenCode.
