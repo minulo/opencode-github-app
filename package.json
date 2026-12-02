@@ -1,7 +1,7 @@
 {
   "name": "opencode-github-app",
   "version": "0.2.0",
-  "description": "The GitHub Copilot app experience for OpenCode: My Work, issues and PRs, reviews, CI, and Agent Merge.",
+  "description": "GitHub Copilot app-style panel for OpenCode V2 Desktop: browse and review pull requests and issues, merge, and keep your sessions beside them.",
   "keywords": [
     "opencode",
     "opencode-plugin",
