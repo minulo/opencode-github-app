@@ -13,8 +13,20 @@ type MenuEntry = { type?: string; label?: string; disabled?: boolean; onSelect?:
 /** What a toast showed, and its buttons, so a test can press one. */
 export type ShownToast = { title: string; description?: string; variant?: string; actions?: Array<{ label: string; run(): void }> }
 
-/** What the app's synced data says now: the sessions running, waiting for an approval, and waiting for an answer. */
-export type Live = { running: string[]; approval: string[]; question: string[] }
+/** A background job as OpenCode's synced data holds it while it runs: a shell or a subagent a session left running. */
+export type LiveJob =
+  | { kind: "shell"; id: string; sessionID: string; status: "running"; time: { started: number }; shellID: string; command: string }
+  | { kind: "subagent"; id: string; sessionID: string; status: "running"; time: { started: number }; childSessionID: string; agent: string; description: string }
+  | { kind: "image" | "video" | "codemode"; id: string; sessionID: string; status: "running"; time: { started: number } }
+
+/** A background task of the session on screen, as the host lists it above the composer. */
+export type LiveTask = { id: string; type: "shell" | "subagent"; label: string; agent?: string }
+
+/**
+ * What the app's synced data says now: the sessions running, waiting for an approval, and waiting for an answer, and
+ * the background jobs still running. `tasks` are the background tasks the host shows for the session on screen.
+ */
+export type Live = { running: string[]; approval: string[]; question: string[]; jobs?: LiveJob[]; tasks?: LiveTask[] }
 
 /**
  * A stand-in for OpenCode's desktop app, for rendering the plugin's panel in tests: the host's UI kit as plain
@@ -25,12 +37,19 @@ export function host(handlers: Record<string, Handler>, options: { live?: Live }
   const calls: Array<{ method: string; input: unknown }> = []
   const toasts: ShownToast[] = []
   const [live, setLive] = createStore<Live>(options.live ?? { running: [], approval: [], question: [] })
+  /** The sessions whose running jobs the panel asked the app to fetch, in order. */
+  const jobSyncs: string[] = []
   const data = {
     session: {
       status: (id: string) => (live.running.includes(id) ? "running" : "idle"),
       active: () => [...live.running],
       permission: { sessions: () => [...live.approval] },
       form: { sessions: () => [...live.question] },
+    },
+    // Running background jobs, by the session that owns them. A job leaves the list when it ends.
+    job: {
+      list: (id: string) => (live.jobs ?? []).filter((job) => job.sessionID === id),
+      sync: async (id: string) => void jobSyncs.push(id),
     },
   }
   const opened: unknown[] = []
@@ -179,7 +198,14 @@ export function host(handlers: Record<string, Handler>, options: { live?: Live }
       },
     },
     client: { rpc: () => rpc },
-    sessions: { current: () => routed(), list: () => [] },
+    // The session on screen carries the background tasks the host shows above its composer.
+    sessions: {
+      current: () => {
+        const session = routed()
+        return session && { ...session, background: [...(live.tasks ?? [])] }
+      },
+      list: () => [],
+    },
     screen: {
       current: () => {
         const session = routed()
@@ -229,7 +255,7 @@ export function host(handlers: Record<string, Handler>, options: { live?: Live }
     attention: { notify: async () => ({ notification: false, sound: false }) },
   }
   const route = (id: string | undefined) => void setRouted(id ? { id } : undefined)
-  return { ctx, calls, opened, drafts, composed, route, shown, toasts, setLive, emit }
+  return { ctx, calls, opened, drafts, composed, route, shown, toasts, setLive, emit, jobSyncs }
 }
 
 /**

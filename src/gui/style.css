@@ -1086,8 +1086,28 @@
   font-size: 11px;
 }
 
+/* A session's mark sits beside its title. Under the title: one line with its state, branch and time, then its pull
+   request and links, when it has any. */
 .gha-session-row {
-  align-items: center;
+  align-items: flex-start;
+}
+
+.gha-session-meta {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+.gha-session-meta > * {
+  flex: none;
+}
+
+/* The branch's name is what gives way in a narrow list. */
+.gha-session-meta > .gha-session-branch {
+  flex: 0 1 auto;
+}
+
+.gha-session-chips {
+  margin-top: 3px;
 }
 
 .gha-session-dot {
@@ -1721,14 +1741,19 @@ button.gha-thread-path:hover {
   background: var(--gha-layer-2);
 }
 
-/* What a session's agent is doing: working, waiting for you, failed, finished while you were away, or idle. */
+/* What a session's agent is doing. Each state has a shape of its own, so none is told by colour alone: a ripple for
+   what waits for you, an arc or a dot for what is running, a cross, a square or a tick for how the last run ended,
+   and a ring for nothing to report. Only what is happening now, or waiting for you, moves. */
 .gha-state {
+  position: relative;
   display: inline-flex;
   flex: none;
   align-items: center;
   justify-content: center;
   width: 14px;
   height: 14px;
+  /* Beside the first line of the row, which is the title. */
+  margin-top: 2px;
   border-radius: 50%;
   color: var(--v2-background-bg-base, #111);
   font-size: 10px;
@@ -1737,43 +1762,132 @@ button.gha-thread-path:hover {
 }
 
 .gha-state-idle::after,
+.gha-state-working::after,
+.gha-state-background::before,
+.gha-state-background::after,
+.gha-state-stopped::before,
+.gha-state-stopped::after,
 .gha-state-unread::after,
-.gha-state-working::after {
-  border-radius: 50%;
+.gha-state-done::after {
+  box-sizing: border-box;
   content: "";
 }
 
 .gha-state-idle::after {
   width: 7px;
   height: 7px;
+  border-radius: 50%;
   box-shadow: inset 0 0 0 1.5px var(--gha-faint);
 }
 
-.gha-state-unread::after {
-  width: 8px;
-  height: 8px;
-  background: var(--gha-info);
-}
-
+/* The agent is running: an arc that turns. */
 .gha-state-working::after {
-  box-sizing: border-box;
   width: 11px;
   height: 11px;
   border: 2px solid color-mix(in srgb, var(--gha-success) 30%, transparent);
   border-top-color: var(--gha-success);
+  border-radius: 50%;
   animation: gha-spin 0.9s linear infinite;
 }
 
+/* The agent's run is over and something it started is still going: a ring that stays put around a dot that pulses. */
+.gha-state-background::before,
+.gha-state-stopped::before {
+  position: absolute;
+  inset: 1.5px;
+  border-radius: 50%;
+}
+
+.gha-state-background::before {
+  border: 1.5px solid color-mix(in srgb, var(--gha-success) 45%, transparent);
+}
+
+.gha-state-background::after {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--gha-success);
+  animation: gha-pulse 1.4s ease-in-out infinite;
+}
+
+/* Waiting for you: a disc with a ripple, the only marks that ask for attention. */
+.gha-state-approval,
+.gha-state-question {
+  animation: gha-ripple 2s ease-out infinite;
+}
+
 .gha-state-approval {
+  --gha-ripple: var(--gha-warning);
   background: var(--gha-warning);
 }
 
 .gha-state-question {
+  --gha-ripple: var(--gha-info);
   background: var(--gha-info);
 }
 
 .gha-state-failed {
   background: var(--gha-danger);
+}
+
+/* Stopped before it finished: the square of a stop button. */
+.gha-state-stopped::before {
+  border: 1.5px solid var(--gha-faint);
+}
+
+.gha-state-stopped::after {
+  width: 4px;
+  height: 4px;
+  border-radius: 1px;
+  background: var(--gha-muted);
+}
+
+/* Finished: a tick, on a green disc until you have seen it. */
+.gha-state-unread {
+  background: var(--gha-success);
+}
+
+.gha-state-unread::after,
+.gha-state-done::after {
+  width: 4.5px;
+  height: 8px;
+  margin-top: -2px;
+  border: solid currentColor;
+  border-width: 0 1.75px 1.75px 0;
+  transform: rotate(45deg);
+}
+
+.gha-state-done {
+  color: var(--gha-faint);
+}
+
+/* The state in words, under the title, for every state but the two calm ones. */
+.gha-state-words {
+  color: var(--gha-muted);
+  font-weight: 500;
+}
+
+.gha-state-words-working,
+.gha-state-words-background,
+.gha-state-words-unread {
+  color: var(--gha-success);
+}
+
+.gha-state-words-approval {
+  color: var(--gha-warning);
+}
+
+.gha-state-words-question {
+  color: var(--gha-info);
+}
+
+.gha-state-words-failed {
+  color: var(--gha-danger);
+}
+
+.gha-pulse {
+  display: inline-block;
+  animation: gha-pulse 1.4s ease-in-out infinite;
 }
 
 @keyframes gha-spin {
@@ -1782,19 +1896,47 @@ button.gha-thread-path:hover {
   }
 }
 
+@keyframes gha-pulse {
+  50% {
+    opacity: 0.35;
+    transform: scale(0.7);
+  }
+}
+
+@keyframes gha-ripple {
+  from {
+    box-shadow: 0 0 0 0 color-mix(in srgb, var(--gha-ripple) 55%, transparent);
+  }
+
+  70%,
+  to {
+    box-shadow: 0 0 0 5px color-mix(in srgb, var(--gha-ripple) 0%, transparent);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .gha-state-working::after {
     border-color: var(--gha-success);
     animation: none;
   }
+
+  .gha-state-background::after,
+  .gha-state-approval,
+  .gha-state-question,
+  .gha-pulse {
+    animation: none;
+  }
 }
 
-/* The pull request of a session's branch, in its state's colour, with its checks while it is open. */
+/* The pull request of a session's branch, in its state's colour, saying in words where it stands. It sits in the
+   line under the title, and gives way before the title does. */
 .gha-pull-chip {
   display: inline-flex;
-  flex: none;
+  flex: 0 1 auto;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
+  min-width: 0;
+  max-width: 100%;
   height: 20px;
   padding: 0 7px;
   border: 0;
@@ -1826,6 +1968,18 @@ button.gha-thread-path:hover {
 .gha-pull-closed {
   background: color-mix(in srgb, var(--gha-danger) 13%, transparent);
   color: var(--gha-danger);
+}
+
+.gha-pull-checks {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  min-width: 0;
+}
+
+.gha-pull-check-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .gha-session-branch {

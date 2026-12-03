@@ -76,8 +76,11 @@ const STATES: Record<SessionState, string> = {
   approval: "waiting for the user's approval",
   question: "waiting for the user's answer",
   working: "working",
+  background: "running work in the background",
   failed: "its last run failed",
+  stopped: "its last run was stopped",
   unread: "finished while the user was away",
+  done: "finished",
   idle: "idle",
 }
 

@@ -97,8 +97,27 @@ export function sessionTree(input: {
   }
 }
 
-/** What a session's row says the agent is doing, most urgent first. */
-export type SessionState = "approval" | "question" | "working" | "failed" | "unread" | "idle"
+/**
+ * What a session's row says the agent is doing, most urgent first: what waits for you, what is running, how the last
+ * run ended, and nothing to report.
+ */
+export type SessionState = "approval" | "question" | "working" | "background" | "failed" | "stopped" | "unread" | "done" | "idle"
+
+/** The work a session left running after its agent's run ended, counted by kind. */
+export type Background = {
+  shells: number
+  subagents: number
+  /** Jobs of any other kind, such as image, video and code mode jobs. */
+  others: number
+}
+
+/** Counts running background jobs by kind. Nothing running is no background work at all. */
+export function countBackground(jobs: ReadonlyArray<{ kind: string }>): Background | undefined {
+  if (!jobs.length) return undefined
+  const shells = jobs.filter((job) => job.kind === "shell").length
+  const subagents = jobs.filter((job) => job.kind === "subagent").length
+  return { shells, subagents, others: jobs.length - shells - subagents }
+}
 
 /** What the app knows about a session right now, from its synced data. */
 export type LiveSession = {
@@ -109,13 +128,62 @@ export type LiveSession = {
   question?: boolean
   /** The session is the one on screen. */
   current?: boolean
+  /** Shells, subagents and other jobs still running. OpenCode calls a session idle while they go on. */
+  background?: Background
 }
 
 export function sessionState(entry: Pick<SessionEntry, "status" | "idleAt" | "viewedAt" | "outcome">, live: LiveSession = {}): SessionState {
   if (live.approval) return "approval"
   if (live.question) return "question"
   if (live.running || entry.status === "running") return "working"
+  if (live.background) return "background"
   if (entry.outcome === "failed") return "failed"
+  if (entry.outcome === "interrupted") return "stopped"
   if (!live.current && entry.idleAt && (!entry.viewedAt || entry.idleAt > entry.viewedAt)) return "unread"
+  if (entry.outcome === "succeeded") return "done"
   return "idle"
+}
+
+const plural = (count: number, one: string) => `${count} ${one}${count === 1 ? "" : "s"}`
+
+/** "1 shell", "2 shells and 1 subagent", "1 shell, 2 subagents and 3 other tasks". */
+function backgroundParts(work: Background) {
+  const named = [work.shells ? plural(work.shells, "shell") : "", work.subagents ? plural(work.subagents, "subagent") : ""].filter(Boolean)
+  const parts = work.others ? [...named, plural(work.others, named.length ? "other task" : "task")] : named
+  return parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : (parts[0] ?? "work")
+}
+
+const STATE_LABELS: Record<Exclude<SessionState, "background">, string> = {
+  approval: "Needs your approval",
+  question: "Asked you a question",
+  working: "Working",
+  failed: "Failed",
+  stopped: "Stopped before it finished",
+  unread: "Finished while you were away",
+  done: "Finished",
+  idle: "Idle",
+}
+
+/** A state as a sentence: the name of its mark on hover and for screen readers. */
+export function stateLabel(state: SessionState, background?: Background) {
+  if (state !== "background") return STATE_LABELS[state]
+  return `Running ${background ? backgroundParts(background) : "work"} in the background`
+}
+
+const STATE_WORDS: Partial<Record<SessionState, string>> = {
+  approval: "Needs approval",
+  question: "Asked a question",
+  working: "Working",
+  failed: "Failed",
+  stopped: "Stopped",
+  unread: "Done",
+}
+
+/** A state in the few words its row shows. A session that is done and seen, or idle, shows none. */
+export function stateWords(state: SessionState, background?: Background) {
+  if (state !== "background") return STATE_WORDS[state]
+  if (!background) return "Running"
+  const kinds = [background.shells, background.subagents, background.others].filter(Boolean).length
+  if (kinds !== 1) return `${plural(background.shells + background.subagents + background.others, "task")} running`
+  return `${backgroundParts(background)} running`
 }
