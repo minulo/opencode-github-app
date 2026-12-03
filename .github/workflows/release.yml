@@ -1,7 +1,8 @@
 name: release
 
 # Runs when a GitHub release is published: checks the tag against package.json, runs the full check, attaches the
-# desktop bundle and the npm package to the release, and publishes the package to npm once npm trusts this workflow.
+# desktop bundle and the npm package to the release, and puts the package on npm once npm trusts this workflow:
+# published, or staged there for a maintainer to approve when npm doesn't take a publish from a workflow.
 # Run it by hand from the Actions tab to publish a release that was made before then.
 on:
   release:
@@ -56,23 +57,11 @@ jobs:
           npm pack
           gh release upload "$TAG" dist/gui-experimental.cjs "opencode-github-app-$VERSION.tgz" --clobber
 
-      - name: Publish to npm
+      # npm takes a direct publish only from a trusted publisher that may publish, or with a token that may skip
+      # two-factor authentication. From anyone else it takes a staged publish, which a maintainer then approves.
+      # scripts/publish.mjs tries the first and falls back to the second, and its summary says which happened.
+      - name: Publish to npm, or stage it there for approval
         run: |
-          if npm view "opencode-github-app@$VERSION" version > /dev/null 2>&1; then
-            echo "opencode-github-app@$VERSION is already on npm." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          if [ -z "$NODE_AUTH_TOKEN" ] && [ "$TRUSTED" != "true" ]; then
-            {
-              echo "Not published to npm: npm doesn't trust this workflow yet."
-              echo "Save an npm access token as the repository secret NPM_TOKEN, or set up trusted publishing for"
-              echo "release.yml and set the repository variable NPM_TRUSTED_PUBLISHING to true. Then run this workflow"
-              echo "from the Actions tab with the tag $TAG."
-            } >> "$GITHUB_STEP_SUMMARY"
-            echo "::warning::Not published to npm: no NPM_TOKEN secret and trusted publishing isn't turned on."
-            exit 0
-          fi
-          # Trusted publishing needs npm 11.5.1 or later.
-          npm install --global npm@^11.5.1
-          npm publish --provenance --access public
-          echo "Published opencode-github-app@$VERSION to npm." >> "$GITHUB_STEP_SUMMARY"
+          # Trusted publishing needs npm 11.5.1 or later, and staging needs 11.15.0 or later.
+          npm install --global npm@^11.15.0
+          node scripts/publish.mjs
