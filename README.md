@@ -14,8 +14,10 @@ It works in the OpenCode desktop app and in the terminal UI, and talks to GitHub
   and its edge drags). On a narrow window, in the dialog, and with the inner sidebar closed, the list is the home
   page's **Sessions** tab instead.
   - **Sessions**: chats, then each repository in the list with its sessions under it. Every row shows what its agent is
-    doing (working, needs your approval, asked you a question, failed, finished while you were away, idle) and its
-    branch's pull request with its state and checks; the chip opens that session on its pull request. A repository's
+    doing, as a mark with a shape of its own and in words: needs your approval, asked you a question, working, running
+    a shell or a subagent in the background, failed, stopped, done while you were away, finished, or idle. Under it is
+    its branch's pull request, saying where it stands: merged, closed, draft, or whether its checks are passing,
+    failing or still running; the chip opens that session on its pull request. A repository's
     row opens the repository; the one on screen is highlighted. The chevron folds its
     sessions away.
   - **Each session keeps its own page**: switching sessions switches the panel, as in the Copilot app. A session opens
