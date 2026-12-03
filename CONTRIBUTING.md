@@ -87,6 +87,9 @@ user `minulo`, the repository `opencode-github-app` and the workflow file `relea
 workflow could publish is published by running the workflow from the Actions tab with the release's tag; that works
 for releases from 0.3.0 on, which carry `scripts/publish.mjs`.
 
+npm doesn't check a trusted publisher when you save it: a mismatch shows only when a release tries to publish, as
+"need auth". When that happens, the run's summary has what npm answered to the workflow's identity.
+
 ## Trying things against GitHub
 
 Parts of this plugin change things on GitHub: they comment, review, open issues and pull requests, and merge. Try

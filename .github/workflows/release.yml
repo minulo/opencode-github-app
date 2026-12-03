@@ -65,3 +65,25 @@ jobs:
           # Trusted publishing needs npm 11.5.1 or later, and staging needs 11.15.0 or later.
           npm install --global npm@^11.15.0
           node scripts/publish.mjs
+
+      # With trusted publishing and no token, npm turns a workflow down with "need auth" and keeps the reason in its
+      # debug log. When this job fails, this step prints what npm answered, so the run says what to fix on npmjs.com.
+      - name: What npm answered to this workflow's identity
+        if: failure()
+        run: |
+          answers="$(grep -h ' verbose oidc ' "$HOME"/.npm/_logs/*-debug-*.log 2>/dev/null | sed -E 's/^[0-9]+ verbose oidc //' | sort -u || true)"
+          if [ -z "$answers" ]; then
+            echo "npm's logs hold nothing about this workflow's identity: the job failed before npm was asked."
+            exit 0
+          fi
+          {
+            echo "npm was asked to trust this workflow's identity, and answered:"
+            echo
+            echo '```text'
+            echo "$answers"
+            echo '```'
+            echo
+            echo "If npm refused it, check the package's settings on npmjs.com, under Trusted Publisher: GitHub Actions,"
+            echo "the user or organization and the repository of ${GITHUB_REPOSITORY}, the workflow file release.yml, and"
+            echo "no environment. Then run this workflow from the Actions tab with the tag ${TAG}."
+          } | tee -a "$GITHUB_STEP_SUMMARY"
