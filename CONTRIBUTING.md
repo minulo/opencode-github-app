@@ -69,12 +69,23 @@ What `ci` runs depends on what you changed:
    [CHANGELOG.md](CHANGELOG.md). Merge it once `ci` is green.
 2. Create a GitHub release from `main` with the tag `v` plus that version, such as `v0.2.0`, and the changelog's notes.
 3. The `release` workflow checks that the tag matches `package.json`, runs `npm run check`, attaches the desktop
-   bundle and the npm package to the release, and publishes the package to npm.
+   bundle and the npm package to the release, and publishes the package to npm, or stages it there.
+4. If the workflow's summary says the package was staged, approve it: on npmjs.com under **Staged Packages** in your
+   account's settings, or with `npm stage approve <stage-id>` after `npm stage list` gives you the id. npm asks for
+   two-factor authentication, and the version is public as soon as it is approved.
 
-The workflow publishes to npm only once npm trusts it. Either save an npm access token as the repository secret
-`NPM_TOKEN`, or set up npm trusted publishing for `release.yml` and set the repository variable
-`NPM_TRUSTED_PUBLISHING` to `true`. Without either, it does everything else and says so in its summary. To publish a
-release that was made before then, run the workflow from the Actions tab with the release's tag.
+What the workflow can do depends on what npm trusts it with, which `scripts/publish.mjs` finds out by trying:
+
+| On npmjs.com and in the repository | What a release does |
+| --- | --- |
+| A trusted publisher for `release.yml` that may publish, and the repository variable `NPM_TRUSTED_PUBLISHING` set to `true` | Publishes. Nothing is left to do. |
+| A trusted publisher that may only stage, which is what npm sets up unless you also allow `npm publish`, or an access token in the repository secret `NPM_TOKEN` that can't skip two-factor authentication | Stages the package. You approve it. |
+| Neither | Everything but npm, and its summary says so. |
+
+Set up a trusted publisher in the package's settings on npmjs.com, under **Trusted Publisher**: GitHub Actions, the
+user `minulo`, the repository `opencode-github-app` and the workflow file `release.yml`. A release made before the
+workflow could publish is published by running the workflow from the Actions tab with the release's tag; that works
+for releases from 0.3.0 on, which carry `scripts/publish.mjs`.
 
 ## Trying things against GitHub
 

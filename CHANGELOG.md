@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.3.0
+
+### Session rows say what is going on
+
+- A session whose agent left a shell or a subagent running shows that it is running, and says what: "1 shell running".
+  It used to show as idle, because OpenCode ends the agent's run while that work goes on in the background.
+- Every state has a mark with a shape of its own, and says itself in words under the title: Needs approval, Asked a
+  question, Working, Failed, Stopped, Done. A run that was stopped, and a run that finished and that you have seen, no
+  longer look idle.
+- A pull request's chip says where it stands: Merged, Closed, Draft, Checks failing, Checks running, Checks passed or
+  Open. It sits on a line of its own under the title, which keeps the whole first line.
+- Only what is running or waiting for you moves, and nothing moves with "reduce motion" on.
+
+### Releases
+
+- The release workflow stages the package on npm when npm doesn't take a direct publish from it, and its summary says
+  how to approve it. A release no longer fails at the last step because npm asks for a one-time password.
+- 0.2.1 was never published to npm. Its changes are in this release.
+
 ## 0.2.1
 
 - A session shows its own page when you come to it or select its row. Opening another repository from the list while in
