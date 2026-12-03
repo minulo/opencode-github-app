@@ -219,6 +219,138 @@ describe("the session list", () => {
     expect(glyph("What does the limiter do?")).toBe("Idle")
   })
 
+  test("a session that left a shell running in the background says so, though OpenCode calls it idle", async () => {
+    // The agent's run has ended, so the session is not among the running ones. Its shell goes on, as a job.
+    const shell = { kind: "shell" as const, id: "job_1", sessionID: "ses_chat", status: "running" as const, time: { started: 30 }, shellID: "shl_1", command: "sleep 600" }
+    const { row, glyph, setLive } = mount({ live: { running: [], approval: [], question: [], jobs: [shell] } })
+    await until(() => row("What does the limiter do?"))
+
+    expect(glyph("What does the limiter do?")).toBe("Running 1 shell in the background")
+
+    setLive("jobs", [])
+
+    expect(glyph("What does the limiter do?")).toBe("Idle")
+  })
+
+  test("the session on screen goes by the tasks OpenCode shows above its composer, counted once", async () => {
+    const shell = { kind: "shell" as const, id: "job_1", sessionID: "ses_chat", status: "running" as const, time: { started: 30 }, shellID: "shl_1", command: "sleep 600" }
+    const tasks = [
+      { id: "task_1", type: "shell" as const, label: "sleep 600" },
+      { id: "task_2", type: "subagent" as const, label: "Read the limiter", agent: "explore" },
+    ]
+    // The app's job list knows the shell only; the host's list for the session on screen is the fuller one.
+    const { row, glyph, setLive } = mount({ live: { running: [], approval: [], question: [], jobs: [shell], tasks }, route: "ses_chat" })
+    await until(() => row("What does the limiter do?"))
+
+    expect(glyph("What does the limiter do?")).toBe("Running 1 shell and 1 subagent in the background")
+
+    // With nothing above the composer yet, the job list still counts.
+    setLive("tasks", [])
+
+    expect(glyph("What does the limiter do?")).toBe("Running 1 shell in the background")
+  })
+
+  test("jobs that started before the app connected are asked for, once for each session in the list", async () => {
+    const { row, jobSyncs, state } = mount({ live: { running: [], approval: [], question: [] } })
+    await until(() => row("Spike"))
+    // One at a time, so the app's own requests are never held up behind them.
+    await until(() => jobSyncs.length === 4)
+
+    expect([...jobSyncs].sort()).toEqual(["ses_chat", "ses_done", "ses_failed", "ses_work"])
+
+    await state().loadSessions(true)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+
+    expect(jobSyncs).toHaveLength(4)
+  })
+
+  test("asking for jobs goes one session at a time, and one that fails does not stop the rest", async () => {
+    const fake = mount({ live: { running: [], approval: [], question: [] } })
+    const data = (fake.ctx as unknown as { servers: { get(id: string): { data: { job: { sync(id: string): Promise<void> } } } } }).servers.get("sidecar").data
+    const asked: string[] = []
+    let open = 0
+    let most = 0
+    data.job.sync = async (id) => {
+      asked.push(id)
+      most = Math.max(most, ++open)
+      await new Promise((resolve) => setTimeout(resolve, 5))
+      open -= 1
+      if (asked.length === 2) throw new Error("gone")
+    }
+
+    await until(() => asked.length === 4)
+
+    expect(most).toBe(1)
+    expect([...asked].sort()).toEqual(["ses_chat", "ses_done", "ses_failed", "ses_work"])
+  })
+
+  test("a row says its state in words, unless the session is idle or done and seen", async () => {
+    const sessions = [
+      ...SESSIONS,
+      entry("ses_stop", { title: "Halted", repo: "acme/app", branch: "halted", outcome: "interrupted", idleAt: 15, viewedAt: 16, updatedAt: 15 }),
+      entry("ses_seen", { title: "Shipped", repo: "acme/app", branch: "shipped", outcome: "succeeded", idleAt: 12, viewedAt: 13, updatedAt: 12 }),
+    ]
+    const shell = { kind: "shell" as const, id: "job_1", sessionID: "ses_chat", status: "running" as const, time: { started: 30 }, shellID: "shl_1", command: "sleep 600" }
+    const { row, glyph } = mount({ handlers: server(sessions) as Record<string, Handler>, live: { running: [], approval: [], question: [], jobs: [shell] } })
+    await until(() => row("Shipped"))
+    const words = (title: string) => row(title)!.querySelector(".gha-state-words")?.textContent
+
+    expect(words("Retry uploads")).toBe("Working")
+    expect(words("Fix #3")).toBe("Done")
+    expect(words("Spike")).toBe("Failed")
+    expect(words("What does the limiter do?")).toBe("1 shell running")
+    expect(words("Halted")).toBe("Stopped")
+    expect(glyph("Halted")).toBe("Stopped before it finished")
+    expect(words("Shipped")).toBeUndefined()
+    expect(glyph("Shipped")).toBe("Finished")
+  })
+
+  test("a pull request's chip says in words where it stands: merged, closed, draft, or how its checks are doing", async () => {
+    const pull = (number: number, fields: Partial<BranchPull>): BranchPull => ({
+      repo: "acme/app",
+      number,
+      title: `Pull ${number}`,
+      url: `https://github.com/acme/app/pull/${number}`,
+      state: "OPEN",
+      isDraft: false,
+      checks: "none",
+      ...fields,
+    })
+    const cases: Array<[string, Partial<BranchPull>, string]> = [
+      ["merged", { state: "MERGED", checks: "success" }, "#1 Merged"],
+      ["closed", { state: "CLOSED", checks: "failure" }, "#2 Closed"],
+      ["draft", { isDraft: true }, "#3 Draft"],
+      ["draft-failing", { isDraft: true, checks: "failure" }, "#4 Draft ✗"],
+      ["failing", { checks: "failure" }, "#5 ✗ Checks failing"],
+      ["checking", { checks: "pending" }, "#6 ● Checks running"],
+      ["passed", { checks: "success" }, "#7 ✓ Checks passed"],
+      ["open", {}, "#8 Open"],
+    ]
+    const sessions = cases.map(([branch], index) => entry(`ses_${branch}`, { title: branch, repo: "acme/app", branch, updatedAt: 100 - index }))
+    const pulls = Object.fromEntries(cases.map(([branch, fields], index) => [`acme/app\n${branch}`, pull(index + 1, fields)]))
+    const { row } = mount({ handlers: { ...(server(sessions) as Record<string, Handler>), sessionPulls: (() => ({ pulls })) as Handler } })
+    await until(() => row("open")?.querySelector(".gha-pull-chip"))
+    const chip = (title: string) => row(title)!.querySelector(".gha-pull-chip")!.textContent!.replace(/\s+/g, " ").trim()
+
+    for (const [branch, , text] of cases) expect(chip(branch)).toBe(text)
+    // Checks that are still running are the one thing in a chip that moves.
+    expect(row("checking")!.querySelector(".gha-pull-chip .gha-check-pending.gha-pulse")).not.toBeNull()
+    expect(row("passed")!.querySelector(".gha-pull-chip .gha-pulse")).toBeNull()
+  })
+
+  test("a row's pull request and links sit on a line of their own, which a row without them does not have", async () => {
+    const { row } = mount()
+    await until(() => row("Retry uploads")?.querySelector(".gha-pull-chip"))
+
+    // State, branch and time stay together on the line under the title, however long the branch's name is.
+    const line = row("Retry uploads")!.querySelector(".gha-session-meta")!
+    expect(line.querySelector(".gha-state-words")?.textContent).toBe("Working")
+    expect(line.querySelector(".gha-session-branch")?.textContent).toBe("retry-upload")
+    expect(line.querySelector(".gha-pull-chip")).toBeNull()
+    expect(row("Retry uploads")!.querySelector(".gha-session-chips .gha-pull-chip")).not.toBeNull()
+    expect(row("Spike")!.querySelector(".gha-session-chips")).toBeNull()
+  })
+
   test("a row opens its session", async () => {
     const { row, opened } = mount()
 

@@ -17,6 +17,8 @@ const repo = (name: string, fields: Partial<RepoEntry> = {}): RepoEntry => ({
 const SESSIONS: SessionEntry[] = [
   { id: "ses_agent", title: "Tidy the list", directory: "/Users/m/OpenCode Chats", status: "running", worktree: false, createdAt: 1, updatedAt: 30 },
   { id: "ses_work", title: "Retry uploads", directory: "/work/retry-upload", repo: "acme/app", branch: "retry-upload", status: "idle", worktree: true, createdAt: 1, updatedAt: 20, idleAt: 20, viewedAt: 5 },
+  { id: "ses_halt", title: "Halted", directory: "/work/halted", repo: "acme/app", branch: "halted", status: "idle", worktree: true, createdAt: 1, updatedAt: 15, idleAt: 15, viewedAt: 16, outcome: "interrupted" },
+  { id: "ses_ship", title: "Shipped", directory: "/work/shipped", repo: "acme/app", branch: "shipped", status: "idle", worktree: true, createdAt: 1, updatedAt: 12, idleAt: 12, viewedAt: 13, outcome: "succeeded" },
 ]
 
 /** The panel's server part as the tools see it: everything they ask for is recorded, and `refuse` turns approvals down. */
@@ -88,6 +90,15 @@ describe("the agent tools", () => {
     expect(sessions).toContain("ses_work")
     expect(sessions).toContain("finished while the user was away")
     expect(sessions).toContain("pull request #7 (open, checks failing)")
+  })
+
+  test("the sessions' states say how the last run ended: stopped, or finished", async () => {
+    const { run } = panel()
+
+    const lines = (await run("github_app_sessions", {})).split("\n")
+
+    expect(lines.find((line) => line.includes("ses_halt"))).toContain("its last run was stopped")
+    expect(lines.find((line) => line.includes("ses_ship"))).toContain("; finished")
   })
 
   test("a change asks first, for its own action, and happens once allowed", async () => {

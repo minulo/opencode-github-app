@@ -5,7 +5,18 @@ import type { BranchPull, RepoEntry, SessionEntry } from "../shared/types"
 import { checkGlyph, checkLabel, relativeTime, repoName } from "../shared/format"
 import type { definition } from "./definition"
 import { addRepos, listRepo, newChat, newSession, pickNewSession } from "./actions"
-import { sessionState, sessionTree, type Folder, type LiveSession, type SessionNode, type SessionState } from "./model"
+import {
+  countBackground,
+  sessionState,
+  sessionTree,
+  stateLabel,
+  stateWords,
+  type Background,
+  type Folder,
+  type LiveSession,
+  type SessionNode,
+  type SessionState,
+} from "./model"
 import { HOME, type Route } from "./nav"
 import { remember } from "./remember"
 import { SERVER, useState, type Ctx } from "./state"
@@ -52,51 +63,70 @@ export function SessionsToggle(props: { in: "page" | "list" }) {
   )
 }
 
-/** What the app's synced data says about each session now. Before the app mounts, and in the dialog, it knows nothing. */
+/**
+ * What the app's synced data says about each session now. Before the app mounts, and in the dialog, it knows only
+ * the session on screen.
+ *
+ * OpenCode ends an agent's run, and calls its session idle, while a shell or a subagent the agent started goes on in
+ * the background. That work is the session's running jobs. For the session on screen it is the list the host shows
+ * above the composer, when that has entries, so the row and that list never disagree.
+ */
 export function useLive() {
   const ctx = usePlugin<typeof definition>()
   return (id: string): LiveSession => {
-    const current = ctx.sessions.current()?.id === id
+    const mounted = ctx.sessions.current()
+    const current = mounted?.id === id
+    const shown = current ? countBackground((mounted?.background ?? []).map((task) => ({ kind: task.type }))) : undefined
     const synced = ctx.servers?.get(SERVER)?.data
-    if (!synced) return { current }
+    if (!synced) return { current, background: shown }
+    const jobs = () => {
+      try {
+        return countBackground(synced.job.list(id))
+      } catch {
+        return undefined
+      }
+    }
     try {
       return {
         current,
         running: synced.session.status(id) === "running",
         approval: synced.session.permission.sessions().includes(id),
         question: synced.session.form.sessions().includes(id),
+        background: shown ?? jobs(),
       }
     } catch {
-      return { current }
+      return { current, background: shown }
     }
   }
 }
 
-const STATE_LABELS: Record<SessionState, string> = {
-  approval: "Needs your approval",
-  question: "Asked you a question",
-  working: "Working",
-  failed: "Failed",
-  unread: "Finished while you were away",
-  idle: "Idle",
-}
-
+/** The states whose mark is a character. The rest are drawn: a ring, an arc, a dot, a square, a tick. */
 const STATE_MARKS: Partial<Record<SessionState, string>> = { approval: "!", question: "?", failed: "×" }
 
-/** What a session's agent is doing, as a mark the eye finds in a list, named for screen readers and on hover. */
-export function StateGlyph(props: { state: SessionState }) {
+/**
+ * What a session's agent is doing, as a mark the eye finds in a list, named for screen readers and on hover. Each
+ * state has a shape of its own, and only what is happening now or waiting for you moves.
+ */
+export function StateGlyph(props: { state: SessionState; background?: Background }) {
+  const label = () => stateLabel(props.state, props.background)
   return (
-    <span class={`gha-state gha-state-${props.state}`} role="img" title={STATE_LABELS[props.state]} aria-label={STATE_LABELS[props.state]}>
+    <span class={`gha-state gha-state-${props.state}`} role="img" title={label()} aria-label={label()}>
       {STATE_MARKS[props.state] ?? ""}
     </span>
   )
 }
 
-/** The pull request of a session's branch: its number, state and checks. */
+/**
+ * The pull request of a session's branch: its number, and in words where it stands. A merged, closed or draft pull
+ * request says so; an open one says how its checks are doing, or "Open" when it has none.
+ */
 function PullChip(props: { pull: BranchPull; onOpen: () => void }) {
   const ctx = usePlugin<typeof definition>()
   const tone = () => (props.pull.state === "OPEN" ? (props.pull.isDraft ? "draft" : "open") : props.pull.state === "MERGED" ? "merged" : "closed")
   const icon = () => (tone() === "merged" ? ctx.icons.merged : tone() === "closed" ? ctx.icons.closed : tone() === "draft" ? ctx.icons.draft : ctx.icons.pull)
+  /** Checks matter while the pull request can still change. */
+  const checked = () => (tone() === "open" || tone() === "draft") && props.pull.checks !== "none"
+  const word = () => (tone() === "merged" ? "Merged" : tone() === "closed" ? "Closed" : tone() === "draft" ? "Draft" : checked() ? undefined : "Open")
   const title = () =>
     `Pull request #${props.pull.number} is ${tone() === "draft" ? "a draft" : tone()}.${props.pull.checks === "none" ? "" : ` ${checkLabel(props.pull.checks)}.`}`
   const open = (event: Event) => {
@@ -107,10 +137,22 @@ function PullChip(props: { pull: BranchPull; onOpen: () => void }) {
     <span class={`gha-pull-chip gha-pull-${tone()}`} role="button" tabIndex={0} title={title()} onClick={open} onKeyDown={(event) => event.key === "Enter" && open(event)}>
       <ctx.ui.Icon name={icon()} size="small" />
       <span>#{props.pull.number}</span>
-      <Show when={tone() === "open" || tone() === "draft"}>
-        <Show when={props.pull.checks !== "none"}>
-          <span class={`gha-pull-checks gha-check-${props.pull.checks}`}>{checkGlyph(props.pull.checks)}</span>
-        </Show>
+      <Show when={word()}>
+        {" "}
+        <span class="gha-pull-word">{word()}</span>
+      </Show>
+      <Show when={checked()}>
+        {" "}
+        <span class={`gha-pull-checks gha-check-${props.pull.checks}`}>
+          {/* Checks that are still running are the one thing in a chip that moves. */}
+          <span class={`gha-pull-check-glyph gha-check-${props.pull.checks}${props.pull.checks === "pending" ? " gha-pulse" : ""}`}>
+            {checkGlyph(props.pull.checks)}
+          </span>
+          <Show when={tone() === "open"}>
+            {" "}
+            <span class="gha-pull-check-label">{checkLabel(props.pull.checks)}</span>
+          </Show>
+        </span>
       </Show>
     </span>
   )
@@ -139,11 +181,16 @@ export async function archiveSession(ctx: Ctx, session: Pick<SessionEntry, "id" 
   return true
 }
 
-/** A session: what its agent is doing, its title and branch, and its pull request. It opens the session. */
+/**
+ * A session: what its agent is doing, as a mark and in words, its title and branch, and its pull request. It opens
+ * the session.
+ */
 export function SessionRow(props: { session: SessionNode; showRepo?: boolean }) {
   const ctx = usePlugin<typeof definition>()
   const state = useState()
   const live = useLive()
+  const facts = createMemo(() => live(props.session.id))
+  const doing = () => sessionState(props.session, facts())
   const current = () => ctx.sessions.current()?.id === props.session.id
   const open = () => state.openSession(props.session.id)
   /** The chat that started this session, while it is in the list. */
@@ -170,15 +217,19 @@ export function SessionRow(props: { session: SessionNode; showRepo?: boolean }) 
       onClick={open}
       onKeyDown={(event) => event.key === "Enter" && event.target === event.currentTarget && open()}
     >
-      <StateGlyph state={sessionState(props.session, live(props.session.id))} />
+      <StateGlyph state={doing()} background={facts().background} />
       <div class="gha-row-main">
         <div class="gha-row-title">{props.session.title}</div>
-        <div class="gha-row-meta">
+        {/* One line, whatever the width: the branch's name gives way, and its full name shows on hover. */}
+        <div class="gha-row-meta gha-session-meta">
+          <Show when={stateWords(doing(), facts().background)}>
+            {(words) => <span class={`gha-state-words gha-state-words-${doing()}`}>{words()}</span>}
+          </Show>
           <Show when={props.showRepo !== false && props.session.repo}>
             <span>{repoName(props.session.repo!)}</span>
           </Show>
           <Show when={props.session.branch}>
-            <span class="gha-session-branch" title={props.session.worktree ? "In a worktree of its own" : undefined}>
+            <span class="gha-session-branch" title={`${props.session.branch}${props.session.worktree ? ", in a worktree of its own" : ""}`}>
               <Show when={props.session.worktree}>
                 <ctx.ui.Icon name="outline-worktree" size="small" />
               </Show>
@@ -186,34 +237,38 @@ export function SessionRow(props: { session: SessionNode; showRepo?: boolean }) 
             </span>
           </Show>
           <span>{relativeTime(props.session.updatedAt)}</span>
-          <Show when={chat()}>
-            {(origin) => (
-              <button class="gha-chip gha-chip-link gha-chip-origin" title={`Started from the chat “${origin().title}”`} onClick={(event) => go(event, origin().id)}>
-                <ctx.ui.Icon name="comment" size="small" />
-                chat
-              </button>
-            )}
-          </Show>
-          <For each={started().slice(0, 2)}>
-            {(session) => (
-              <button
-                class="gha-chip gha-chip-link gha-chip-started"
-                title={`Started “${session.title}”${session.repo ? ` in ${session.repo}` : ""}`}
-                onClick={(event) => go(event, session.id)}
-              >
-                <ctx.ui.Icon name="arrow-right" size="small" />
-                {session.repo ? repoName(session.repo) : session.title}
-              </button>
-            )}
-          </For>
-          <Show when={started().length > 2}>
-            <span class="gha-chip" title={started().slice(2).map((session) => session.title).join(", ")}>
-              +{started().length - 2}
-            </span>
-          </Show>
         </div>
+        <Show when={props.session.pull || chat() || started().length > 0}>
+          <div class="gha-row-meta gha-session-chips">
+            <Show when={props.session.pull}>{(pull) => <PullChip pull={pull()} onOpen={() => openPull(pull())} />}</Show>
+            <Show when={chat()}>
+              {(origin) => (
+                <button class="gha-chip gha-chip-link gha-chip-origin" title={`Started from the chat “${origin().title}”`} onClick={(event) => go(event, origin().id)}>
+                  <ctx.ui.Icon name="comment" size="small" />
+                  chat
+                </button>
+              )}
+            </Show>
+            <For each={started().slice(0, 2)}>
+              {(session) => (
+                <button
+                  class="gha-chip gha-chip-link gha-chip-started"
+                  title={`Started “${session.title}”${session.repo ? ` in ${session.repo}` : ""}`}
+                  onClick={(event) => go(event, session.id)}
+                >
+                  <ctx.ui.Icon name="arrow-right" size="small" />
+                  {session.repo ? repoName(session.repo) : session.title}
+                </button>
+              )}
+            </For>
+            <Show when={started().length > 2}>
+              <span class="gha-chip" title={started().slice(2).map((session) => session.title).join(", ")}>
+                +{started().length - 2}
+              </span>
+            </Show>
+          </div>
+        </Show>
       </div>
-      <Show when={props.session.pull}>{(pull) => <PullChip pull={pull()} onOpen={() => openPull(pull())} />}</Show>
       <div class="gha-row-actions" onClick={(event) => event.stopPropagation()}>
         <ctx.ui.Tooltip value="Archive">
           <ctx.ui.IconButton icon="archive" label="Archive" variant="ghost" size="small" onClick={() => void archiveSession(ctx, props.session)} />

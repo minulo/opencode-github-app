@@ -214,6 +214,25 @@ export function createState(ctx: Ctx) {
       .catch(() => undefined)
   }
 
+  /**
+   * The sessions whose running jobs the app was asked for. A job that starts while the app is connected reaches it by
+   * itself; one that started before, such as a shell still running after a restart, only when asked for. Each session
+   * is asked for once: from then on the app keeps its jobs up to date, across reconnects too. The requests go one at a
+   * time, so the app's own are never held up behind them.
+   */
+  const jobsAsked = new Set<string>()
+  let jobsQueue: Promise<unknown> = Promise.resolve()
+  const syncJobs = (list: readonly SessionEntry[]) => {
+    const synced = ctx.servers?.get(SERVER)?.data
+    if (!synced) return
+    for (const session of list) {
+      if (jobsAsked.has(session.id)) continue
+      jobsAsked.add(session.id)
+      // An app without job data, or a session that is gone: the row goes by what else is known.
+      jobsQueue = jobsQueue.then(() => synced.job.sync(session.id)).catch(() => undefined)
+    }
+  }
+
   const loadSessions = (refresh = false) => {
     if (sessionsRequest && !refresh) return sessionsRequest
     setSessionsLoading(true)
@@ -221,6 +240,7 @@ export function createState(ctx: Ctx) {
       .sessions({})
       .then((value) => {
         setSessions(value.sessions)
+        syncJobs(value.sessions)
         void loadBranchPulls()
       })
       .catch(() => undefined)

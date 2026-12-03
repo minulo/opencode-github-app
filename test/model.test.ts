@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest"
-import { sessionState, sessionTree } from "../src/gui/model"
+import { countBackground, sessionState, sessionTree, stateLabel, stateWords } from "../src/gui/model"
 import type { BranchPull, RepoEntry, SessionEntry } from "../src/shared/types"
 
 function session(id: string, fields: Partial<SessionEntry> = {}): SessionEntry {
@@ -201,5 +201,76 @@ describe("what a session's row says the agent is doing", () => {
     expect(sessionState(entry({ idleAt: 3_000, viewedAt: 2_000 }), { current: true })).toBe("idle")
     expect(sessionState(entry({ idleAt: 3_000, viewedAt: 4_000 }))).toBe("idle")
     expect(sessionState(entry())).toBe("idle")
+  })
+
+  test("work left running in the background counts as running, after the agent's own run and what waits for you", () => {
+    const shell = { shells: 1, subagents: 0, others: 0 }
+    // OpenCode calls the session idle and records how the run ended; the shell is still going.
+    expect(sessionState(entry({ outcome: "succeeded", idleAt: 3_000, viewedAt: 2_000 }), { background: shell })).toBe("background")
+    expect(sessionState(entry({ outcome: "failed", idleAt: 3_000 }), { background: shell })).toBe("background")
+    expect(sessionState(entry(), { running: true, background: shell })).toBe("working")
+    expect(sessionState(entry(), { approval: true, background: shell })).toBe("approval")
+    expect(sessionState(entry(), { question: true, background: shell })).toBe("question")
+  })
+
+  test("a run that was stopped says so until the next one, seen or not", () => {
+    expect(sessionState(entry({ outcome: "interrupted", idleAt: 3_000, viewedAt: 4_000 }))).toBe("stopped")
+    expect(sessionState(entry({ outcome: "interrupted", idleAt: 3_000, viewedAt: 2_000 }))).toBe("stopped")
+    expect(sessionState(entry({ outcome: "interrupted", status: "running" }))).toBe("working")
+  })
+
+  test("a run that succeeded is done once you have seen it, and unread until then", () => {
+    expect(sessionState(entry({ outcome: "succeeded", idleAt: 3_000, viewedAt: 4_000 }))).toBe("done")
+    expect(sessionState(entry({ outcome: "succeeded", idleAt: 3_000, viewedAt: 2_000 }), { current: true })).toBe("done")
+    expect(sessionState(entry({ outcome: "succeeded", idleAt: 3_000, viewedAt: 2_000 }))).toBe("unread")
+  })
+})
+
+describe("the work a session left running in the background", () => {
+  test("is counted by kind: shells, subagents, and the rest", () => {
+    expect(countBackground([{ kind: "shell" }, { kind: "subagent" }, { kind: "shell" }, { kind: "video" }, { kind: "codemode" }])).toEqual({
+      shells: 2,
+      subagents: 1,
+      others: 2,
+    })
+  })
+
+  test("is nothing when no job is running", () => {
+    expect(countBackground([])).toBeUndefined()
+    expect(sessionState(session("ses_1"), { background: countBackground([]) })).toBe("idle")
+  })
+
+  test("is named in a sentence for the mark, and in a few words for the row", () => {
+    const cases: Array<[{ shells: number; subagents: number; others: number }, string, string]> = [
+      [{ shells: 1, subagents: 0, others: 0 }, "Running 1 shell in the background", "1 shell running"],
+      [{ shells: 2, subagents: 0, others: 0 }, "Running 2 shells in the background", "2 shells running"],
+      [{ shells: 0, subagents: 1, others: 0 }, "Running 1 subagent in the background", "1 subagent running"],
+      [{ shells: 0, subagents: 0, others: 1 }, "Running 1 task in the background", "1 task running"],
+      [{ shells: 2, subagents: 1, others: 0 }, "Running 2 shells and 1 subagent in the background", "3 tasks running"],
+      [{ shells: 1, subagents: 2, others: 3 }, "Running 1 shell, 2 subagents and 3 other tasks in the background", "6 tasks running"],
+    ]
+    for (const [work, sentence, words] of cases) {
+      expect(stateLabel("background", work)).toBe(sentence)
+      expect(stateWords("background", work)).toBe(words)
+    }
+  })
+})
+
+describe("how a row names its state", () => {
+  test("every state has a sentence, and the calm ones have no words in the row", () => {
+    const cases: Array<[Parameters<typeof stateLabel>[0], string, string | undefined]> = [
+      ["approval", "Needs your approval", "Needs approval"],
+      ["question", "Asked you a question", "Asked a question"],
+      ["working", "Working", "Working"],
+      ["failed", "Failed", "Failed"],
+      ["stopped", "Stopped before it finished", "Stopped"],
+      ["unread", "Finished while you were away", "Done"],
+      ["done", "Finished", undefined],
+      ["idle", "Idle", undefined],
+    ]
+    for (const [state, sentence, words] of cases) {
+      expect(stateLabel(state)).toBe(sentence)
+      expect(stateWords(state)).toBe(words)
+    }
   })
 })
