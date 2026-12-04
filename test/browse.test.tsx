@@ -343,6 +343,40 @@ describe("a pull request's conversation", () => {
   })
 })
 
+describe("a repository's page", () => {
+  /** The names of the buttons in the page's title row. */
+  const titleButtons = (container: HTMLElement) =>
+    [...container.querySelectorAll(".gha-pull-header .gha-pull-title button")].map((element) => element.getAttribute("aria-label"))
+
+  test("its title row has New session, New issue and Refresh as icons, with no row of buttons under it", async () => {
+    const { container } = mount(REPO)
+    await until(() => titleButtons(container).includes("New session"))
+
+    expect(titleButtons(container)).toEqual(["New session", "New issue", "Refresh"])
+    expect(container.querySelector(".gha-pull-header .gha-actions")).toBeNull()
+    const header = container.querySelector<HTMLElement>(".gha-pull-header")!
+    for (const gone of ["Remove from list", "Add to list", "GitHub"]) expect(button(header, gone)).toBeUndefined()
+  })
+
+  test("a repository that isn't cloned offers Clone where New session would be", async () => {
+    // The panel opens on its session's repository; going to another repository from there is what a link does.
+    const { container, state } = mount(REPO)
+    await until(() => titleButtons(container).includes("New session"))
+    state.nav.go({ page: "repo", repo: "acme/elsewhere" })
+    await until(() => titleButtons(container).includes("Clone"))
+
+    expect(titleButtons(container)).toEqual(["Clone", "New issue", "Refresh"])
+  })
+
+  test("New issue opens the new issue form", async () => {
+    const { container, press } = mount(REPO)
+
+    await press("New issue", () => container.querySelector<HTMLElement>(".gha-pull-title")!)
+
+    await until(() => document.querySelector('[role="dialog"][aria-label="New issue"]'))
+  })
+})
+
 describe("a panel that OpenCode sets up again", () => {
   const again = () => {
     dispose?.()
