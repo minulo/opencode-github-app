@@ -747,6 +747,22 @@ describe("the panel beside the session list", () => {
     expect(filterField(container)).toBeNull()
   })
 
+  test("Add repository is once in the list, among its buttons, not again at the end", async () => {
+    const named = (container: HTMLElement, scope: string) =>
+      [...container.querySelectorAll(`${scope} button`)].filter(
+        (element) => element.getAttribute("aria-label") === "Add repository" || element.textContent?.trim() === "Add repository",
+      )
+    const beside = mount({ frame: true, panel: panelFrame({ opened: true }) })
+    await until(() => beside.row("Retry uploads"))
+    expect(named(beside.container, ".gha-frame-sidebar")).toHaveLength(1)
+    dispose?.()
+    document.body.replaceChildren()
+
+    const tab = mount()
+    await until(() => tab.row("Retry uploads"))
+    expect(named(tab.container, ".gha-sidebar")).toHaveLength(1)
+  })
+
   test("Filter sessions opens a field, ready to type in, that filters the list; Escape clears it and puts it away", async () => {
     const { container, row } = mount({ frame: true, panel: panelFrame({ opened: true }) })
     await until(() => row("Retry uploads"))
