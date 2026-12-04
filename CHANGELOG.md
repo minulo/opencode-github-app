@@ -13,6 +13,7 @@
 - Beside the page, the list's buttons share its header row: Filter sessions, Add repository, Archived sessions and New
   session. The filter field is gone until you press Filter sessions; Escape, or the button again, clears it and puts it
   away. The home page's Sessions tab keeps its field.
+- Add repository is no longer repeated at the end of the list; it is one of the list's buttons.
 
 ## 0.3.0
 

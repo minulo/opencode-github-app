@@ -659,11 +659,6 @@ export function Sidebar(props: { beside?: boolean }) {
               )}
             </div>
           </Show>
-          <div class="gha-sidebar-footer">
-            <ui.Button size="small" variant="ghost" icon="folder-add-left" onClick={() => addRepository(ctx)}>
-              Add repository
-            </ui.Button>
-          </div>
         </Show>
       </div>
     </div>
