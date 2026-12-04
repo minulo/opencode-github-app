@@ -1258,10 +1258,12 @@
   cursor: default;
 }
 
+/* A group's name is set like a session's title, in the header's soft grey, which brightens when the row is pointed at
+   or its page is open: quieter than a bold, bright name, as in the Copilot app. */
 .gha-folder-name {
-  color: var(--gha-text);
-  font-size: 12.5px;
-  font-weight: 600;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .gha-folder-owner {
