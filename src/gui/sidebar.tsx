@@ -486,6 +486,20 @@ export function Sidebar(props: { beside?: boolean }) {
   const ui = ctx.ui
   const [archived, setArchived] = createSignal(false)
   const filter = () => state.hub.filter
+  // Beside the page, filtering is a button in the header, and its field shows only while it is on or something is
+  // typed in it. In the home page's Sessions tab, which has no header, the field is always there.
+  const [filtering, setFiltering] = createSignal(false)
+  const fieldShown = () => !props.beside || filtering() || filter() !== ""
+  let field: HTMLInputElement | undefined
+  const closeFilter = () => {
+    setFiltering(false)
+    state.setHub("filter", "")
+  }
+  const toggleFilter = () => {
+    if (fieldShown()) return closeFilter()
+    setFiltering(true)
+    queueMicrotask(() => field?.focus())
+  }
 
   onMount(() => {
     void state.loadSessions()
@@ -516,6 +530,23 @@ export function Sidebar(props: { beside?: boolean }) {
     clearInterval(minute)
   })
 
+  const addButton = () => (
+    <ui.Tooltip value="Add repository">
+      <ui.IconButton icon="folder-add-left" label="Add repository" variant="ghost" size="small" onClick={() => addRepository(ctx)} />
+    </ui.Tooltip>
+  )
+  const archiveButton = () => (
+    <ui.Tooltip value={archived() ? "Back to sessions" : "Archived sessions"}>
+      <ui.IconButton
+        icon={archived() ? "arrow-left" : "archive"}
+        label={archived() ? "Back to sessions" : "Archived sessions"}
+        variant="ghost"
+        size="small"
+        onClick={() => setArchived(!archived())}
+      />
+    </ui.Tooltip>
+  )
+
   const tree = createMemo(() =>
     sessionTree({
       sessions: state.sessions(),
@@ -543,41 +574,48 @@ export function Sidebar(props: { beside?: boolean }) {
         <header class="gha-sidebar-header">
           <SessionsToggle in="list" />
           <span class="gha-sidebar-title">Sessions</span>
-          <span class="gha-spacer" />
-          <ui.Tooltip value="New session">
-            <ui.IconButton icon="new-session" label="New session" variant="ghost" size="small" onClick={() => void pickNewSession(ctx)} />
-          </ui.Tooltip>
-        </header>
-      </Show>
-      <div class="gha-sidebar-tools">
-        <div class="gha-hub-search">
-          <ui.Icon name="magnifying-glass" size="small" />
-          <input
-            class="gha-search-input"
-            type="search"
-            aria-label="Filter sessions"
-            placeholder="Filter sessions"
-            value={filter()}
-            onInput={(event) => state.setHub("filter", event.currentTarget.value)}
-            onKeyDown={(event) => event.key === "Escape" && state.setHub("filter", "")}
-          />
           <Show when={state.sessionsLoading()}>
             <ui.Loader size="small" />
           </Show>
+          <span class="gha-spacer" />
+          <div class="gha-sidebar-actions">
+            <span class={fieldShown() ? "gha-pressed" : undefined}>
+              <ui.Tooltip value={fieldShown() ? "Stop filtering" : "Filter sessions"}>
+                <ui.IconButton icon="magnifying-glass" label="Filter sessions" variant="ghost" size="small" onClick={toggleFilter} />
+              </ui.Tooltip>
+            </span>
+            {addButton()}
+            {archiveButton()}
+            <ui.Tooltip value="New session">
+              <ui.IconButton icon="new-session" label="New session" variant="ghost" size="small" onClick={() => void pickNewSession(ctx)} />
+            </ui.Tooltip>
+          </div>
+        </header>
+      </Show>
+      <Show when={fieldShown()}>
+        <div class={`gha-sidebar-tools${props.beside ? " gha-sidebar-filter" : ""}`}>
+          <div class="gha-hub-search">
+            <ui.Icon name="magnifying-glass" size="small" />
+            <input
+              ref={field}
+              class="gha-search-input"
+              type="search"
+              aria-label="Filter sessions"
+              placeholder="Filter sessions"
+              value={filter()}
+              onInput={(event) => state.setHub("filter", event.currentTarget.value)}
+              onKeyDown={(event) => event.key === "Escape" && (props.beside ? closeFilter() : state.setHub("filter", ""))}
+            />
+            <Show when={!props.beside && state.sessionsLoading()}>
+              <ui.Loader size="small" />
+            </Show>
+          </div>
+          <Show when={!props.beside}>
+            {addButton()}
+            {archiveButton()}
+          </Show>
         </div>
-        <ui.Tooltip value="Add repository">
-          <ui.IconButton icon="folder-add-left" label="Add repository" variant="ghost" size="small" onClick={() => addRepository(ctx)} />
-        </ui.Tooltip>
-        <ui.Tooltip value={archived() ? "Back to sessions" : "Archived sessions"}>
-          <ui.IconButton
-            icon={archived() ? "arrow-left" : "archive"}
-            label={archived() ? "Back to sessions" : "Archived sessions"}
-            variant="ghost"
-            size="small"
-            onClick={() => setArchived(!archived())}
-          />
-        </ui.Tooltip>
-      </div>
+      </Show>
       <div class="gha-scroll" ref={bounce}>
         <Show when={!archived()} fallback={<ArchivedList />}>
           <Show when={props.beside}>

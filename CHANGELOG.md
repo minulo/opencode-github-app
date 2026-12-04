@@ -10,6 +10,9 @@
 - A repository's sessions line up under it: their marks under its folder, their titles under its name.
 - A group's name is quieter: the weight and size of a session's title, in soft grey, brightening when you point at the
   row or its page is open. It was bold and bright.
+- Beside the page, the list's buttons share its header row: Filter sessions, Add repository, Archived sessions and New
+  session. The filter field is gone until you press Filter sessions; Escape, or the button again, clears it and puts it
+  away. The home page's Sessions tab keeps its field.
 
 ## 0.3.0
 

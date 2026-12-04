@@ -1705,6 +1705,23 @@ button.gha-thread-path:hover {
   padding-right: 6px;
 }
 
+/* Beside the page, the list's buttons sit together at the end of its header. */
+.gha-sidebar-actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* A header button that is on, such as the filter while its field shows. The tint sits behind the button, which is
+   clear at rest, so it doesn't fight the button's own styles. */
+.gha-pressed {
+  display: inline-flex;
+  border-radius: var(--gha-radius);
+  background: var(--gha-layer-2);
+  color: var(--gha-text);
+}
+
+
 .gha-sidebar-tools .gha-hub-search {
   flex: 1;
   min-width: 0;
@@ -2094,6 +2111,8 @@ button.gha-thread-path:hover {
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* The filter's field, opened from the list's header, arrives like a page. */
+  .gha-sidebar-filter,
   .gha-page > .gha-view,
   .gha-page > .gha-hub,
   .gha-hub-body > *,

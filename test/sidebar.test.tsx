@@ -733,6 +733,55 @@ describe("the panel beside the session list", () => {
     await until(() => chats.textContent?.includes("No chats yet"))
   })
 
+  /** The names of the buttons in the list's header beside the page. */
+  const headerButtons = (container: HTMLElement) =>
+    [...container.querySelectorAll(".gha-frame-sidebar .gha-sidebar-header button")].map((element) => element.getAttribute("aria-label"))
+  const filterField = (container: HTMLElement) => container.querySelector<HTMLInputElement>('.gha-frame-sidebar input[aria-label="Filter sessions"]')
+
+  test("beside the page, the list's buttons share its header row, and filtering is one of them, with no field until asked", async () => {
+    const { container, row } = mount({ frame: true, panel: panelFrame({ opened: true }) })
+    await until(() => row("Retry uploads"))
+
+    expect(headerButtons(container)).toEqual(["Hide sessions", "Filter sessions", "Add repository", "Archived sessions", "New session"])
+    expect(container.querySelector(".gha-frame-sidebar .gha-sidebar-tools")).toBeNull()
+    expect(filterField(container)).toBeNull()
+  })
+
+  test("Filter sessions opens a field, ready to type in, that filters the list; Escape clears it and puts it away", async () => {
+    const { container, row } = mount({ frame: true, panel: panelFrame({ opened: true }) })
+    await until(() => row("Retry uploads"))
+
+    button(container.querySelector<HTMLElement>(".gha-frame-sidebar .gha-sidebar-header")!, "Filter sessions")!.click()
+
+    const input = await until(() => filterField(container))
+    await until(() => document.activeElement === input)
+    input.value = "limiter"
+    input.dispatchEvent(new InputEvent("input", { bubbles: true }))
+    await until(() => !row("Retry uploads"))
+    expect(row("What does the limiter do?")).toBeDefined()
+
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }))
+
+    await until(() => !filterField(container))
+    await until(() => row("Retry uploads"))
+  })
+
+  test("Filter sessions again puts the field away and shows the whole list", async () => {
+    const { container, row } = mount({ frame: true, panel: panelFrame({ opened: true }) })
+    await until(() => row("Retry uploads"))
+    const header = () => container.querySelector<HTMLElement>(".gha-frame-sidebar .gha-sidebar-header")!
+
+    button(header(), "Filter sessions")!.click()
+    const input = await until(() => filterField(container))
+    input.value = "limiter"
+    input.dispatchEvent(new InputEvent("input", { bubbles: true }))
+    await until(() => !row("Retry uploads"))
+    button(header(), "Filter sessions")!.click()
+
+    await until(() => !filterField(container))
+    await until(() => row("Retry uploads"))
+  })
+
   test("Pull requests and Issues beside the page open those lists on the home page", async () => {
     const { container, state } = mount({ frame: true, panel: panelFrame({ opened: true }), route: "ses_chat" })
     state().nav.go({ page: "repo", repo: "acme/app" })
