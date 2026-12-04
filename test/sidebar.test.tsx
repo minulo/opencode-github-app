@@ -460,6 +460,42 @@ describe("the session list", () => {
     expect(fold().hasAttribute("inert")).toBe(false)
   })
 
+  /** The names of the icons in an element, in order. */
+  const icons = (element: Element) => [...element.querySelectorAll("[data-icon]")].map((icon) => icon.getAttribute("data-icon"))
+
+  test("a repository's icon is its fold button: a folder, open while its sessions show, with a chevron for hover", async () => {
+    const { container, row } = mount()
+    await until(() => row("Retry uploads"))
+    const header = () => container.querySelector<HTMLElement>('.gha-folder[data-repo="acme/app"] .gha-folder-header')!
+
+    expect(icons(button(header(), "Collapse acme/app")!)).toEqual(["folder-open", "chevron-right"])
+    expect(icons(button(header(), "Open acme/app")!)).toEqual([])
+
+    button(header(), "Collapse acme/app")!.click()
+
+    expect(icons(button(header(), "Expand acme/app")!)).toEqual(["folder", "chevron-right"])
+  })
+
+  test("a private repository keeps its lock, open or folded", async () => {
+    const locked = { ...repositories, repos: repositories.repos.map((entry) => (entry.repo === "acme/app" ? { ...entry, isPrivate: true } : entry)) }
+    const { container, row } = mount({ handlers: { repositories: (() => locked) as Handler } })
+    await until(() => row("Retry uploads"))
+    const header = () => container.querySelector<HTMLElement>('.gha-folder[data-repo="acme/app"] .gha-folder-header')!
+
+    await until(() => button(header(), "Collapse acme/app") && icons(button(header(), "Collapse acme/app")!)[0] === "lock")
+    expect(icons(button(header(), "Collapse acme/app")!)).toEqual(["lock", "chevron-right"])
+    button(header(), "Collapse acme/app")!.click()
+    expect(icons(button(header(), "Expand acme/app")!)).toEqual(["lock", "chevron-right"])
+  })
+
+  test("Chats folds the same way: its speech bubble is the button, with a chevron for hover", async () => {
+    const { container } = mount()
+    const header = await until(() => container.querySelector<HTMLElement>(".gha-chats .gha-folder-header"))
+
+    expect(icons(button(header, "Collapse Chats")!)).toEqual(["comment", "chevron-right"])
+    expect(header.querySelectorAll(".gha-folder-label [data-icon]").length).toBe(0)
+  })
+
   test("Remove from the list asks first, then takes the repository and its sessions out", async () => {
     const asked: Array<{ title: string }> = []
     const { container, row, called, ctx } = mount()
