@@ -188,7 +188,7 @@ export function host(handlers: Record<string, Handler>, options: { live?: Live }
   const ctx = {
     id: "github-app",
     ui,
-    icons: { pull: "pull", draft: "draft", merged: "merged", closed: "closed", issue: "issue", issueClosed: "issue-closed", commit: "commit", agent: "agent", working: "working", folderOpen: "folder-open" },
+    icons: { pull: "pull", draft: "draft", merged: "merged", closed: "closed", issue: "issue", issueClosed: "issue-closed", commit: "commit", agent: "agent", working: "working", folderOpen: "folder-open", newIssue: "new-issue" },
     stores: {
       prefs: {
         get value() {

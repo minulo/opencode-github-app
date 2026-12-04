@@ -15,6 +15,12 @@
   away. The home page's Sessions tab keeps its field.
 - Add repository is no longer repeated at the end of the list; it is one of the list's buttons.
 
+### A repository's page
+
+- New session (or Clone, for a repository that isn't on this computer) and New issue are icons beside Refresh in the
+  page's title row, as in the session list's header. The row of buttons under the chips is gone, with Remove from list,
+  which is in the repository's menu in the list, and GitHub, which is in the bar above.
+
 ## 0.3.0
 
 ### Session rows say what is going on

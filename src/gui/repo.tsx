@@ -4,7 +4,7 @@ import { errorMessage } from "../rpc"
 import type { RepoEntry } from "../shared/types"
 import { itemKey } from "../shared/types"
 import type { definition } from "./definition"
-import { listRepo, newIssue, newSession } from "./actions"
+import { newIssue, newSession } from "./actions"
 import type { ListView } from "./model"
 import type { RepoTab } from "./nav"
 import { SessionRow } from "./sidebar"
@@ -33,7 +33,6 @@ export function RepoView(props: { repo: string; tab?: RepoTab; onTab: (tab: Repo
   const entry = createMemo<RepoEntry | undefined>(
     () => state.repositories()?.repos.find((repo) => repo.repo === props.repo) ?? state.repoResults()?.find((repo) => repo.repo === props.repo),
   )
-  const url = () => entry()?.url ?? `https://github.com/${props.repo}`
   const sessions = () => state.sessions().filter((session) => session.repo === props.repo)
 
   const view = createMemo<ListView>(() => ({
@@ -87,6 +86,23 @@ export function RepoView(props: { repo: string; tab?: RepoTab; onTab: (tab: Repo
           </span>
           <h3>{props.repo}</h3>
           <span class="gha-spacer" />
+          {/* The page's actions are icons beside Refresh, as in the session list's header. GitHub is in the bar above,
+              and Remove from the list in the repository's menu in the list. */}
+          <Show
+            when={entry()?.local}
+            fallback={
+              <ui.Tooltip value={`Clone ${props.repo}`}>
+                <ui.IconButton icon="download" label="Clone" variant="ghost" size="small" busy={busy()} onClick={() => void clone()} />
+              </ui.Tooltip>
+            }
+          >
+            <ui.Tooltip value="New session">
+              <ui.IconButton icon="new-session" label="New session" variant="ghost" size="small" onClick={() => newSession(ctx, props.repo)} />
+            </ui.Tooltip>
+          </Show>
+          <ui.Tooltip value="New issue">
+            <ui.IconButton icon={ctx.icons.newIssue} label="New issue" variant="ghost" size="small" onClick={() => newIssue(ctx, props.repo)} />
+          </ui.Tooltip>
           <ui.Tooltip value="Refresh">
             <ui.IconButton
               icon="refresh"
@@ -119,29 +135,6 @@ export function RepoView(props: { repo: string; tab?: RepoTab; onTab: (tab: Repo
           <Show when={entry()?.isArchived}>
             <span class="gha-chip gha-chip-muted">archived</span>
           </Show>
-        </div>
-        <div class="gha-actions">
-          <Show
-            when={entry()?.local}
-            fallback={
-              <ui.Button size="small" icon="download" busy={busy()} onClick={() => void clone()}>
-                Clone
-              </ui.Button>
-            }
-          >
-            <ui.Button size="small" variant="contrast" icon="new-session" onClick={() => newSession(ctx, props.repo)}>
-              New session
-            </ui.Button>
-          </Show>
-          <ui.Button size="small" icon="plus-small" onClick={() => newIssue(ctx, props.repo)}>
-            New issue
-          </ui.Button>
-          <ui.Button size="small" variant="ghost" icon="check" onClick={() => void listRepo(ctx, props.repo, !state.inList(props.repo))}>
-            {state.inList(props.repo) ? "Remove from list" : "Add to list"}
-          </ui.Button>
-          <ui.Button size="small" variant="ghost" icon="square-arrow-top-right" onClick={() => ctx.system.openExternal(url())}>
-            GitHub
-          </ui.Button>
         </div>
       </header>
       <nav class="gha-tabs" role="tablist">

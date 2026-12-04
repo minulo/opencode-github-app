@@ -17,6 +17,8 @@ const closed = svg(
   '<circle cx="4" cy="3.5" r="1.5"/><circle cx="4" cy="12.5" r="1.5"/><circle cx="12" cy="12.5" r="1.5"/><path d="M4 5v6"/><path d="m10.5 3.5 3 3m0-3-3 3"/><path d="M12 9v2"/>',
 )
 const issue = svg('<circle cx="8" cy="8" r="6"/><circle cx="8" cy="8" r="1.1" fill="currentColor"/>')
+/** The issue mark with a plus in place of its dot: a new issue. */
+const newIssue = svg('<circle cx="8" cy="8" r="6"/><path d="M8 5.5v5M5.5 8h5"/>')
 const issueClosed = svg('<circle cx="8" cy="8" r="6"/><path d="m5.5 8 1.75 1.75L10.5 6.5"/>')
 const commit = svg('<circle cx="8" cy="8" r="2.5"/><path d="M1.5 8h4M10.5 8h4"/>')
 const agent = svg(
@@ -32,7 +34,7 @@ const working = svg(
 )
 
 export const definition = Plugin.define({
-  icons: { pull, draft, merged, closed, issue, issueClosed, commit, agent, working, folderOpen },
+  icons: { pull, draft, merged, closed, issue, issueClosed, newIssue, commit, agent, working, folderOpen },
   stores: {
     prefs: Store.global(
       Schema.Struct({
