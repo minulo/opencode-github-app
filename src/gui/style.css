@@ -1173,7 +1173,8 @@
   gap: 2px;
   min-height: 30px;
   margin: 1px var(--gha-inset);
-  padding: 0 4px 0 2px;
+  /* The fold button's icon is centred over the session marks below, and the name starts where their titles do. */
+  padding: 0 4px 0 5px;
   border-radius: var(--gha-radius);
   color: var(--gha-muted);
   transition:
@@ -1196,11 +1197,12 @@
   background: color-mix(in srgb, var(--gha-accent) 22%, transparent);
 }
 
-.gha-folder-chevron {
-  display: inline-flex;
+/* A group's icon is the button that folds it. The icon and a chevron share one spot: hovering the header, or giving
+   the button the keyboard, fades the icon out and the chevron in, turned while the group is open. */
+.gha-folder-toggle {
+  display: grid;
   flex: none;
-  align-items: center;
-  justify-content: center;
+  place-items: center;
   width: 20px;
   height: 20px;
   padding: 0;
@@ -1211,15 +1213,29 @@
   cursor: pointer;
 }
 
-.gha-folder-chevron:hover {
-  background: var(--gha-hover);
+.gha-folder-toggle > * {
+  display: inline-flex;
+  grid-area: 1 / 1;
+  transition:
+    opacity 140ms ease,
+    transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
-.gha-folder-chevron > * {
-  transition: transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+.gha-folder-chevron {
+  opacity: 0;
 }
 
-.gha-folder-chevron[aria-expanded="true"] > * {
+.gha-folder-header:hover .gha-folder-kind,
+.gha-folder-toggle:focus-visible .gha-folder-kind {
+  opacity: 0;
+}
+
+.gha-folder-header:hover .gha-folder-chevron,
+.gha-folder-toggle:focus-visible .gha-folder-chevron {
+  opacity: 1;
+}
+
+.gha-folder-toggle[aria-expanded="true"] .gha-folder-chevron {
   transform: rotate(90deg);
 }
 
@@ -1229,7 +1245,7 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  padding: 5px 4px;
+  padding: 5px 4px 5px 3px;
   border: 0;
   background: transparent;
   color: inherit;
@@ -1242,10 +1258,12 @@
   cursor: default;
 }
 
+/* A group's name is set like a session's title, in the header's soft grey, which brightens when the row is pointed at
+   or its page is open: quieter than a bold, bright name, as in the Copilot app. */
 .gha-folder-name {
-  color: var(--gha-text);
-  font-size: 12.5px;
-  font-weight: 600;
+  color: inherit;
+  font-size: 13px;
+  font-weight: 500;
 }
 
 .gha-folder-owner {
@@ -1292,12 +1310,13 @@
   overflow: hidden;
 }
 
+/* A group's sessions line up under it, as in the Copilot app: their marks under its icon, their titles under its name. */
 .gha-folder .gha-list {
-  padding-left: 14px;
+  padding-left: 0;
 }
 
 .gha-folder-empty {
-  padding: 2px 12px 8px 38px;
+  padding: 2px 12px 8px 34px;
   text-align: left;
   font-size: 11.5px;
 }
@@ -2085,7 +2104,7 @@ button.gha-thread-path:hover {
 
 @media (prefers-reduced-motion: reduce) {
   .gha-collapse,
-  .gha-folder-chevron > *,
+  .gha-folder-toggle > *,
   .gha-avatar + .gha-avatar {
     transition: none;
   }

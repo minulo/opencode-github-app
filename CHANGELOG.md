@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+### The session list's groups, as in the Copilot app
+
+- A repository's folder is the button that folds it. While you point at its row, a chevron takes the folder's place;
+  the chevron no longer sits beside it all the time. A repository that is open shows an open folder.
+- A private repository keeps its lock, and Chats its speech bubble, open or folded.
+- A repository's sessions line up under it: their marks under its folder, their titles under its name.
+- A group's name is quieter: the weight and size of a session's title, in soft grey, brightening when you point at the
+  row or its page is open. It was bold and bright.
+
 ## 0.3.0
 
 ### Session rows say what is going on

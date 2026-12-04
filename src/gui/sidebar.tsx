@@ -1,5 +1,5 @@
 import { createEffect, createMemo, createSignal, For, on, onCleanup, onMount, Show, type JSX } from "solid-js"
-import { usePanel, usePlugin, type PanelFrame } from "@opencode/plugin/gui"
+import { usePanel, usePlugin, type IconName, type PanelFrame } from "@opencode/plugin/gui"
 import { errorMessage } from "../rpc"
 import type { BranchPull, RepoEntry, SessionEntry } from "../shared/types"
 import { checkGlyph, checkLabel, relativeTime, repoName } from "../shared/format"
@@ -290,12 +290,20 @@ function useFolded(id: () => string) {
   return [folded, toggle] as const
 }
 
-/** The chevron that folds a group away and back. It turns, rather than changing icon. */
-function Chevron(props: { name: string; folded: boolean; onToggle: () => void }) {
+/**
+ * A group's icon, which is also the button that folds it, as in the Copilot app. At rest it shows what the group is;
+ * while the header is hovered or the button has the keyboard, a chevron takes its place, turned while the group is open.
+ */
+function FoldToggle(props: { name: string; icon: IconName; folded: boolean; onToggle: () => void }) {
   const ctx = usePlugin<typeof definition>()
   return (
-    <button class="gha-folder-chevron" aria-label={`${props.folded ? "Expand" : "Collapse"} ${props.name}`} aria-expanded={!props.folded} onClick={props.onToggle}>
-      <ctx.ui.Icon name="chevron-right" size="small" />
+    <button class="gha-folder-toggle" aria-label={`${props.folded ? "Expand" : "Collapse"} ${props.name}`} aria-expanded={!props.folded} onClick={props.onToggle}>
+      <span class="gha-folder-kind">
+        <ctx.ui.Icon name={props.icon} size="small" />
+      </span>
+      <span class="gha-folder-chevron">
+        <ctx.ui.Icon name="chevron-right" size="small" />
+      </span>
     </button>
   )
 }
@@ -330,6 +338,8 @@ function FolderSection(props: { folder: Folder }) {
     const route = state.nav.route()
     return route.page !== "home" && route.repo === repo()
   }
+  /** A private repository keeps its lock; any other shows a folder, open while its sessions show. */
+  const icon = (): IconName => (props.folder.entry?.isPrivate ? "lock" : folded() ? "folder" : ctx.icons.folderOpen)
   const menu = () => [
     { label: "Remove from the list", icon: "minus" as const, onSelect: () => void listRepo(ctx, repo(), false) },
     {
@@ -345,9 +355,8 @@ function FolderSection(props: { folder: Folder }) {
   return (
     <section class="gha-section gha-folder" data-repo={repo()}>
       <div class={`gha-folder-header${selected() ? " gha-folder-selected" : ""}`}>
-        <Chevron name={repo()} folded={folded()} onToggle={toggle} />
+        <FoldToggle name={repo()} icon={icon()} folded={folded()} onToggle={toggle} />
         <button class="gha-folder-open" aria-label={`Open ${repo()}`} title={`Open ${repo()}`} onClick={open}>
-          <ui.Icon name={props.folder.entry?.isPrivate ? "lock" : "folder"} size="small" />
           <span class="gha-folder-name gha-ellipsis">{repoName(repo())}</span>
           <span class="gha-folder-owner gha-ellipsis">{repo().split("/")[0]}</span>
         </button>
@@ -377,9 +386,8 @@ function ChatsSection(props: { chats: SessionNode[] }) {
   return (
     <section class="gha-section gha-folder gha-chats">
       <div class="gha-folder-header">
-        <Chevron name="chats" folded={folded()} onToggle={toggle} />
+        <FoldToggle name="Chats" icon="comment" folded={folded()} onToggle={toggle} />
         <span class="gha-folder-open gha-folder-label">
-          <ui.Icon name="comment" size="small" />
           <span class="gha-folder-name">Chats</span>
         </span>
         <div class="gha-folder-actions gha-folder-actions-shown">
