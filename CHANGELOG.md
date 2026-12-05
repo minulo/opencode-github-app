@@ -15,6 +15,16 @@
   away. The home page's Sessions tab keeps its field.
 - Add repository is no longer repeated at the end of the list; it is one of the list's buttons.
 
+### Like the Copilot app's chat
+
+- **Changes pill** above the composer: the lines the session's folder has added and deleted against its default
+  branch, counting its commits, its edits and its new files, as `Changes +41 −2`. Its menu lists the files; with a pull
+  request they open its Files tab, and without one it offers to create it.
+- **Buttons in the chat**: in a session in a GitHub repository, an agent can end its reply with a button to **Create
+  pull request** (or **Open pull request** once the branch has one) or **Create issue**. Pressing it opens the form,
+  filled in; nothing is created until you confirm it. Agents learn it from a short instruction the plugin adds to their
+  requests in such sessions. The New issue form can now open filled in.
+
 ### A repository's page
 
 - New session (or Clone, for a repository that isn't on this computer) and New issue are icons beside Refresh in the

@@ -73,6 +73,11 @@ It works in the OpenCode desktop app and in the terminal UI, and talks to GitHub
   that include the failed log excerpts and review comments.
 - **Create and merge pull requests**: push the branch and open a PR with a generated title and description, then merge
   it (squash, merge or rebase, or auto-merge when ready).
+- **Pull requests and issues offered in the chat** (desktop): in a session in a GitHub repository, an agent that has
+  pushed a branch with no pull request, or found something worth an issue, ends its reply with a button: **Create pull
+  request** (or **Open pull request** once there is one) or **Create issue**. The button opens the form, filled in;
+  nothing is created until you confirm it there. Agents learn the button from a short instruction the plugin adds to
+  their requests in such sessions; in the terminal the offer shows as a small block of JSON.
 - **Agent Merge**: carries a pull request to merge. It watches CI and reviews, prompts the session's agent to fix
   failing checks, merge conflicts and review feedback, keeps the branch up to date, and merges once every requirement
   passes. It stops and notifies you when it needs help, after a configurable number of attempts.
@@ -128,7 +133,9 @@ runs on a pull request. [CONTRIBUTING.md](CONTRIBUTING.md) has the whole path fr
 
 - **Titlebar**: **GitHub** shows the GitHub panel in the session's side region, or hides the region when the panel is
   already showing. Outside a session it opens the panel in a dialog.
-- **Composer pill**: the session branch's pull request and checks, with a menu to open it, fix checks, address
+- **Composer pills**: **Changes**, the lines the session's folder has added and deleted against its default branch
+  (commits, edits and new files), with a menu of the files that opens the pull request's Files tab, or offers to create
+  the pull request; and the session branch's pull request and checks, with a menu to open it, fix checks, address
   feedback, turn on Agent Merge, and merge. On a branch without a pull request, it offers to create one.
 - **Side panel tabs**: the GitHub tab is pinned first in every session. Pull requests and issues open inside it;
   **Open in a tab of its own** in a page's menu puts one beside it instead.

@@ -25,6 +25,8 @@ import { branchKey, itemKey } from "./shared/types"
 import { AgentMerge } from "./server/agent-merge"
 import { buildCatalog } from "./server/catalog"
 import { CommandError, gh, git, gitOk, setGhOverride } from "./server/exec"
+import { localChanges } from "./server/changes"
+import { offerChatActions } from "./server/chat-prompt"
 import * as github from "./server/github"
 import * as more from "./server/github-more"
 import * as timeline from "./server/timeline"
@@ -403,12 +405,14 @@ async function branchStatus(directory: string, refresh?: boolean): Promise<Branc
   if (!context) value = { directory }
   else {
     const [branch, base] = await Promise.all([currentBranch(directory), github.defaultBranch(context.repo).catch(() => undefined)])
+    // What the folder has changed against the default branch, for the Changes pill. Local and quick: it fetches nothing.
+    const changes = await localChanges(directory, context.remote, base ?? "main").catch(() => undefined)
     try {
       const pull = branch && branch !== base ? await github.pullForBranch(context.candidates, branch, context.owners) : undefined
       const agentMerge = pull ? await shared.runner?.get(pull) : undefined
-      value = { directory, repo: pull?.repo ?? context.repo, branch, defaultBranch: base, pull, agentMerge }
+      value = { directory, repo: pull?.repo ?? context.repo, branch, defaultBranch: base, pull, agentMerge, changes }
     } catch (error) {
-      value = { directory, repo: context.repo, branch, defaultBranch: base, error: errorMessage(error) }
+      value = { directory, repo: context.repo, branch, defaultBranch: base, changes, error: errorMessage(error) }
     }
   }
   shared.branches.set(directory, { value, at: Date.now() })
@@ -914,6 +918,22 @@ export default Plugin.define({
           await setLink(ctx, { repo, number }, { directory, branch, sessionID, updatedAt: Date.now() })
         }),
       )
+    })
+
+    // In a session in a GitHub repository, agents learn to offer a pull request or an issue as a button in their reply.
+    const repositorySessions = new Map<string, Promise<boolean>>()
+    const inGitHubRepository = (sessionID: string) => {
+      let known = repositorySessions.get(sessionID)
+      if (!known) {
+        known = sessionDirectory(ctx, sessionID)
+          .then(async (directory) => !!(await repoOf(directory)))
+          .catch(() => false)
+        repositorySessions.set(sessionID, known)
+      }
+      return known
+    }
+    await ctx.session.hook("context", async (input) => {
+      if (await inGitHubRepository(input.sessionID)) offerChatActions(input.system)
     })
 
     await ctx.session.hook("experimental.idle", async ({ sessionID }) => {

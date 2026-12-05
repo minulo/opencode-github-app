@@ -200,6 +200,15 @@ export type ReviewEvent = "APPROVE" | "REQUEST_CHANGES" | "COMMENT"
 
 export type MergeMethod = "squash" | "merge" | "rebase"
 
+/** One file a folder has changed: lines added and deleted. A binary file counts no lines. */
+export type FileChange = { path: string; additions: number; deletions: number }
+
+/**
+ * What a folder has changed since its branch left the default branch: its commits, its staged and unstaged edits, and
+ * its new files. Files are sorted with the most changed lines first.
+ */
+export type LocalChanges = { base: string; additions: number; deletions: number; files: FileChange[] }
+
 export type BranchStatus = {
   directory: string
   repo?: string
@@ -207,6 +216,8 @@ export type BranchStatus = {
   defaultBranch?: string
   pull?: PullSummary & { checksSummary: ChecksSummary; mergeStateStatus: string; mergeable: string }
   agentMerge?: AgentMergeJob
+  /** What the folder has changed against its default branch, as Copilot's Changes pill shows it. */
+  changes?: LocalChanges
   error?: string
 }
 
