@@ -76,8 +76,9 @@ It works in the OpenCode desktop app and in the terminal UI, and talks to GitHub
 - **Pull requests and issues offered in the chat** (desktop): in a session in a GitHub repository, an agent that has
   pushed a branch with no pull request, or found something worth an issue, ends its reply with a button: **Create pull
   request** (or **Open pull request** once there is one) or **Create issue**. The button opens the form, filled in;
-  nothing is created until you confirm it there. Agents learn the button from a short instruction the plugin adds to
-  their requests in such sessions; in the terminal the offer shows as a small block of JSON.
+  nothing is created until you confirm it there. Agents learn it from the plugin's `github-app-offers` skill, whose
+  description every provider lists, the Claude Agent one included; in the terminal the offer shows as a small block of
+  JSON.
 - **Agent Merge**: carries a pull request to merge. It watches CI and reviews, prompts the session's agent to fix
   failing checks, merge conflicts and review feedback, keeps the branch up to date, and merges once every requirement
   passes. It stops and notifies you when it needs help, after a configurable number of attempts.

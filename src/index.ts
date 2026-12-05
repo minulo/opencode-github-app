@@ -1,6 +1,5 @@
 import { existsSync } from "node:fs"
 import { readFile } from "node:fs/promises"
-import { fileURLToPath } from "node:url"
 import { Plugin } from "@opencode/plugin"
 import { GitHubApp, errorMessage } from "./rpc"
 import type {
@@ -26,7 +25,7 @@ import { AgentMerge } from "./server/agent-merge"
 import { buildCatalog } from "./server/catalog"
 import { CommandError, gh, git, gitOk, setGhOverride } from "./server/exec"
 import { localChanges } from "./server/changes"
-import { offerChatActions } from "./server/chat-prompt"
+import { SKILL_FILES } from "./server/skills"
 import * as github from "./server/github"
 import * as more from "./server/github-more"
 import * as timeline from "./server/timeline"
@@ -558,14 +557,14 @@ async function guard<T, E>(
   }
 }
 
-const SKILL_FILE = fileURLToPath(new URL("../skills/github-app-sessions/SKILL.md", import.meta.url))
-
-/** Adds the plugin's skill, unless a skill of the same name is already there, such as a copy you edited. */
+/** Adds the plugin's skills, except one whose name is already there, such as a copy you edited. */
 async function addSkill(ctx: Context) {
-  const skill = readSkill(await readFile(SKILL_FILE, "utf8"))
+  const skills = await Promise.all(SKILL_FILES.map(async (path) => ({ path, ...readSkill(await readFile(path, "utf8")) })))
   await ctx.skill.transform((editor) => {
-    if (editor.list().some((entry) => entry.name === skill.name)) return
-    editor.add({ id: skill.name, name: skill.name, description: skill.description, path: SKILL_FILE, content: skill.content } as Parameters<typeof editor.add>[0])
+    for (const skill of skills) {
+      if (editor.list().some((entry) => entry.name === skill.name)) continue
+      editor.add({ id: skill.name, name: skill.name, description: skill.description, path: skill.path, content: skill.content } as Parameters<typeof editor.add>[0])
+    }
   })
 }
 
@@ -918,22 +917,6 @@ export default Plugin.define({
           await setLink(ctx, { repo, number }, { directory, branch, sessionID, updatedAt: Date.now() })
         }),
       )
-    })
-
-    // In a session in a GitHub repository, agents learn to offer a pull request or an issue as a button in their reply.
-    const repositorySessions = new Map<string, Promise<boolean>>()
-    const inGitHubRepository = (sessionID: string) => {
-      let known = repositorySessions.get(sessionID)
-      if (!known) {
-        known = sessionDirectory(ctx, sessionID)
-          .then(async (directory) => !!(await repoOf(directory)))
-          .catch(() => false)
-        repositorySessions.set(sessionID, known)
-      }
-      return known
-    }
-    await ctx.session.hook("context", async (input) => {
-      if (await inGitHubRepository(input.sessionID)) offerChatActions(input.system)
     })
 
     await ctx.session.hook("experimental.idle", async ({ sessionID }) => {

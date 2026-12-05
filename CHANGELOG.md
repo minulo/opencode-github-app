@@ -22,8 +22,8 @@
   request they open its Files tab, and without one it offers to create it.
 - **Buttons in the chat**: in a session in a GitHub repository, an agent can end its reply with a button to **Create
   pull request** (or **Open pull request** once the branch has one) or **Create issue**. Pressing it opens the form,
-  filled in; nothing is created until you confirm it. Agents learn it from a short instruction the plugin adds to their
-  requests in such sessions. The New issue form can now open filled in.
+  filled in; nothing is created until you confirm it. Agents learn it from a new skill, `github-app-offers`, whose
+  description every provider lists, the Claude Agent one included. The New issue form can now open filled in.
 
 ### A repository's page
 
