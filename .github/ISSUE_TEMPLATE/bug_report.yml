@@ -1,0 +1,67 @@
+name: Bug report
+description: The plugin looks or behaves wrong in OpenCode.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Found a security problem? Don't file it here: see SECURITY.md and use
+        **Report a vulnerability** on the Security tab.
+  - type: dropdown
+    id: surface
+    attributes:
+      label: Where
+      description: Where does it happen?
+      options:
+        - Desktop app
+        - Terminal UI
+        - Both
+        - Not sure
+    validations:
+      required: true
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What you did, what you expected, and what you saw instead. Screenshots help.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open a session in a repository
+        2. Open the GitHub panel
+        3. ...
+  - type: input
+    id: plugin-version
+    attributes:
+      label: Plugin version
+      description: From `npm ls opencode-github-app`, or the commit if you run it from a clone.
+      placeholder: "0.3.0"
+    validations:
+      required: true
+  - type: input
+    id: opencode-version
+    attributes:
+      label: OpenCode version
+      placeholder: "2.4.2"
+    validations:
+      required: true
+  - type: input
+    id: gh-version
+    attributes:
+      label: GitHub CLI version
+      description: The first line of `gh --version`.
+  - type: input
+    id: os
+    attributes:
+      label: Operating system
+      placeholder: "macOS 15.6"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Anything relevant from OpenCode's logs. Remove tokens and private repository names first.
+      render: text
