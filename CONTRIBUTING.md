@@ -2,6 +2,10 @@
 
 Thanks for helping. This page is everything you need to go from a fresh clone to a merged pull request.
 
+Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md). Found a vulnerability? Report it privately, as
+[SECURITY.md](SECURITY.md) describes, not in an issue. Bugs and ideas go through the issue forms, and every pull request
+starts from a short template.
+
 ## Set up (once)
 
 You need [Node.js](https://nodejs.org) 22.12 or later, OpenCode 2.4 or later, and the
