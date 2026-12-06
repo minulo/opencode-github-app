@@ -46,7 +46,7 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@opencode/plugin": "2.4.1"
+    "@opencode/plugin": "2.4.4"
   },
   "peerDependencies": {
     "@opentui/core": ">=0.8.0",
@@ -54,17 +54,17 @@
     "solid-js": ">=1.9.0"
   },
   "devDependencies": {
-    "@opencode/theme": "2.4.1",
-    "@opentui/core": "0.9.4",
-    "@opentui/solid": "0.9.4",
+    "@opencode/theme": "2.4.4",
+    "@opentui/core": "0.9.12",
+    "@opentui/solid": "0.9.12",
     "@standard-schema/spec": "^1.1.0",
-    "@types/node": "24.12.2",
+    "@types/node": "26.6.11",
     "jsdom": "31.0.1",
     "markdownlint-cli2": "0.24.2",
-    "solid-js": "1.9.17",
-    "typescript": "5.9.3",
-    "vite": "7.3.7",
-    "vite-plugin-solid": "2.11.10",
+    "solid-js": "2.0.4",
+    "typescript": "7.0.2",
+    "vite": "8.4.1",
+    "vite-plugin-solid": "2.11.17",
     "vitest": "5.1.2"
   },
   "publishConfig": {
