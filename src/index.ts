@@ -1,6 +1,5 @@
 import { existsSync } from "node:fs"
 import { readFile } from "node:fs/promises"
-import { fileURLToPath } from "node:url"
 import { Plugin } from "@opencode/plugin"
 import { GitHubApp, errorMessage } from "./rpc"
 import type {
@@ -25,6 +24,8 @@ import { branchKey, itemKey } from "./shared/types"
 import { AgentMerge } from "./server/agent-merge"
 import { buildCatalog } from "./server/catalog"
 import { CommandError, gh, git, gitOk, setGhOverride } from "./server/exec"
+import { localChanges } from "./server/changes"
+import { SKILL_FILES } from "./server/skills"
 import * as github from "./server/github"
 import * as more from "./server/github-more"
 import * as timeline from "./server/timeline"
@@ -403,12 +404,14 @@ async function branchStatus(directory: string, refresh?: boolean): Promise<Branc
   if (!context) value = { directory }
   else {
     const [branch, base] = await Promise.all([currentBranch(directory), github.defaultBranch(context.repo).catch(() => undefined)])
+    // What the folder has changed against the default branch, for the Changes pill. Local and quick: it fetches nothing.
+    const changes = await localChanges(directory, context.remote, base ?? "main").catch(() => undefined)
     try {
       const pull = branch && branch !== base ? await github.pullForBranch(context.candidates, branch, context.owners) : undefined
       const agentMerge = pull ? await shared.runner?.get(pull) : undefined
-      value = { directory, repo: pull?.repo ?? context.repo, branch, defaultBranch: base, pull, agentMerge }
+      value = { directory, repo: pull?.repo ?? context.repo, branch, defaultBranch: base, pull, agentMerge, changes }
     } catch (error) {
-      value = { directory, repo: context.repo, branch, defaultBranch: base, error: errorMessage(error) }
+      value = { directory, repo: context.repo, branch, defaultBranch: base, changes, error: errorMessage(error) }
     }
   }
   shared.branches.set(directory, { value, at: Date.now() })
@@ -554,14 +557,14 @@ async function guard<T, E>(
   }
 }
 
-const SKILL_FILE = fileURLToPath(new URL("../skills/github-app-sessions/SKILL.md", import.meta.url))
-
-/** Adds the plugin's skill, unless a skill of the same name is already there, such as a copy you edited. */
+/** Adds the plugin's skills, except one whose name is already there, such as a copy you edited. */
 async function addSkill(ctx: Context) {
-  const skill = readSkill(await readFile(SKILL_FILE, "utf8"))
+  const skills = await Promise.all(SKILL_FILES.map(async (path) => ({ path, ...readSkill(await readFile(path, "utf8")) })))
   await ctx.skill.transform((editor) => {
-    if (editor.list().some((entry) => entry.name === skill.name)) return
-    editor.add({ id: skill.name, name: skill.name, description: skill.description, path: SKILL_FILE, content: skill.content } as Parameters<typeof editor.add>[0])
+    for (const skill of skills) {
+      if (editor.list().some((entry) => entry.name === skill.name)) continue
+      editor.add({ id: skill.name, name: skill.name, description: skill.description, path: skill.path, content: skill.content } as Parameters<typeof editor.add>[0])
+    }
   })
 }
 
