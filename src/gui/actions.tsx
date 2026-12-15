@@ -310,14 +310,14 @@ export async function pickNewSession(ctx: Ctx) {
   if (picked) newSession(ctx, picked.repo)
 }
 
-function NewIssueDialog(props: { repo?: string; close: () => void }) {
+function NewIssueDialog(props: { repo?: string; title?: string; body?: string; close: () => void }) {
   const ctx = usePlugin<typeof definition>()
   const state = useState()
   const ui = ctx.ui
   const session = ctx.sessions.current()
   const [repo, setRepo] = createSignal(props.repo ?? (session ? state.branches[session.directory]?.repo : undefined) ?? "")
-  const [title, setTitle] = createSignal("")
-  const [body, setBody] = createSignal("")
+  const [title, setTitle] = createSignal(props.title ?? "")
+  const [body, setBody] = createSignal(props.body ?? "")
   const [busy, setBusy] = createSignal<string>()
   const [error, setError] = createSignal<string>()
 
@@ -378,8 +378,9 @@ function NewIssueDialog(props: { repo?: string; close: () => void }) {
   )
 }
 
-export function newIssue(ctx: Ctx, repo?: string) {
-  ctx.dialogs.open((dialog) => <NewIssueDialog repo={repo} close={dialog.close} />)
+/** Opens the New issue form, filled in with a draft when there is one, for the user to check and create. */
+export function newIssue(ctx: Ctx, repo?: string, draft: { title?: string; body?: string } = {}) {
+  ctx.dialogs.open((dialog) => <NewIssueDialog repo={repo} title={draft.title} body={draft.body} close={dialog.close} />)
 }
 
 /**

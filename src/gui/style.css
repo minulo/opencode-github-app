@@ -1,10 +1,11 @@
-/* The panel's colours. The session list beside the page and the Add repository dialog sit outside the page, so
-   they take them too. */
+/* The panel's colours. The session list beside the page, the Add repository dialog and the buttons agents offer in
+   the chat sit outside the page, so they take them too. */
 .gha-view,
 .gha-hub,
 .gha-shell,
 .gha-frame,
-.gha-add-repo {
+.gha-add-repo,
+.gha-chat-action {
   --gha-text: var(--v2-text-text-base, #e8e8e8);
   --gha-muted: var(--v2-text-text-muted, #a0a0a0);
   --gha-faint: var(--v2-text-text-faint, #707070);
@@ -2142,4 +2143,56 @@ button.gha-thread-path:hover {
   background: color-mix(in srgb, var(--gha-accent) 16%, transparent);
   color: var(--gha-text);
   outline: none;
+}
+
+/* A pull request or an issue an agent offered in its reply, drawn in place of its code block: a button, as in the
+   Copilot app. It opens a form; nothing is created from the chat itself. */
+.gha-chat-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 34px;
+  margin: 2px 0;
+  padding: 6px 14px 6px 10px;
+  border: 1px solid var(--gha-border);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--gha-text);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 120ms ease,
+    border-color 120ms ease;
+}
+
+.gha-chat-action:hover:not(:disabled) {
+  background: var(--gha-hover);
+}
+
+.gha-chat-action:disabled {
+  color: var(--gha-muted);
+  cursor: default;
+}
+
+.gha-chat-action-icon {
+  display: inline-flex;
+  flex: none;
+  color: var(--gha-success);
+}
+
+.gha-chat-action:disabled .gha-chat-action-icon {
+  color: inherit;
+}
+
+.gha-chat-action-label {
+  flex: none;
+  font-weight: 500;
+}
+
+.gha-chat-action-detail {
+  min-width: 0;
+  color: var(--gha-muted);
 }

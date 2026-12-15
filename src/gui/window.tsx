@@ -1,5 +1,6 @@
 import { createMemo, Match, onCleanup, Show, Switch } from "solid-js"
 import {
+  CodeBlock,
   Command,
   ComposerPill,
   LinkHandler,
@@ -20,6 +21,9 @@ import { itemKey } from "../shared/types"
 import { AGENT_MERGE_LABELS, agentMergeTone, checkLabel, reviewLabel } from "../shared/format"
 import type { definition } from "./definition"
 import { agentMergeFor, createPull, mergePull, sendPrompt, startSession, type StartItem } from "./actions"
+import { changesPill } from "./changes"
+import { CHAT_ACTION_LANGUAGE, parseChatAction } from "./chat-action"
+import { ChatActionCard } from "./chat-card"
 import { IssueView } from "./issue"
 import { PullView } from "./pull"
 import { SettingsView } from "./settings"
@@ -175,6 +179,33 @@ export const setup: Plugin.Setup<typeof definition> = (ctx) => {
       pressed: hubShown(),
       run: toggleWork,
     }
+  })
+
+  // What the session's folder has changed against its default branch, as the Copilot app's Changes pill shows it.
+  ctx.add(ComposerPill, {
+    id: "changes",
+    order: 5,
+    show: (input) => {
+      const directory = input.session.directory
+      const status = state.branch(directory)
+      return changesPill(status, {
+        openFiles: () => {
+          const pull = status?.pull
+          if (pull) state.open({ page: "pull", repo: pull.repo, number: pull.number, tab: "files" })
+        },
+        createPull: () => createPull(ctx, directory),
+        refresh: () => void state.loadBranch(directory, true),
+      })
+    },
+  })
+
+  // An agent's offer of a pull request or an issue, a fenced `github-app` block, is a button in the chat.
+  ctx.add(CodeBlock, {
+    languages: [CHAT_ACTION_LANGUAGE],
+    render: (props) => {
+      const action = parseChatAction(props.code)
+      return action ? <ChatActionCard action={action} directory={props.session?.directory} /> : undefined
+    },
   })
 
   ctx.add(ComposerPill, {
