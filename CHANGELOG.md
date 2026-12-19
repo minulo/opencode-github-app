@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0
 
 ### The session list's groups, as in the Copilot app
 
@@ -30,6 +30,14 @@
 - New session (or Clone, for a repository that isn't on this computer) and New issue are icons beside Refresh in the
   page's title row, as in the session list's header. The row of buttons under the chips is gone, with Remove from list,
   which is in the repository's menu in the list, and GitHub, which is in the bar above.
+
+### Releases and the repository
+
+- When npm turns a release down, the release workflow's summary says what npm answered to the workflow's identity, so
+  the run says what to fix on npmjs.com.
+- The repository has a security policy, a code of conduct, issue forms and a pull request template. Dependabot opens
+  weekly grouped updates for the npm packages and the GitHub Actions, and leaves major versions of solid-js, TypeScript
+  and Vite to be taken by hand.
 
 ## 0.3.0
 
