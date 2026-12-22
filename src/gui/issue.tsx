@@ -4,6 +4,7 @@ import { errorCode, errorMessage } from "../rpc"
 import type { IssueAction, IssueDetail, ItemRef } from "../shared/types"
 import { itemKey } from "../shared/types"
 import { relativeTime } from "../shared/format"
+import { Button } from "./button"
 import type { definition } from "./definition"
 import { startSession } from "./actions"
 import { issueEntries, talkOnly } from "./conversation"
@@ -109,9 +110,9 @@ export function IssueView(props: { item: ItemRef; onPull?: (ref: ItemRef) => voi
                 <div class="gha-error">
                   <strong>Couldn't load {key()}.</strong>
                   <span>{errorMessage(issue.error)}</span>
-                  <ui.Button size="small" onClick={refresh}>
+                  <Button onClick={refresh}>
                     Try again
-                  </ui.Button>
+                  </Button>
                 </div>
               </Show>
             </div>
@@ -152,14 +153,14 @@ export function IssueView(props: { item: ItemRef; onPull?: (ref: ItemRef) => voi
                 <Show
                   when={value().link?.sessionID}
                   fallback={
-                    <ui.Button size="small" variant="contrast" icon="new-session" onClick={() => startSession(ctx, { ...value(), kind: "issue" })}>
+                    <Button variant="contrast" icon="new-session" onClick={() => startSession(ctx, { ...value(), kind: "issue" })}>
                       New session
-                    </ui.Button>
+                    </Button>
                   }
                 >
-                  <ui.Button size="small" icon="sessions-stack" onClick={() => state.openSession(value().link!.sessionID!)}>
-                    Go to its session
-                  </ui.Button>
+                  <Button icon="sessions-stack" onClick={() => state.openSession(value().link!.sessionID!)}>
+                    Go to session
+                  </Button>
                 </Show>
               </div>
             </header>

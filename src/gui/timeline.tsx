@@ -2,6 +2,7 @@ import { createSignal, For, Match, Show, Switch } from "solid-js"
 import { usePlugin } from "@opencode/plugin/gui"
 import { errorMessage } from "../rpc"
 import { relativeTime } from "../shared/format"
+import { Button } from "./button"
 import type { definition } from "./definition"
 import { hunkTail, type Entry, type ThreadView } from "./conversation"
 import { CommentEditor } from "./diff"
@@ -110,22 +111,21 @@ export function Thread(props: { repo: string; thread: ThreadView; actions?: Thre
               when={replying()}
               fallback={
                 <div class="gha-thread-actions">
-                  <ui.Button size="small" icon="comment" onClick={() => setReplying(true)}>
+                  <Button icon="comment" onClick={() => setReplying(true)}>
                     Reply
-                  </ui.Button>
-                  <ui.Button
-                    size="small"
+                  </Button>
+                  <Button
                     variant="ghost"
                     busy={busy() === "resolve"}
                     onClick={() => void run("resolve", () => actions().resolve(props.thread, !props.thread.isResolved))}
                   >
                     {props.thread.isResolved ? "Unresolve conversation" : "Resolve conversation"}
-                  </ui.Button>
+                  </Button>
                   <Show when={!props.thread.isResolved && actions().fix}>
                     <span class="gha-spacer" />
-                    <ui.Button size="small" icon={ctx.icons.agent} onClick={() => actions().fix!(props.thread)}>
+                    <Button icon={ctx.icons.agent} onClick={() => actions().fix!(props.thread)}>
                       Fix with the agent
-                    </ui.Button>
+                    </Button>
                   </Show>
                 </div>
               }
@@ -254,9 +254,9 @@ export function Incomplete(props: { what: string; cause: unknown; onRetry: () =>
       <span class="gha-notice-text">
         Some of this {props.what}'s history couldn't be loaded. <span class="gha-muted">{errorMessage(props.cause)}</span>
       </span>
-      <ctx.ui.Button variant="ghost" size="small" onClick={props.onRetry}>
+      <Button variant="ghost" onClick={props.onRetry}>
         Try again
-      </ctx.ui.Button>
+      </Button>
     </div>
   )
 }

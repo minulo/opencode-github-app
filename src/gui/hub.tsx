@@ -4,6 +4,7 @@ import { errorMessage } from "../rpc"
 import type { GhStatus, GitHubNotification, Item } from "../shared/types"
 import { itemKey } from "../shared/types"
 import { relativeTime, repoName } from "../shared/format"
+import { Button } from "./button"
 import type { definition } from "./definition"
 import { newIssue, pickNewSession } from "./actions"
 import { ISSUE_VIEWS, PULL_VIEWS, type ListView } from "./model"
@@ -68,13 +69,13 @@ function NotificationsDialog(props: { close: () => void }) {
       size="normal"
       footer={
         <div class="gha-dialog-footer">
-          <ui.Button variant="ghost" onClick={props.close}>
+          <Button variant="ghost" onClick={props.close}>
             Close
-          </ui.Button>
+          </Button>
           <span class="gha-spacer" />
-          <ui.Button size="small" icon="check" onClick={() => void markAll()} disabled={!items()?.some((item) => item.unread)}>
+          <Button icon="check" onClick={() => void markAll()} disabled={!items()?.some((item) => item.unread)}>
             Mark all read
-          </ui.Button>
+          </Button>
         </div>
       }
     >
@@ -83,9 +84,9 @@ function NotificationsDialog(props: { close: () => void }) {
           <div class="gha-error">
             <strong>Couldn't load notifications.</strong>
             <span>{error()}</span>
-            <ui.Button size="small" onClick={() => void load()}>
+            <Button onClick={() => void load()}>
               Try again
-            </ui.Button>
+            </Button>
           </div>
         </Show>
         <Show when={items()} fallback={<div class="gha-empty">No notifications.</div>}>
@@ -189,12 +190,26 @@ function ListsView(props: { kind: "pull" | "issue"; views: readonly ListView[]; 
             </button>
           )}
         </Show>
-        <span class="gha-spacer" />
-        <Show when={props.kind === "issue"}>
-          <ui.Button size="small" icon="plus-small" onClick={() => newIssue(ctx)}>
-            New issue
-          </ui.Button>
-        </Show>
+      </div>
+      <div class="gha-hub-bar">
+        <div class="gha-hub-search">
+          <ui.Icon name="magnifying-glass" size="small" />
+          <input
+            class="gha-search-input"
+            type="search"
+            placeholder={props.kind === "pull" ? "Search pull requests on GitHub, then press Enter" : "Search issues on GitHub, then press Enter"}
+            value={text()}
+            onInput={(event) => setText(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") search()
+              if (event.key === "Escape") {
+                setText("")
+                setFound(undefined)
+                if (active() === "search") pick(props.views[0].id)
+              }
+            }}
+          />
+        </div>
         <ui.Tooltip value="Refresh this list">
           <ui.IconButton
             icon="refresh"
@@ -205,24 +220,11 @@ function ListsView(props: { kind: "pull" | "issue"; views: readonly ListView[]; 
             onClick={() => void state.loadList(props.kind, view(), true)}
           />
         </ui.Tooltip>
-      </div>
-      <div class="gha-hub-search">
-        <ui.Icon name="magnifying-glass" size="small" />
-        <input
-          class="gha-search-input"
-          type="search"
-          placeholder={props.kind === "pull" ? "Search pull requests on GitHub, then press Enter" : "Search issues on GitHub, then press Enter"}
-          value={text()}
-          onInput={(event) => setText(event.currentTarget.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") search()
-            if (event.key === "Escape") {
-              setText("")
-              setFound(undefined)
-              if (active() === "search") pick(props.views[0].id)
-            }
-          }}
-        />
+        <Show when={props.kind === "issue"}>
+          <Button icon="plus-small" onClick={() => newIssue(ctx)}>
+            New issue
+          </Button>
+        </Show>
       </div>
       <div class="gha-scroll" ref={bounce}>
         <Show when={jobs().length > 0}>
@@ -240,9 +242,9 @@ function ListsView(props: { kind: "pull" | "issue"; views: readonly ListView[]; 
           <div class="gha-error">
             <strong>Couldn't load "{view().label}".</strong>
             <span>{error()}</span>
-            <ui.Button size="small" onClick={() => void state.loadList(props.kind, view(), true)}>
+            <Button onClick={() => void state.loadList(props.kind, view(), true)}>
               Try again
-            </ui.Button>
+            </Button>
           </div>
         </Show>
         <Show when={items()} fallback={<Show when={!error()}>{<div class="gha-empty gha-center"><ui.Loader size="large" /></div>}</Show>}>
@@ -304,9 +306,9 @@ export function Hub(props: { onOpen: (item: Item) => void }) {
         </div>
         <span class="gha-spacer" />
         <Show when={!beside()}>
-          <ui.Button size="small" variant="contrast" icon="new-session" onClick={() => void pickNewSession(ctx)}>
+          <Button variant="contrast" icon="new-session" onClick={() => void pickNewSession(ctx)}>
             New session
-          </ui.Button>
+          </Button>
         </Show>
         <ui.Tooltip value="Notifications">
           <ui.IconButton
@@ -368,9 +370,9 @@ export function Hub(props: { onOpen: (item: Item) => void }) {
               <span>
                 Install it from cli.github.com and run <code>gh auth login</code> in a terminal, then try again.
               </span>
-              <ui.Button size="small" onClick={() => void check()}>
+              <Button onClick={() => void check()}>
                 Try again
-              </ui.Button>
+              </Button>
             </div>
           }
         >

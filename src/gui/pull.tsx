@@ -4,6 +4,7 @@ import { errorMessage } from "../rpc"
 import type { Check, Conversation, DraftComment, ItemRef, PullAction, PullCommit, PullDetail, ReviewEvent } from "../shared/types"
 import { itemKey } from "../shared/types"
 import { AGENT_MERGE_LABELS, agentMergeTone, checkGlyph, checkLabel, relativeTime, reviewLabel, reviewStateLabel } from "../shared/format"
+import { Button } from "./button"
 import type { definition } from "./definition"
 import { agentMergeFor, mergePull, sendPrompt, startSession } from "./actions"
 import { pullEntries, checkGroups, talkOnly, type CheckGroup } from "./conversation"
@@ -118,10 +119,10 @@ function ReviewDialog(props: { pull: PullDetail; pending: DraftComment[]; viewer
       size="fit"
       footer={
         <div class="gha-dialog-footer">
-          <ui.Button variant="ghost" onClick={props.close}>
+          <Button variant="ghost" onClick={props.close}>
             Cancel
-          </ui.Button>
-          <ui.Button
+          </Button>
+          <Button
             variant="contrast"
             icon="review"
             busy={busy()}
@@ -129,7 +130,7 @@ function ReviewDialog(props: { pull: PullDetail; pending: DraftComment[]; viewer
             onClick={() => void submit()}
           >
             Submit review
-          </ui.Button>
+          </Button>
         </div>
       }
     >
@@ -232,9 +233,9 @@ function MergeBox(props: { pull: PullDetail; onTab: (tab: PullTab) => void; act:
           </Show>
         </div>
         <Show when={pull().checksSummary.failed > 0}>
-          <ui.Button size="small" icon="circle-x" onClick={() => void sendPrompt(ctx, pull(), "fix-checks", pull().link)}>
+          <Button icon={ctx.icons.agent} onClick={() => void sendPrompt(ctx, pull(), "fix-checks", pull().link)}>
             Fix failing checks
-          </ui.Button>
+          </Button>
         </Show>
       </div>
       <div class="gha-mergebox-row">
@@ -248,28 +249,28 @@ function MergeBox(props: { pull: PullDetail; onTab: (tab: PullTab) => void; act:
           </Show>
         </div>
         <Show when={pull().mergeStateStatus === "BEHIND"}>
-          <ui.Button size="small" busy={busy() === "update-branch"} onClick={() => void run("update-branch")}>
+          <Button busy={busy() === "update-branch"} onClick={() => void run("update-branch")}>
             Update branch
-          </ui.Button>
+          </Button>
         </Show>
       </div>
       <div class="gha-mergebox-actions">
         <Show
           when={!pull().isDraft}
           fallback={
-            <ui.Button size="small" variant="contrast" busy={busy() === "ready"} onClick={() => void run("ready")}>
+            <Button variant="contrast" busy={busy() === "ready"} onClick={() => void run("ready")}>
               Ready for review
-            </ui.Button>
+            </Button>
           }
         >
           {/* The one filled button is the thing to do next, and merging is that only once nothing stands in its way. */}
-          <ui.Button size="small" variant={mergeTone() === "success" ? "contrast" : "neutral"} icon={ctx.icons.merged} onClick={() => mergePull(ctx, pull())}>
+          <Button variant={mergeTone() === "success" ? "contrast" : "neutral"} icon={ctx.icons.merged} onClick={() => mergePull(ctx, pull())}>
             Merge…
-          </ui.Button>
+          </Button>
         </Show>
-        <ui.Button size="small" icon={ctx.icons.agent} onClick={() => agentMergeFor(ctx, pull(), pull().link)}>
+        <Button icon={ctx.icons.agent} onClick={() => agentMergeFor(ctx, pull(), pull().link)}>
           Agent Merge
-        </ui.Button>
+        </Button>
       </div>
     </section>
   )
@@ -499,12 +500,12 @@ function ChecksView(props: { pull: PullDetail; act: (action: PullAction) => Prom
         </span>
         <span class="gha-spacer" />
         <Show when={props.pull.checksSummary.failed > 0 && props.pull.state === "OPEN"}>
-          <ui.Button size="small" variant="ghost" icon="refresh" busy={busy()} onClick={() => void rerun()}>
+          <Button variant="ghost" icon="refresh" busy={busy()} onClick={() => void rerun()}>
             Re-run failed
-          </ui.Button>
-          <ui.Button size="small" icon="circle-x" onClick={() => void sendPrompt(ctx, props.pull, "fix-checks", props.pull.link)}>
+          </Button>
+          <Button icon={ctx.icons.agent} onClick={() => void sendPrompt(ctx, props.pull, "fix-checks", props.pull.link)}>
             Fix with the agent
-          </ui.Button>
+          </Button>
         </Show>
       </div>
       <Show when={groups().length} fallback={<div class="gha-empty">No checks reported for the latest commit.</div>}>
@@ -663,9 +664,9 @@ export function PullView(props: { item: ItemRef; session?: MountedSession; tab?:
                 <div class="gha-error">
                   <strong>Couldn't load {key()}.</strong>
                   <span>{errorMessage(pull.error)}</span>
-                  <ui.Button size="small" onClick={refresh}>
+                  <Button onClick={refresh}>
                     Try again
-                  </ui.Button>
+                  </Button>
                 </div>
               </Show>
             </div>
@@ -706,23 +707,23 @@ export function PullView(props: { item: ItemRef; session?: MountedSession; tab?:
               </div>
               <div class="gha-actions">
                 <Show when={value().state === "OPEN"}>
-                  <ui.Button size="small" variant="contrast" icon="review" onClick={() => review(value())}>
+                  <Button variant={pending().length ? "neutral" : "contrast"} icon="review" onClick={() => review(value())}>
                     Review
-                  </ui.Button>
+                  </Button>
                 </Show>
                 <Show
                   when={value().link?.sessionID}
                   fallback={
                     <Show when={value().state === "OPEN"}>
-                      <ui.Button size="small" icon="new-session" onClick={() => startSession(ctx, { ...value(), kind: "pull" })}>
+                      <Button icon="new-session" onClick={() => startSession(ctx, { ...value(), kind: "pull" })}>
                         New session
-                      </ui.Button>
+                      </Button>
                     </Show>
                   }
                 >
-                  <ui.Button size="small" icon="sessions-stack" onClick={() => state.openSession(value().link!.sessionID!)}>
-                    Go to its session
-                  </ui.Button>
+                  <Button icon="sessions-stack" onClick={() => state.openSession(value().link!.sessionID!)}>
+                    Go to session
+                  </Button>
                 </Show>
               </div>
             </header>
@@ -794,14 +795,17 @@ export function PullView(props: { item: ItemRef; session?: MountedSession; tab?:
                   <span>
                     {pending().length} pending comment{pending().length === 1 ? "" : "s"}
                   </span>
-                  <ui.Button variant="ghost" size="small" onClick={() => setPending([])}>
+                  <Button variant="ghost" onClick={() => setPending([])}>
                     Discard
-                  </ui.Button>
+                  </Button>
                 </Show>
                 <span class="gha-spacer" />
-                <ui.Button variant="contrast" size="small" icon="review" onClick={() => review(value())}>
-                  {pending().length ? `Review (${pending().length})` : "Review"}
-                </ui.Button>
+                {/* Until there are comments to send, Review at the top of the page is the one to press. */}
+                <Show when={pending().length}>
+                  <Button variant="contrast" icon="review" onClick={() => review(value())}>
+                    Review ({pending().length})
+                  </Button>
+                </Show>
               </footer>
             </Show>
           </>

@@ -14,6 +14,14 @@
 - A repository's page no longer repeats the sessions that the list beside it shows, and its Open and Closed filter
   shares a line with the search.
 
+### Buttons
+
+- **One flat button everywhere**, in the panel and its dialogs: the same height, corners and typeface. The thing to do
+  next is filled, anything else is a soft tint, and a way out has no fill. The gradients, edges and shadows are gone.
+- **New issue** sits at the end of the search, with Refresh, and no longer drops onto a line of its own in a narrow panel.
+- A pull request has one filled Review button. The bar under its files offers Review once you have comments to send.
+- "Go to its session" is now "Go to session".
+
 ### Colour, type and touch, after the Copilot app's
 
 - **Everything you can click answers the same way.** Pointing lays a faint wash over it, pressing deepens the wash at

@@ -3,6 +3,7 @@ import { usePlugin } from "@opencode/plugin/gui"
 import { errorMessage } from "../rpc"
 import type { RepoEntry } from "../shared/types"
 import { itemKey } from "../shared/types"
+import { Button } from "./button"
 import type { definition } from "./definition"
 import { newIssue, newSession } from "./actions"
 import type { ListView } from "./model"
@@ -210,9 +211,9 @@ export function RepoView(props: { repo: string; tab?: RepoTab; onTab: (tab: Repo
           <div class="gha-error">
             <strong>Couldn't load {props.repo}.</strong>
             <span>{error()}</span>
-            <ui.Button size="small" onClick={() => void state.loadList(kind(), view(), true)}>
+            <Button onClick={() => void state.loadList(kind(), view(), true)}>
               Try again
-            </ui.Button>
+            </Button>
           </div>
         </Show>
         <Show

@@ -4,6 +4,7 @@ import { errorMessage } from "../rpc"
 import type { AgentMergeJob, ItemRef, MergeMethod, PromptIntent, PullDetail, RepoEntry, SessionMode, StartIntent } from "../shared/types"
 import { itemKey } from "../shared/types"
 import { AGENT_MERGE_LABELS, checkLabel } from "../shared/format"
+import { Button } from "./button"
 import type { definition } from "./definition"
 import { SERVER, useState, type Ctx } from "./state"
 
@@ -127,12 +128,12 @@ function StartDialog(props: { item: StartItem; intent?: StartIntent; close: () =
       size="fit"
       footer={
         <div class="gha-dialog-footer">
-          <ui.Button variant="ghost" onClick={props.close} disabled={!!busy()}>
+          <Button variant="ghost" onClick={props.close} disabled={!!busy()}>
             Cancel
-          </ui.Button>
-          <ui.Button variant="contrast" icon="new-session" busy={!!busy()} onClick={() => void start()}>
+          </Button>
+          <Button variant="contrast" icon="new-session" busy={!!busy()} onClick={() => void start()}>
             Create session
-          </ui.Button>
+          </Button>
         </div>
       }
     >
@@ -231,12 +232,12 @@ function NewSessionDialog(props: { repo: string; close: () => void }) {
       size="fit"
       footer={
         <div class="gha-dialog-footer">
-          <ui.Button variant="ghost" onClick={props.close} disabled={!!busy()}>
+          <Button variant="ghost" onClick={props.close} disabled={!!busy()}>
             Cancel
-          </ui.Button>
-          <ui.Button variant="contrast" icon="new-session" busy={!!busy()} onClick={() => void start()}>
+          </Button>
+          <Button variant="contrast" icon="new-session" busy={!!busy()} onClick={() => void start()}>
             Create session
-          </ui.Button>
+          </Button>
         </div>
       }
     >
@@ -342,10 +343,10 @@ function NewIssueDialog(props: { repo?: string; title?: string; body?: string; c
       size="fit"
       footer={
         <div class="gha-dialog-footer">
-          <ui.Button variant="ghost" onClick={props.close} disabled={!!busy()}>
+          <Button variant="ghost" onClick={props.close} disabled={!!busy()}>
             Cancel
-          </ui.Button>
-          <ui.Button
+          </Button>
+          <Button
             variant="contrast"
             icon={ctx.icons.issue}
             busy={!!busy()}
@@ -353,7 +354,7 @@ function NewIssueDialog(props: { repo?: string; title?: string; body?: string; c
             onClick={() => void create()}
           >
             Create issue
-          </ui.Button>
+          </Button>
         </div>
       }
     >
@@ -493,10 +494,10 @@ function CreatePullDialog(props: { directory: string; close: () => void }) {
         <div class="gha-dialog-footer">
           <ui.Switch label="Draft" checked={draft()} onChange={setDraft} />
           <span class="gha-spacer" />
-          <ui.Button variant="ghost" onClick={props.close}>
+          <Button variant="ghost" onClick={props.close}>
             Cancel
-          </ui.Button>
-          <ui.Button
+          </Button>
+          <Button
             variant="contrast"
             icon="cloud-upload"
             busy={!!busy()}
@@ -504,7 +505,7 @@ function CreatePullDialog(props: { directory: string; close: () => void }) {
             onClick={() => void create()}
           >
             {draft() ? "Create draft" : "Create pull request"}
-          </ui.Button>
+          </Button>
         </div>
       }
     >
@@ -581,12 +582,12 @@ function MergeDialog(props: { item: ItemRef; close: () => void }) {
       size="fit"
       footer={
         <div class="gha-dialog-footer">
-          <ui.Button variant="ghost" onClick={props.close}>
+          <Button variant="ghost" onClick={props.close}>
             Cancel
-          </ui.Button>
-          <ui.Button variant="contrast" icon={ctx.icons.merged} busy={!!busy()} disabled={!pull()} onClick={() => void merge()}>
+          </Button>
+          <Button variant="contrast" icon={ctx.icons.merged} busy={!!busy()} disabled={!pull()} onClick={() => void merge()}>
             {auto() ? "Enable auto-merge" : METHOD_LABELS[method()]}
-          </ui.Button>
+          </Button>
         </div>
       }
     >
@@ -685,17 +686,17 @@ function AgentMergeDialog(props: { item: ItemRef; target: { sessionID: string; d
       footer={
         <div class="gha-dialog-footer">
           <Show when={existing()}>
-            <ui.Button variant="danger" onClick={() => void disable()} disabled={!!busy()}>
+            <Button variant="danger" onClick={() => void disable()} disabled={!!busy()}>
               Turn off
-            </ui.Button>
+            </Button>
           </Show>
           <span class="gha-spacer" />
-          <ui.Button variant="ghost" onClick={props.close}>
+          <Button variant="ghost" onClick={props.close}>
             Cancel
-          </ui.Button>
-          <ui.Button variant="contrast" icon={ctx.icons.agent} busy={!!busy()} onClick={() => void enable()}>
+          </Button>
+          <Button variant="contrast" icon={ctx.icons.agent} busy={!!busy()} onClick={() => void enable()}>
             {existing() ? "Update" : "Turn on"}
-          </ui.Button>
+          </Button>
         </div>
       }
     >

@@ -2,6 +2,7 @@ import { createMemo, createSignal, For, Show } from "solid-js"
 import { usePlugin, type MountedSession } from "@opencode/plugin/gui"
 import type { DraftComment, PullFile, PullFiles, ReviewComment } from "../shared/types"
 import { commentAnchor, parsePatch, relativeTime, type DiffLine } from "../shared/format"
+import { Button } from "./button"
 import type { definition } from "./definition"
 import { keep, kept } from "./remember"
 
@@ -90,20 +91,20 @@ export function CommentEditor(props: {
         <span class="gha-muted">Ctrl+Enter or ⌘↵ to submit</span>
         <span class="gha-spacer" />
         <Show when={props.onCancel}>
-          <ctx.ui.Button variant="ghost" size="small" onClick={() => props.onCancel!()}>
+          <Button variant="ghost" onClick={() => props.onCancel!()}>
             Cancel
-          </ctx.ui.Button>
+          </Button>
         </Show>
         <Show when={props.aside}>
           {(value) => (
-            <ctx.ui.Button size="small" busy={value().busy} onClick={aside}>
+            <Button busy={value().busy} onClick={aside}>
               {value().label(!!body().trim())}
-            </ctx.ui.Button>
+            </Button>
           )}
         </Show>
-        <ctx.ui.Button variant="contrast" size="small" busy={props.busy} disabled={!body().trim()} onClick={submit}>
+        <Button variant="contrast" busy={props.busy} disabled={!body().trim()} onClick={submit}>
           {props.submit}
-        </ctx.ui.Button>
+        </Button>
       </div>
     </div>
   )
@@ -205,9 +206,9 @@ function FileDiff(props: {
             fallback={
               <div class="gha-empty">
                 {lines().length} lines changed.{" "}
-                <ctx.ui.Button size="small" onClick={() => setForced(true)}>
+                <Button onClick={() => setForced(true)}>
                   Load diff
-                </ctx.ui.Button>
+                </Button>
               </div>
             }
           >
@@ -321,12 +322,12 @@ export function FilesView(props: {
             {files().length} files · <span class="gha-add">+{totals().add}</span> <span class="gha-del">−{totals().del}</span>
           </span>
           <span class="gha-spacer" />
-          <ctx.ui.Button variant="ghost" size="small" onClick={() => setAll(true)}>
+          <Button variant="ghost" onClick={() => setAll(true)}>
             Expand all
-          </ctx.ui.Button>
-          <ctx.ui.Button variant="ghost" size="small" onClick={() => setAll(false)}>
+          </Button>
+          <Button variant="ghost" onClick={() => setAll(false)}>
             Collapse all
-          </ctx.ui.Button>
+          </Button>
         </div>
         <For each={files()}>
           {(file) => (

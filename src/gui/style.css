@@ -7,6 +7,7 @@
 .gha-form,
 .gha-dialog-body,
 .gha-add-repo,
+.gha-button,
 .gha-chat-action {
   --gha-text: var(--v2-text-text-base, #e8e8e8);
   --gha-muted: var(--v2-text-text-muted, #a0a0a0);
@@ -83,6 +84,7 @@
   .gha-form,
   .gha-dialog-body,
   .gha-add-repo,
+  .gha-button,
   .gha-chat-action {
     --gha-success: light-dark(
       oklch(from var(--v2-state-fg-success, #3fb950) 0.46 c h),
@@ -660,7 +662,8 @@
 .gha-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
+  padding: 4px 0 2px;
 }
 
 .gha-facts {
@@ -1128,13 +1131,31 @@
   margin: 8px var(--gha-gutter);
   padding: 0 8px;
   border: 1px solid transparent;
-  border-radius: var(--gha-radius);
+  border-radius: 8px;
   color: var(--gha-muted);
   background: var(--gha-layer-2);
 }
 
 .gha-hub-search .gha-search-input {
   height: 28px;
+}
+
+/* A list's search, with what you can do to the list at its end. The search gives way, so nothing wraps. */
+.gha-hub-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px var(--gha-gutter) 8px;
+}
+
+.gha-hub-bar > .gha-hub-search {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.gha-hub-bar > :not(.gha-hub-search) {
+  flex: none;
 }
 
 .gha-hub-note {
@@ -1714,7 +1735,7 @@ button.gha-thread-path {
 .gha-mergebox-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   padding: 8px 10px;
 }
 
@@ -2370,6 +2391,63 @@ button.gha-thread-path {
   color: var(--gha-muted);
 }
 
+/* A button with words on it: flat, as tall as a search field, and one of four. Filled in the text's own colour is the
+   thing to do next; a soft tint is anything else you can do; no fill is the way out; red words undo or remove. */
+.gha-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  max-width: 100%;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background-color: var(--gha-chip);
+  font-weight: var(--gha-weight-strong);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.gha-button > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* An icon has air of its own on its left. */
+.gha-button:has(> :nth-child(2)) {
+  padding-left: 9px;
+}
+
+.gha-button[data-variant="contrast"] {
+  /* The washes are the page's colour here: the app's own don't show on a fill this strong. */
+  --gha-hover: color-mix(in srgb, var(--gha-bg) 14%, transparent);
+  --gha-press: color-mix(in srgb, var(--gha-bg) 26%, transparent);
+  background-color: var(--gha-text);
+  color: var(--gha-bg);
+}
+
+.gha-button[data-variant="ghost"] {
+  background-color: transparent;
+  color: var(--gha-muted);
+}
+
+.gha-button[data-variant="ghost"]:hover:not(:disabled) {
+  color: var(--gha-text);
+}
+
+.gha-button[data-variant="danger"] {
+  background-color: color-mix(in srgb, var(--gha-danger) 9%, transparent);
+  color: var(--gha-danger);
+}
+
+.gha-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
 /* Pointing, pressing, letting go, and the keyboard: one answer for everything you can click. It comes last, so a part
    that has a fill of its own gets the same wash over that fill.
 
@@ -2396,6 +2474,7 @@ button.gha-thread-path {
 .gha-file-header,
 .gha-chip-link,
 .gha-pull-chip,
+.gha-button,
 .gha-chat-action,
 button.gha-thread-path {
   background-image: linear-gradient(var(--gha-wash), var(--gha-wash));
@@ -2417,6 +2496,7 @@ button.gha-thread-path {
 .gha-file-header:hover,
 .gha-chip-link:hover,
 .gha-pull-chip:hover,
+.gha-button:hover:not(:disabled),
 .gha-chat-action:hover:not(:disabled) {
   --gha-wash: var(--gha-hover);
 }
@@ -2449,13 +2529,15 @@ button.gha-thread-path:active,
 .gha-file-header:active:not(:has(button:active)),
 .gha-chip-link:active,
 .gha-pull-chip:active,
+.gha-button:active:not(:disabled),
 .gha-chat-action:active:not(:disabled) {
   --gha-wash: var(--gha-press);
   transition-duration: 0s;
 }
 
-/* The two that stand alone, off any list, also give a little under the press. */
+/* The ones that stand alone, off any list, also give a little under the press. */
 .gha-pull-chip:active,
+.gha-button:active:not(:disabled),
 .gha-chat-action:active:not(:disabled) {
   transform: scale(0.97);
 }
@@ -2475,6 +2557,7 @@ button.gha-thread-path:active,
 .gha-pull-chip:focus-visible,
 .gha-link:focus-visible,
 .gha-diff-comment:focus-visible,
+.gha-button:focus-visible,
 .gha-chat-action:focus-visible,
 button.gha-thread-path:focus-visible {
   outline: 2px solid var(--gha-focus);
@@ -2488,6 +2571,7 @@ button.gha-thread-path:focus-visible {
   border-radius: 4px;
 }
 
+.gha-button:focus-visible,
 .gha-chat-action:focus-visible,
 .gha-link:focus-visible {
   outline-offset: 2px;
@@ -2503,6 +2587,7 @@ button.gha-thread-path:focus-visible {
 
 @media (prefers-reduced-motion: reduce) {
   .gha-pull-chip:active,
+  .gha-button:active:not(:disabled),
   .gha-chat-action:active:not(:disabled) {
     transform: none;
   }

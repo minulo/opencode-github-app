@@ -3,6 +3,7 @@ import { usePanel, usePlugin, type IconName, type PanelFrame } from "@opencode/p
 import { errorMessage } from "../rpc"
 import type { BranchPull, RepoEntry, SessionEntry } from "../shared/types"
 import { checkGlyph, checkLabel, relativeTime, repoName } from "../shared/format"
+import { Button } from "./button"
 import type { definition } from "./definition"
 import { addRepos, listRepo, newChat, newSession, pickNewSession } from "./actions"
 import {
@@ -440,9 +441,9 @@ function ArchivedList() {
         <div class="gha-error">
           <strong>Couldn't load archived sessions.</strong>
           <span>{error()}</span>
-          <ui.Button size="small" onClick={() => void load()}>
+          <Button onClick={() => void load()}>
             Try again
-          </ui.Button>
+          </Button>
         </div>
       </Show>
       <Show when={sessions()} fallback={<Show when={!error()}>{<div class="gha-empty gha-center"><ui.Loader size="large" /></div>}</Show>}>
@@ -465,9 +466,9 @@ function ArchivedList() {
                         <span>{relativeTime(session.updatedAt)}</span>
                       </div>
                     </div>
-                    <ui.Button size="small" variant="ghost" icon="outline-undo" onClick={() => void restore(session)}>
+                    <Button variant="ghost" icon="outline-undo" onClick={() => void restore(session)}>
                       Restore
-                    </ui.Button>
+                    </Button>
                   </div>
                 )}
               </For>
@@ -643,9 +644,9 @@ export function Sidebar(props: { beside?: boolean }) {
             <div class="gha-error">
               <strong>Couldn't load your repositories.</strong>
               <span>{state.repositoriesError()}</span>
-              <ui.Button size="small" onClick={() => void state.loadRepositories(true)}>
+              <Button onClick={() => void state.loadRepositories(true)}>
                 Try again
-              </ui.Button>
+              </Button>
             </div>
           </Show>
           <Show when={tree().chats.length > 0 || !filter().trim()}>
@@ -783,21 +784,21 @@ function AddRepositoryDialog(props: { close: () => void }) {
       footer={
         <div class="gha-dialog-footer">
           <span class="gha-spacer" />
-          <ui.Button variant="ghost" onClick={props.close}>
+          <Button variant="ghost" onClick={props.close}>
             Close
-          </ui.Button>
-          <ui.Button variant="contrast" icon="check" disabled={!ticked().length || busy()} busy={busy()} onClick={() => void add()}>
+          </Button>
+          <Button variant="contrast" icon="check" disabled={!ticked().length || busy()} busy={busy()} onClick={() => void add()}>
             {label()}
-          </ui.Button>
+          </Button>
         </div>
       }
     >
       <div class="gha-add-repo">
         <Show when={ctx.desktop}>
           <div class="gha-add-folder">
-            <ui.Button icon="folder" disabled={busy()} onClick={() => void pick()}>
+            <Button icon="folder" disabled={busy()} onClick={() => void pick()}>
               Choose a folder…
-            </ui.Button>
+            </Button>
             <span class="gha-muted">A folder you choose is added at once.</span>
           </div>
         </Show>

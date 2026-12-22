@@ -111,7 +111,7 @@ export function ItemRow(props: { item: Item; link?: SessionLink; showRepo?: bool
   const menu = () => [
     { label: "Open", icon: "open-file" as const, onSelect: () => props.onOpen(props.item) },
     ...(props.link?.sessionID
-      ? [{ label: "Go to its session", icon: "sessions-stack" as const, onSelect: () => state.openSession(props.link!.sessionID!) }]
+      ? [{ label: "Go to session", icon: "sessions-stack" as const, onSelect: () => state.openSession(props.link!.sessionID!) }]
       : []),
     { label: props.item.kind === "issue" ? "Work on it in a new session" : "Continue it in a new session", icon: "new-session" as const, onSelect: () => start("work") },
     ...(props.item.kind === "pull" ? [{ label: "Review it with the agent", icon: "review" as const, onSelect: () => start("review") }] : []),
@@ -175,10 +175,10 @@ export function ItemRow(props: { item: Item; link?: SessionLink; showRepo?: bool
             </ui.Tooltip>
           }
         >
-          <ui.Tooltip value="Go to its session">
+          <ui.Tooltip value="Go to session">
             <ui.IconButton
               icon="sessions-stack"
-              label="Go to its session"
+              label="Go to session"
               variant="ghost"
               size="small"
               onClick={() => state.openSession(props.link!.sessionID!)}
@@ -211,8 +211,8 @@ export function JobRow(props: { job: AgentMergeJob; onOpen: (item: { repo: strin
         </div>
       </div>
       <div class="gha-row-actions" onClick={(event) => event.stopPropagation()}>
-        <ui.Tooltip value="Go to its session">
-          <ui.IconButton icon="sessions-stack" label="Go to its session" variant="ghost" size="small" onClick={() => state.openSession(props.job.sessionID)} />
+        <ui.Tooltip value="Go to session">
+          <ui.IconButton icon="sessions-stack" label="Go to session" variant="ghost" size="small" onClick={() => state.openSession(props.job.sessionID)} />
         </ui.Tooltip>
       </div>
     </div>
