@@ -31,9 +31,18 @@
   --gha-info: var(--v2-state-fg-info, #58a6ff);
   --gha-merged: var(--v2-purple-500, #a371f7);
 
-  /* Two weights: one to read, one to stand out. They are the weights of the app's own controls. */
-  --gha-weight: 440;
-  --gha-weight-strong: 530;
+  /* The system's own typeface, as in the Copilot app: San Francisco on a Mac, Segoe UI on Windows, and what the desktop
+     uses on Linux. The app's typeface, Inter, is drawn larger and wider at the same size, and these lists are dense.
+     The two host variables are the ones the app's own buttons and fields read, so those in the panel match. */
+  --gha-font:
+    -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, "Noto Sans", "Ubuntu", "Cantarell",
+    sans-serif;
+  --font-family-sans: var(--gha-font);
+  --v2-font-family-sans: var(--gha-font);
+
+  /* Two weights: one to read, one to stand out. */
+  --gha-weight: 400;
+  --gha-weight-strong: 500;
 
   /* Colours answer in 150 ms. What arrives or moves settles; nothing overshoots. */
   --gha-ease: cubic-bezier(0.4, 0, 0.2, 1);
@@ -47,13 +56,21 @@
   /* How far a row's or a link's highlight sits in from the edge; its text still starts at the gutter. */
   --gha-inset: 4px;
   color: var(--gha-text);
-  font-family: var(--v2-font-family-sans, inherit);
+  font-family: var(--gha-font);
   /* Every size of text sits on a 20-px line, so a title, a branch and a time on one row share a baseline. */
   font-size: 13px;
   font-weight: var(--gha-weight);
   line-height: 20px;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
+}
+
+/* A page has more room than the list beside it, and starts further in. */
+.gha-frame-page .gha-shell,
+.gha-frame-page .gha-view,
+.gha-frame-page .gha-hub {
+  --gha-gutter: 16px;
+  --gha-inset: 6px;
 }
 
 /* A theme's green, red, amber and blue can differ a lot in lightness, so one shouts and another can't be read. Each
@@ -121,8 +138,8 @@
 .gha-pull-header {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 10px var(--gha-gutter) 8px;
+  gap: 6px;
+  padding: 12px var(--gha-gutter) 10px;
 }
 
 .gha-header {
@@ -186,7 +203,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 8px 12px;
+  margin: 8px var(--gha-gutter);
   padding: 0 8px;
   border: 1px solid transparent;
   border-radius: var(--gha-radius);
@@ -227,7 +244,6 @@
   color: var(--gha-muted);
   font: inherit;
   font-size: 12px;
-  font-weight: var(--gha-weight-strong);
   cursor: pointer;
   text-align: left;
 }
@@ -239,14 +255,9 @@
 }
 
 .gha-count {
-  min-width: 18px;
-  padding: 0 6px;
-  border-radius: 9px;
-  background: var(--gha-chip);
   color: var(--gha-muted);
-  font-size: 11px;
-  font-weight: var(--gha-weight-strong);
-  text-align: center;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .gha-list {
@@ -258,9 +269,9 @@
   position: relative;
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: 10px;
   margin: 1px var(--gha-inset);
-  padding: 6px calc(var(--gha-gutter) - var(--gha-inset));
+  padding: 8px calc(var(--gha-gutter) - var(--gha-inset));
   border-radius: var(--gha-radius);
   cursor: pointer;
 }
@@ -289,7 +300,7 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 6px;
+  gap: 2px 8px;
   color: var(--gha-muted);
   font-size: 12px;
 }
@@ -324,9 +335,9 @@
 }
 
 /* What the buttons cover makes way for them: the line counts, or the end of the title. */
-.gha-row:hover .gha-diffstat,
-.gha-row:focus-visible .gha-diffstat,
-.gha-row:has(:focus-visible) .gha-diffstat,
+.gha-row:hover :is(.gha-diffstat, .gha-session-time),
+.gha-row:focus-visible :is(.gha-diffstat, .gha-session-time),
+.gha-row:has(:focus-visible) :is(.gha-diffstat, .gha-session-time),
 .gha-diffstat:has(+ .gha-row-actions [aria-expanded="true"]) {
   opacity: 0;
 }
@@ -361,6 +372,10 @@
 
 /* Where there is no pointer to hover with, a row's buttons are simply there. */
 @media (hover: none) {
+  .gha-row-main:has(+ .gha-session-time) > .gha-session-meta {
+    margin-right: 0;
+  }
+
   .gha-folder-header .gha-folder-actions {
     opacity: 1;
   }
@@ -374,7 +389,7 @@
     transform: none;
   }
 
-  .gha-row:is(:hover, :focus-visible) .gha-diffstat {
+  .gha-row:is(:hover, :focus-visible, :has(:focus-visible)) :is(.gha-diffstat, .gha-session-time) {
     opacity: 1;
   }
 }
@@ -415,49 +430,50 @@
   color: var(--gha-danger);
 }
 
+/* A fact in a line of facts is words, not a box: its colour says how it stands, and the space around it sets it apart.
+   Only the state at the top of a page is a filled badge. */
 .gha-chip,
-.gha-badge,
 .gha-label {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  height: 20px;
-  padding: 0 7px;
-  border: 1px solid transparent;
-  border-radius: 10px;
-  background: var(--gha-chip);
-  font-size: 11px;
-  font-weight: var(--gha-weight-strong);
-  line-height: 1;
+  gap: 5px;
+  min-height: 20px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--gha-muted);
+  font-size: 12px;
+  line-height: 20px;
   white-space: nowrap;
 }
 
 .gha-badge {
+  display: inline-flex;
+  align-items: center;
   height: 20px;
   padding: 0 8px;
+  border-radius: 10px;
   background: color-mix(in srgb, currentColor 14%, transparent);
+  font-size: 12px;
+  font-weight: var(--gha-weight-strong);
+  white-space: nowrap;
 }
 
-.gha-chip-session {
-  color: var(--gha-muted);
+/* A label is a dot of its own colour and its name. The colour is whatever its repository picked: it keeps its hue, and
+   its lightness and strength are ours, so no label outshouts a failing check. */
+.gha-label::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--gha-label, #888);
+  content: "";
 }
 
-.gha-label {
-  background: color-mix(in srgb, var(--gha-label, #888) 20%, transparent);
-  color: color-mix(in srgb, var(--gha-label, #888) 55%, var(--gha-text));
-}
-
-/* A label's colour is whatever its repository picked. It keeps its hue; its lightness and strength are ours, so no
-   label outshouts a failing check. */
 @supports (color: oklch(from red l c h)) {
-  .gha-label {
+  .gha-label::before {
     background: light-dark(
-      oklch(from var(--gha-label, #888) 0.6 min(c, 0.12) h / 0.14),
-      oklch(from var(--gha-label, #888) 0.7 min(c, 0.12) h / 0.16)
-    );
-    color: light-dark(
-      oklch(from var(--gha-label, #888) 0.45 min(c, 0.12) h),
-      oklch(from var(--gha-label, #888) 0.8 min(c, 0.1) h)
+      oklch(from var(--gha-label, #888) 0.6 min(c, 0.15) h),
+      oklch(from var(--gha-label, #888) 0.72 min(c, 0.13) h)
     );
   }
 }
@@ -465,7 +481,7 @@
 .gha-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 4px 12px;
 }
 
 .gha-check-success,
@@ -572,7 +588,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
-  margin: 8px 12px;
+  margin: 8px var(--gha-gutter);
   padding: 10px 12px;
   border: 1px solid color-mix(in srgb, var(--gha-danger) 45%, transparent);
   border-radius: var(--gha-radius);
@@ -598,7 +614,7 @@
   background: transparent;
   color: var(--gha-muted);
   font: inherit;
-  font-weight: var(--gha-weight-strong);
+  font-weight: var(--gha-weight);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -631,7 +647,7 @@
 .gha-files {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 14px;
   padding: 10px var(--gha-gutter);
 }
 
@@ -650,7 +666,7 @@
 .gha-facts {
   display: grid;
   grid-template-columns: max-content 1fr;
-  gap: 6px 14px;
+  gap: 8px 20px;
   margin: 0;
 }
 
@@ -707,7 +723,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 12px;
+  padding: 8px var(--gha-gutter);
   border-bottom: 1px solid var(--gha-border-muted);
   background: var(--v2-background-bg-base, transparent);
 }
@@ -720,7 +736,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 12px;
+  padding: 6px var(--gha-gutter);
   cursor: pointer;
   user-select: none;
 }
@@ -826,7 +842,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 8px 12px 8px 60px;
+  padding: 8px var(--gha-gutter) 8px 60px;
   border-top: 1px solid var(--gha-border-muted);
   border-bottom: 1px solid var(--gha-border-muted);
   background: var(--gha-layer);
@@ -925,7 +941,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 12px;
+  padding: 8px var(--gha-gutter);
   border-top: 1px solid var(--gha-border-muted);
   font-size: 12px;
 }
@@ -1088,7 +1104,7 @@
   color: var(--gha-muted);
   font: inherit;
   font-size: 12px;
-  font-weight: var(--gha-weight-strong);
+  font-weight: var(--gha-weight);
   white-space: nowrap;
   cursor: pointer;
 }
@@ -1122,7 +1138,7 @@
 }
 
 .gha-hub-note {
-  padding: 10px 12px 16px;
+  padding: 10px var(--gha-gutter) 16px;
   color: var(--gha-faint);
   font-size: 11px;
   line-height: 16px;
@@ -1197,6 +1213,11 @@
   align-items: flex-start;
 }
 
+.gha-frame-sidebar .gha-row {
+  gap: 8px;
+  padding-block: 5px;
+}
+
 .gha-session-meta {
   flex-wrap: nowrap;
   white-space: nowrap;
@@ -1206,13 +1227,33 @@
   flex: none;
 }
 
+/* This line runs on under the time, which only the title's line makes room for. */
+.gha-row-main:has(+ .gha-session-time) > .gha-session-meta {
+  margin-right: -34px;
+}
+
+.gha-pull-chip > :first-child {
+  flex: none;
+}
+
 /* The branch's name is what gives way in a narrow list. */
 .gha-session-meta > .gha-session-branch {
   flex: 0 1 auto;
 }
 
+/* When it last changed, at the end of the title's line, where the row's buttons take its place. */
+.gha-session-time {
+  flex: none;
+  min-width: 26px;
+  color: var(--gha-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  transition: opacity var(--gha-fast) var(--gha-ease);
+}
+
 .gha-session-chips {
-  margin-top: 3px;
+  margin-top: 0;
 }
 
 .gha-dot {
@@ -1264,8 +1305,27 @@
   color: var(--gha-text);
 }
 
+/* A list's filter and its search share a line, and wrap where there is no room. */
+.gha-filterbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 4px var(--gha-gutter) 8px;
+}
+
+.gha-filterbar > .gha-hub-chips {
+  flex-wrap: nowrap;
+  padding: 0;
+}
+
+.gha-filterbar > .gha-hub-search {
+  flex: 1 1 200px;
+  margin: 0;
+}
+
 /* A group of the session list: a repository with its sessions, or the chats. The header is a soft rounded row; the
-   repository whose page is on screen keeps a neutral fill, as every selected thing does. */
+   repository whose page is on screen has a bright name. The fill is kept for the session on screen. */
 .gha-folder-header {
   display: flex;
   align-items: center;
@@ -1279,7 +1339,6 @@
 }
 
 .gha-folder-selected {
-  background: var(--gha-layer-2);
   color: var(--gha-text);
 }
 
@@ -1349,7 +1408,7 @@
 .gha-folder-name {
   color: inherit;
   font-size: 13px;
-  font-weight: var(--gha-weight-strong);
+  font-weight: var(--gha-weight);
 }
 
 .gha-folder-owner {
@@ -1508,7 +1567,7 @@
 .gha-timeline {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 14px;
 }
 
 .gha-timeline:empty {
@@ -1959,7 +2018,6 @@ button.gha-thread-path {
 /* The state in words, under the title, for every state but the two calm ones. */
 .gha-state-words {
   color: var(--gha-muted);
-  font-weight: var(--gha-weight-strong);
 }
 
 .gha-state-words-unread {
@@ -2055,13 +2113,13 @@ button.gha-thread-path {
   min-width: 0;
   max-width: 100%;
   height: 20px;
-  padding: 0 7px;
+  margin: 0 -5px;
+  padding: 0 5px;
   border: 0;
-  border-radius: 10px;
-  background: var(--gha-chip);
+  border-radius: 5px;
+  background: transparent;
   color: var(--gha-muted);
-  font-size: 11px;
-  font-weight: var(--gha-weight-strong);
+  font-size: 12px;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -2259,8 +2317,11 @@ button.gha-thread-path {
 .gha-chip-link {
   gap: 3px;
   color: var(--gha-muted);
+  margin: 0 -5px;
+  padding: 0 5px;
+  border-radius: 5px;
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
 }
 

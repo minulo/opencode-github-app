@@ -2,16 +2,28 @@
 
 ## Unreleased
 
+### Calmer lists and type
+
+- **Your system's typeface**, as in the Copilot app: San Francisco on a Mac, Segoe UI on Windows. The panel used
+  OpenCode's Inter, which is drawn larger and wider at the same size. Weights are regular and medium.
+- **Facts are words, not boxes.** Checks, reviews, labels and counts have no filled chips around them. A label is a dot
+  of its colour and its name.
+- **A session takes two lines, not three**, and a chat with nothing to report takes one. Its time sits at the end of the
+  title. Its pull request stands for its branch, whose name shows when you point at it.
+- **More room** at the sides of a page and between its rows.
+- A repository's page no longer repeats the sessions that the list beside it shows, and its Open and Closed filter
+  shares a line with the search.
+
 ### Colour, type and touch, after the Copilot app's
 
 - **Everything you can click answers the same way.** Pointing lays a faint wash over it, pressing deepens the wash at
   once, and letting go eases back. Nothing in the panel showed a press before. A 2-pixel ring marks where the keyboard
   is; a click never leaves one.
 - **Colour only where it means something.** Working, a running shell, branch names, the chip that links a session and
-  the selected repository are neutral. Green is left for open, passed and done. A pull request's chip is neutral, with
-  its icon and its checks in colour, so a failing check is no longer written on green.
+  the selected repository are neutral. Green is left for open, passed and done. Only a pull request's
+  icon and checks are in colour, so a failing check is no longer written on green.
 - **Colours you can read in every theme.** Green, red, amber, blue and purple keep your theme's hue and share one
-  lightness, for light and for dark. Repository labels keep their hue and are toned to match.
+  lightness, for light and for dark. The dots of repository labels are toned to match.
 - **Two weights and one line height.** Text sits on a 20-pixel line. A row's title is regular, and stands out only for
   something you haven't seen: a session that finished while you were away, or an unread notification.
 - **Long titles** fade at the edge, and slide to their end while you point at the row. A row's buttons no longer take

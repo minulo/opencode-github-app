@@ -27,11 +27,6 @@ export function Chips(props: { item: Item }) {
       <Show when={props.item.kind === "pull" && (props.item as PullSummary)}>
         {(pull) => (
           <>
-            <Show when={pull().checks !== "none"}>
-              <span class={`gha-chip gha-check-${pull().checks}`} title={`Checks: ${pull().checks}`}>
-                {checkGlyph(pull().checks)}
-              </span>
-            </Show>
             <Show when={reviewLabel(pull().reviewDecision)}>
               <span class={`gha-chip gha-review-${pull().reviewDecision?.toLowerCase()}`}>{reviewLabel(pull().reviewDecision)}</span>
             </Show>
@@ -143,10 +138,17 @@ export function ItemRow(props: { item: Item; link?: SessionLink; showRepo?: bool
           <span>
             {props.showRepo === false ? "" : `${repoName(props.item.repo)} `}#{props.item.number}
           </span>
-          <span>· {relativeTime(props.item.updatedAt)}</span>
-          <Show when={props.item.author && props.item.kind === "pull"}>
-            <span>· @{props.item.author}</span>
+          <Show when={props.item.kind === "pull" && (props.item as PullSummary).checks !== "none" && (props.item as PullSummary)}>
+            {(pull) => (
+              <span class={`gha-chip gha-check-${pull().checks}`} title={`Checks: ${pull().checks}`}>
+                {checkGlyph(pull().checks)}
+              </span>
+            )}
           </Show>
+          <Show when={props.item.author && props.item.kind === "pull"}>
+            <span>@{props.item.author}</span>
+          </Show>
+          <span>{relativeTime(props.item.updatedAt)}</span>
           <Chips item={props.item} />
           <Show when={props.link}>
             <span class="gha-chip gha-chip-session" title={props.link!.branch}>
