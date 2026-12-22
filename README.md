@@ -101,7 +101,7 @@ Add the plugin to your global `~/.config/opencode/opencode.jsonc`, the one the d
 ```
 
 OpenCode installs it from npm and reloads plugins when the config changes. Pin a release with
-`"opencode-github-app@0.2.0"`. The plugin then appears under **Settings → Extensions → Plugins**.
+`"opencode-github-app@0.5.0"`. The plugin then appears under **Settings → Extensions → Plugins**.
 
 ### From a clone
 
