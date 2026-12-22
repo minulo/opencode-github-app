@@ -221,7 +221,10 @@ export function SessionRow(props: { session: SessionNode; showRepo?: boolean }) 
     >
       <StateGlyph state={doing()} background={facts().background} />
       <div class="gha-row-main">
-        <Name>{props.session.title}</Name>
+        <div class="gha-session-line">
+          <Name>{props.session.title}</Name>
+          <span class="gha-session-time">{relativeTime(props.session.updatedAt)}</span>
+        </div>
         {/* One quiet line, whatever the width. A pull request stands for its branch, whose name is then in its tooltip; a
             branch alone gives way in a narrow list, and shows in full on hover. */}
         <Show when={stateWords(doing(), facts().background) || (props.showRepo !== false && props.session.repo) || props.session.branch || props.session.pull}>
@@ -273,7 +276,6 @@ export function SessionRow(props: { session: SessionNode; showRepo?: boolean }) 
           </div>
         </Show>
       </div>
-      <span class="gha-session-time">{relativeTime(props.session.updatedAt)}</span>
       <div class="gha-row-actions" onClick={(event) => event.stopPropagation()}>
         <ctx.ui.Tooltip value="Archive">
           <ctx.ui.IconButton icon="archive" label="Archive" variant="ghost" size="small" onClick={() => void archiveSession(ctx, props.session)} />
@@ -362,8 +364,10 @@ function FolderSection(props: { folder: Folder }) {
       <div class={`gha-folder-header${selected() ? " gha-folder-selected" : ""}`}>
         <FoldToggle name={repo()} icon={icon()} folded={folded()} onToggle={toggle} />
         <button class="gha-folder-open" aria-label={`Open ${repo()}`} title={`Open ${repo()}`} onClick={open}>
-          <span class="gha-folder-name gha-ellipsis">{repoName(repo())}</span>
-          <span class="gha-folder-owner gha-ellipsis">{repo().split("/")[0]}</span>
+          <Name>
+            <span class="gha-folder-name">{repoName(repo())}</span>
+            <span class="gha-folder-owner">{repo().split("/")[0]}</span>
+          </Name>
         </button>
         <div class="gha-folder-actions">
           <ui.Tooltip value={`New session in ${repoName(repo())}`}>

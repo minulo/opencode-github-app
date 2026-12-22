@@ -344,41 +344,76 @@
   opacity: 0;
 }
 
-.gha-row:is(:hover, :focus-visible, :has(:focus-visible))
-  > .gha-row-main:has(+ .gha-row-actions:not(.gha-row-actions-visible))
-  .gha-row-title {
-  --gha-covered: var(--gha-actions, 28px);
-}
-
-/* How much of a title's start fades: nothing, until it slides. */
+/* A title too long for its row fades out at the edge, and slides to its end while you point at the row (name.tsx says
+   which titles, and how far). Registered, so the edge moves over when the row's buttons arrive instead of jumping. */
 @property --gha-lead {
   syntax: "<length>";
   inherits: false;
   initial-value: 0px;
 }
 
-/* A title too long for its row fades at the edge, and slides to its end while you point at the row (name.tsx). */
+@property --gha-fade {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --gha-covered {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+/* The fade is eased at both ends. A straight one still shows a fifth of a letter where the edge slices it. */
 .gha-name {
-  --gha-covered: 0px;
+  --gha-edge: linear-gradient(
+    to left,
+    transparent var(--gha-covered),
+    rgb(0 0 0 / 0.04) calc(var(--gha-covered) + var(--gha-fade) * 0.2),
+    rgb(0 0 0 / 0.16) calc(var(--gha-covered) + var(--gha-fade) * 0.35),
+    rgb(0 0 0 / 0.42) calc(var(--gha-covered) + var(--gha-fade) * 0.52),
+    rgb(0 0 0 / 0.72) calc(var(--gha-covered) + var(--gha-fade) * 0.69),
+    rgb(0 0 0 / 0.93) calc(var(--gha-covered) + var(--gha-fade) * 0.85),
+    #000 calc(var(--gha-covered) + var(--gha-fade)),
+    #000 calc(100% - var(--gha-lead)),
+    transparent
+  );
+  display: block;
+  flex: 1;
+  min-width: 0;
   text-overflow: clip;
-  -webkit-mask-image: linear-gradient(to left, transparent var(--gha-covered), #000 calc(var(--gha-covered) + 20px), #000 calc(100% - var(--gha-lead)), transparent);
-  mask-image: linear-gradient(to left, transparent var(--gha-covered), #000 calc(var(--gha-covered) + 20px), #000 calc(100% - var(--gha-lead)), transparent);
-  transition: --gha-lead var(--gha-fast) var(--gha-ease);
+  transition:
+    --gha-lead var(--gha-fast) var(--gha-ease),
+    --gha-fade var(--gha-fast) var(--gha-ease),
+    --gha-covered var(--gha-fast) var(--gha-ease);
+}
+
+/* Only a title that runs past its edge has one. */
+.gha-name-long,
+.gha-name-slides {
+  -webkit-mask-image: var(--gha-edge);
+  mask-image: var(--gha-edge);
+}
+
+.gha-name-long {
+  --gha-fade: 32px;
+}
+
+:is(.gha-row, .gha-folder-header):is(:hover, :focus-visible, :has(:focus-visible), :has(> :is(.gha-row-actions, .gha-folder-actions) [aria-expanded="true"]))
+  .gha-name-slides {
+  --gha-fade: 32px;
+  --gha-covered: var(--gha-under, 0px);
 }
 
 .gha-name > span {
   display: inline-block;
-  padding-right: 20px;
   transition: transform var(--gha-fast) var(--gha-ease);
 }
 
 /* Where there is no pointer to hover with, a row's buttons are simply there. */
 @media (hover: none) {
-  .gha-row-main:has(+ .gha-session-time) > .gha-session-meta {
-    margin-right: 0;
-  }
-
   .gha-folder-header .gha-folder-actions {
+    position: static;
     opacity: 1;
   }
 
@@ -1248,9 +1283,10 @@
   flex: none;
 }
 
-/* This line runs on under the time, which only the title's line makes room for. */
-.gha-row-main:has(+ .gha-session-time) > .gha-session-meta {
-  margin-right: -34px;
+/* A session's title and its time share a line. The title has all the room the time leaves. */
+.gha-session-line {
+  display: flex;
+  gap: 8px;
 }
 
 .gha-pull-chip > :first-child {
@@ -1265,7 +1301,6 @@
 /* When it last changed, at the end of the title's line, where the row's buttons take its place. */
 .gha-session-time {
   flex: none;
-  min-width: 26px;
   color: var(--gha-muted);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
@@ -1357,6 +1392,7 @@
   padding: 0 4px 0 5px;
   border-radius: var(--gha-radius);
   color: var(--gha-muted);
+  position: relative;
 }
 
 .gha-folder-selected {
@@ -1433,12 +1469,17 @@
 }
 
 .gha-folder-owner {
-  flex: 1;
+  margin-left: 6px;
   color: var(--gha-faint);
   font-size: 11px;
 }
 
+/* Like a session's, a group's buttons lie over the end of its name, which has the whole row until you point at it. */
 .gha-folder-actions {
+  position: absolute;
+  top: 0;
+  right: 4px;
+  bottom: 0;
   display: flex;
   align-items: center;
   gap: 2px;
@@ -1446,13 +1487,14 @@
   transition: opacity var(--gha-fast) var(--gha-ease);
 }
 
-.gha-folder-header:hover .gha-folder-actions,
-.gha-folder-actions:focus-within {
+.gha-folder-header:is(:hover, :has(:focus-visible)) .gha-folder-actions,
+.gha-folder-actions:has([aria-expanded="true"]) {
   opacity: 1;
 }
 
 /* New chat stays in sight, quietly, until the Chats row is hovered. */
 .gha-folder-actions-shown {
+  position: static;
   opacity: 0.65;
 }
 
@@ -1792,6 +1834,14 @@ button.gha-thread-path {
   min-width: 0;
   min-height: 0;
   background: var(--gha-layer);
+  container: gha-list / inline-size;
+}
+
+/* A list too narrow for a check's words shows its mark alone, not the words' first letter. The tooltip has the words. */
+@container gha-list (max-width: 280px) {
+  .gha-pull-check-label {
+    display: none;
+  }
 }
 
 .gha-frame-animate .gha-frame-sidebar {
@@ -2270,12 +2320,12 @@ button.gha-thread-path {
     animation: gha-arrive var(--gha-slow) ease-out;
   }
 
-  .gha-row:is(:hover, :focus-visible, :has(:focus-visible)) .gha-name {
-    --gha-lead: var(--gha-slide-lead, 0px);
-    transition-delay: 400ms;
+  :is(.gha-row, .gha-folder-header):is(:hover, :focus-visible, :has(:focus-visible)) .gha-name-slides {
+    --gha-lead: 12px;
+    transition-delay: 400ms, 0s, 0s;
   }
 
-  .gha-row:is(:hover, :focus-visible, :has(:focus-visible)) .gha-name > span {
+  :is(.gha-row, .gha-folder-header):is(:hover, :focus-visible, :has(:focus-visible)) .gha-name > span {
     transform: translateX(var(--gha-slide, 0px));
     transition: transform var(--gha-slide-time, 0s) linear 400ms;
   }
@@ -2296,7 +2346,7 @@ button.gha-thread-path {
 
 @keyframes gha-fade-top {
   to {
-    --gha-fade-top: 24px;
+    --gha-fade-top: 12px;
   }
 }
 
@@ -2315,7 +2365,7 @@ button.gha-thread-path {
       gha-fade-bottom linear both;
     animation-timeline: scroll(self), scroll(self);
     animation-range:
-      0 24px,
+      0 12px,
       calc(100% - 24px) 100%;
   }
 

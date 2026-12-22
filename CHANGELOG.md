@@ -34,8 +34,10 @@
   lightness, for light and for dark. The dots of repository labels are toned to match.
 - **Two weights and one line height.** Text sits on a 20-pixel line. A row's title is regular, and stands out only for
   something you haven't seen: a session that finished while you were away, or an unread notification.
-- **Long titles** fade at the edge, and slide to their end while you point at the row. A row's buttons no longer take
-  room from its title until you need them; on a touch screen they always show.
+- **Long titles** fade out at the edge, and slide to their end while you point at the row; repositories in the list too.
+  A title that fits has no fade. A row's buttons take no room from its title until you need them; on a touch screen they
+  always show.
+- In a narrow list, a pull request's checks are a mark without words, which are in its tooltip.
 - **Motion says what is happening.** The words for running work shimmer, marks that move keep in step, a list's edge
   fades while there is more beyond it, and pages fade in without jumping. With "reduce motion" on, all of it is still.
 - **Merge** is the filled button only once nothing stands in its way.
