@@ -1,5 +1,25 @@
 # Changelog
 
+## Unreleased
+
+### Colour, type and touch, after the Copilot app's
+
+- **Everything you can click answers the same way.** Pointing lays a faint wash over it, pressing deepens the wash at
+  once, and letting go eases back. Nothing in the panel showed a press before. A 2-pixel ring marks where the keyboard
+  is; a click never leaves one.
+- **Colour only where it means something.** Working, a running shell, branch names, the chip that links a session and
+  the selected repository are neutral. Green is left for open, passed and done. A pull request's chip is neutral, with
+  its icon and its checks in colour, so a failing check is no longer written on green.
+- **Colours you can read in every theme.** Green, red, amber, blue and purple keep your theme's hue and share one
+  lightness, for light and for dark. Repository labels keep their hue and are toned to match.
+- **Two weights and one line height.** Text sits on a 20-pixel line. A row's title is regular, and stands out only for
+  something you haven't seen: a session that finished while you were away, or an unread notification.
+- **Long titles** fade at the edge, and slide to their end while you point at the row. A row's buttons no longer take
+  room from its title until you need them; on a touch screen they always show.
+- **Motion says what is happening.** The words for running work shimmer, marks that move keep in step, a list's edge
+  fades while there is more beyond it, and pages fade in without jumping. With "reduce motion" on, all of it is still.
+- **Merge** is the filled button only once nothing stands in its way.
+
 ## 0.4.0
 
 ### The session list's groups, as in the Copilot app

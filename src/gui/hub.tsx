@@ -8,6 +8,7 @@ import type { definition } from "./definition"
 import { newIssue, pickNewSession } from "./actions"
 import { ISSUE_VIEWS, PULL_VIEWS, type ListView } from "./model"
 import { NavArrows } from "./navbar"
+import { Name } from "./name"
 import { remember } from "./remember"
 import { besideSessions, SessionsToggle, Sidebar, useFrame } from "./sidebar"
 import { useState } from "./state"
@@ -88,13 +89,13 @@ function NotificationsDialog(props: { close: () => void }) {
           </div>
         </Show>
         <Show when={items()} fallback={<div class="gha-empty">No notifications.</div>}>
-          <div class="gha-list">
+          <div class="gha-list gha-dialog-body">
             <For each={items()}>
               {(item) => (
-                <div class="gha-row" role="button" tabIndex={0} onClick={() => open(item)}>
-                  <span class={`gha-session-dot ${item.unread ? "gha-session-running" : "gha-session-idle"}`} />
+                <div class={`gha-row${item.unread ? " gha-row-unread" : ""}`} role="button" tabIndex={0} onClick={() => open(item)}>
+                  <span class={`gha-dot ${item.unread ? "gha-dot-unread" : "gha-dot-read"}`} />
                   <div class="gha-row-main">
-                    <div class="gha-row-title">{item.title}</div>
+                    <Name>{item.title}</Name>
                     <div class="gha-row-meta">
                       <span>{repoName(item.repo)}</span>
                       <span>· {item.reason.replace(/_/g, " ")}</span>

@@ -53,8 +53,8 @@ States, most urgent first. The sentence is the mark's name on hover and for scre
 | --- | --- | --- | --- |
 | approval | amber disc with `!`, a slow ripple | Needs your approval | Needs approval |
 | question | blue disc with `?`, a slow ripple | Asked you a question | Asked a question |
-| working | green arc, spinning | Working | Working |
-| background | green ring around a dot that pulses | Running 1 shell in the background | 1 shell running |
+| working | neutral arc, spinning | Working | Working |
+| background | neutral ring around a dot that pulses | Running 1 shell in the background | 1 shell running |
 | failed | red disc with `×` | Failed | Failed |
 | stopped | grey ring around a square | Stopped before it finished | Stopped |
 | unread | green disc with `✓` | Finished while you were away | Done |

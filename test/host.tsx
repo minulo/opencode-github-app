@@ -86,11 +86,11 @@ export function host(handlers: Record<string, Handler>, options: { live?: Live }
   })
 
   const [prefs, setPrefs] = createStore({ collapsed: [] as string[] })
-  type Props = { children?: JSX.Element; onClick?: () => void; disabled?: boolean; label?: string; name?: string }
+  type Props = { children?: JSX.Element; onClick?: () => void; disabled?: boolean; label?: string; name?: string; variant?: string }
   const ui = {
     Icon: (props: Props) => <i data-icon={props.name} />,
     Button: (props: Props) => (
-      <button onClick={props.onClick} disabled={props.disabled}>
+      <button onClick={props.onClick} disabled={props.disabled} data-variant={props.variant}>
         {props.children}
       </button>
     ),

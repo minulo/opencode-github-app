@@ -17,6 +17,7 @@ import {
   type SessionNode,
   type SessionState,
 } from "./model"
+import { Name } from "./name"
 import { HOME, type Route } from "./nav"
 import { remember } from "./remember"
 import { SERVER, useState, type Ctx } from "./state"
@@ -210,7 +211,7 @@ export function SessionRow(props: { session: SessionNode; showRepo?: boolean }) 
   }
   return (
     <div
-      class={`gha-row gha-session-row${current() ? " gha-row-current" : ""}`}
+      class={`gha-row gha-session-row${current() ? " gha-row-current" : ""}${doing() === "unread" ? " gha-row-unread" : ""}`}
       role="button"
       tabIndex={0}
       aria-current={current() ? "true" : undefined}
@@ -219,7 +220,7 @@ export function SessionRow(props: { session: SessionNode; showRepo?: boolean }) 
     >
       <StateGlyph state={doing()} background={facts().background} />
       <div class="gha-row-main">
-        <div class="gha-row-title">{props.session.title}</div>
+        <Name>{props.session.title}</Name>
         {/* One line, whatever the width: the branch's name gives way, and its full name shows on hover. */}
         <div class="gha-row-meta gha-session-meta">
           <Show when={stateWords(doing(), facts().background)}>
@@ -452,7 +453,7 @@ function ArchivedList() {
                       <ui.Icon name="archive" size="small" />
                     </span>
                     <div class="gha-row-main">
-                      <div class="gha-row-title">{session.title}</div>
+                      <Name>{session.title}</Name>
                       <div class="gha-row-meta">
                         <span>{session.repo ? repoName(session.repo) : "Chat"}</span>
                         <Show when={session.branch}>

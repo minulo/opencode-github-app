@@ -4,6 +4,7 @@ import type { AgentMergeJob, Item, Label, Person, PullSummary, SessionLink } fro
 import { AGENT_MERGE_LABELS, agentMergeTone, checkGlyph, relativeTime, repoName, reviewLabel } from "../shared/format"
 import type { definition } from "./definition"
 import { startSession } from "./actions"
+import { Name } from "./name"
 import { useState } from "./state"
 
 export function itemIcon(ctx: ReturnType<typeof usePlugin<typeof definition>>, item: Item) {
@@ -137,7 +138,7 @@ export function ItemRow(props: { item: Item; link?: SessionLink; showRepo?: bool
         <ui.Icon name={itemIcon(ctx, props.item)} size="small" />
       </span>
       <div class="gha-row-main">
-        <div class="gha-row-title">{props.item.title}</div>
+        <Name>{props.item.title}</Name>
         <div class="gha-row-meta">
           <span>
             {props.showRepo === false ? "" : `${repoName(props.item.repo)} `}#{props.item.number}
@@ -198,7 +199,7 @@ export function JobRow(props: { job: AgentMergeJob; onOpen: (item: { repo: strin
         <ui.Icon name={props.job.status === "fixing" || props.job.status === "merging" ? ctx.icons.working : ctx.icons.agent} size="small" />
       </span>
       <div class="gha-row-main">
-        <div class="gha-row-title">{props.job.title}</div>
+        <Name>{props.job.title}</Name>
         <div class="gha-row-meta">
           <span>
             {repoName(props.job.repo)} #{props.job.number}

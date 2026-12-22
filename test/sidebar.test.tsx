@@ -338,6 +338,15 @@ describe("the session list", () => {
     expect(row("passed")!.querySelector(".gha-pull-chip .gha-pulse")).toBeNull()
   })
 
+  test("only a session that finished while you were away has a title that stands out", async () => {
+    const { row } = mount()
+    await until(() => row("Fix #3"))
+
+    expect(row("Fix #3")!.classList.contains("gha-row-unread")).toBe(true)
+    expect(row("Retry uploads")!.classList.contains("gha-row-unread")).toBe(false)
+    expect(row("What does the limiter do?")!.classList.contains("gha-row-unread")).toBe(false)
+  })
+
   test("a row's pull request and links sit on a line of their own, which a row without them does not have", async () => {
     const { row } = mount()
     await until(() => row("Retry uploads")?.querySelector(".gha-pull-chip"))

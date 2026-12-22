@@ -8,6 +8,7 @@ import type { definition } from "./definition"
 import { agentMergeFor, mergePull, sendPrompt, startSession } from "./actions"
 import { pullEntries, checkGroups, talkOnly, type CheckGroup } from "./conversation"
 import { CommentEditor, FilesView } from "./diff"
+import { Name } from "./name"
 import type { PullTab } from "./nav"
 import { pullTabId, useState } from "./state"
 import { keep, keptList } from "./remember"
@@ -261,7 +262,8 @@ function MergeBox(props: { pull: PullDetail; onTab: (tab: PullTab) => void; act:
             </ui.Button>
           }
         >
-          <ui.Button size="small" variant="contrast" icon={ctx.icons.merged} onClick={() => mergePull(ctx, pull())}>
+          {/* The one filled button is the thing to do next, and merging is that only once nothing stands in its way. */}
+          <ui.Button size="small" variant={mergeTone() === "success" ? "contrast" : "neutral"} icon={ctx.icons.merged} onClick={() => mergePull(ctx, pull())}>
             Merge…
           </ui.Button>
         </Show>
@@ -452,7 +454,7 @@ function CommitsView(props: { commits: readonly PullCommit[] | undefined; loadin
                       <ui.Icon name={ctx.icons.commit} size="small" />
                     </span>
                     <div class="gha-row-main">
-                      <div class="gha-row-title">{commit.message}</div>
+                      <Name>{commit.message}</Name>
                       <div class="gha-row-meta">
                         <span class="gha-mono">{commit.sha.slice(0, 7)}</span>
                         <span>· {commit.author}</span>

@@ -318,6 +318,20 @@ describe("a pull request's conversation", () => {
     expect(button(box, "Merge…")).toBeUndefined()
   })
 
+  test("Merge is the filled button only once nothing stands in its way", async () => {
+    const variant = async (mergeStateStatus: string) => {
+      const { container } = mount(PULL, { pull: () => ({ ...pull, mergeStateStatus }) })
+      const box = await until(() => container.querySelector<HTMLElement>(".gha-mergebox"))
+      const merge = button(box, "Merge…")!.dataset.variant
+      dispose?.()
+      return merge
+    }
+
+    expect(await variant("CLEAN")).toBe("contrast")
+    expect(await variant("BLOCKED")).toBe("neutral")
+    expect(await variant("DIRTY")).toBe("neutral")
+  })
+
   test("Close with comment posts what was typed, then closes", async () => {
     const { container, press, calls } = mount(PULL, { comment: () => ({ url: "https://example.test/c" }), pullAction: () => ({ message: "Closed" }) })
     const box = await until(() => container.querySelector<HTMLTextAreaElement>(".gha-conversation > .gha-editor textarea"))
