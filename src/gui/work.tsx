@@ -4,6 +4,7 @@ import type { AgentMergeJob, Item, Label, Person, PullSummary, SessionLink } fro
 import { AGENT_MERGE_LABELS, agentMergeTone, checkGlyph, relativeTime, repoName, reviewLabel } from "../shared/format"
 import type { definition } from "./definition"
 import { startSession } from "./actions"
+import { Name } from "./name"
 import { useState } from "./state"
 
 export function itemIcon(ctx: ReturnType<typeof usePlugin<typeof definition>>, item: Item) {
@@ -26,11 +27,6 @@ export function Chips(props: { item: Item }) {
       <Show when={props.item.kind === "pull" && (props.item as PullSummary)}>
         {(pull) => (
           <>
-            <Show when={pull().checks !== "none"}>
-              <span class={`gha-chip gha-check-${pull().checks}`} title={`Checks: ${pull().checks}`}>
-                {checkGlyph(pull().checks)}
-              </span>
-            </Show>
             <Show when={reviewLabel(pull().reviewDecision)}>
               <span class={`gha-chip gha-review-${pull().reviewDecision?.toLowerCase()}`}>{reviewLabel(pull().reviewDecision)}</span>
             </Show>
@@ -115,7 +111,7 @@ export function ItemRow(props: { item: Item; link?: SessionLink; showRepo?: bool
   const menu = () => [
     { label: "Open", icon: "open-file" as const, onSelect: () => props.onOpen(props.item) },
     ...(props.link?.sessionID
-      ? [{ label: "Go to its session", icon: "sessions-stack" as const, onSelect: () => state.openSession(props.link!.sessionID!) }]
+      ? [{ label: "Go to session", icon: "sessions-stack" as const, onSelect: () => state.openSession(props.link!.sessionID!) }]
       : []),
     { label: props.item.kind === "issue" ? "Work on it in a new session" : "Continue it in a new session", icon: "new-session" as const, onSelect: () => start("work") },
     ...(props.item.kind === "pull" ? [{ label: "Review it with the agent", icon: "review" as const, onSelect: () => start("review") }] : []),
@@ -137,15 +133,22 @@ export function ItemRow(props: { item: Item; link?: SessionLink; showRepo?: bool
         <ui.Icon name={itemIcon(ctx, props.item)} size="small" />
       </span>
       <div class="gha-row-main">
-        <div class="gha-row-title">{props.item.title}</div>
+        <Name>{props.item.title}</Name>
         <div class="gha-row-meta">
           <span>
             {props.showRepo === false ? "" : `${repoName(props.item.repo)} `}#{props.item.number}
           </span>
-          <span>· {relativeTime(props.item.updatedAt)}</span>
-          <Show when={props.item.author && props.item.kind === "pull"}>
-            <span>· @{props.item.author}</span>
+          <Show when={props.item.kind === "pull" && (props.item as PullSummary).checks !== "none" && (props.item as PullSummary)}>
+            {(pull) => (
+              <span class={`gha-chip gha-check-${pull().checks}`} title={`Checks: ${pull().checks}`}>
+                {checkGlyph(pull().checks)}
+              </span>
+            )}
           </Show>
+          <Show when={props.item.author && props.item.kind === "pull"}>
+            <span>@{props.item.author}</span>
+          </Show>
+          <span>{relativeTime(props.item.updatedAt)}</span>
           <Chips item={props.item} />
           <Show when={props.link}>
             <span class="gha-chip gha-chip-session" title={props.link!.branch}>
@@ -172,10 +175,10 @@ export function ItemRow(props: { item: Item; link?: SessionLink; showRepo?: bool
             </ui.Tooltip>
           }
         >
-          <ui.Tooltip value="Go to its session">
+          <ui.Tooltip value="Go to session">
             <ui.IconButton
               icon="sessions-stack"
-              label="Go to its session"
+              label="Go to session"
               variant="ghost"
               size="small"
               onClick={() => state.openSession(props.link!.sessionID!)}
@@ -198,7 +201,7 @@ export function JobRow(props: { job: AgentMergeJob; onOpen: (item: { repo: strin
         <ui.Icon name={props.job.status === "fixing" || props.job.status === "merging" ? ctx.icons.working : ctx.icons.agent} size="small" />
       </span>
       <div class="gha-row-main">
-        <div class="gha-row-title">{props.job.title}</div>
+        <Name>{props.job.title}</Name>
         <div class="gha-row-meta">
           <span>
             {repoName(props.job.repo)} #{props.job.number}
@@ -208,8 +211,8 @@ export function JobRow(props: { job: AgentMergeJob; onOpen: (item: { repo: strin
         </div>
       </div>
       <div class="gha-row-actions" onClick={(event) => event.stopPropagation()}>
-        <ui.Tooltip value="Go to its session">
-          <ui.IconButton icon="sessions-stack" label="Go to its session" variant="ghost" size="small" onClick={() => state.openSession(props.job.sessionID)} />
+        <ui.Tooltip value="Go to session">
+          <ui.IconButton icon="sessions-stack" label="Go to session" variant="ghost" size="small" onClick={() => state.openSession(props.job.sessionID)} />
         </ui.Tooltip>
       </div>
     </div>

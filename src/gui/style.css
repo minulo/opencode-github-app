@@ -4,32 +4,115 @@
 .gha-hub,
 .gha-shell,
 .gha-frame,
+.gha-form,
+.gha-dialog-body,
 .gha-add-repo,
+.gha-button,
 .gha-chat-action {
   --gha-text: var(--v2-text-text-base, #e8e8e8);
   --gha-muted: var(--v2-text-text-muted, #a0a0a0);
   --gha-faint: var(--v2-text-text-faint, #707070);
   --gha-border: var(--v2-border-border-base, rgba(127, 127, 127, 0.25));
   --gha-border-muted: var(--v2-border-border-muted, rgba(127, 127, 127, 0.15));
-  --gha-hover: var(--v2-overlay-simple-overlay-hover, rgba(127, 127, 127, 0.08));
   --gha-layer: var(--v2-background-bg-layer-01, rgba(127, 127, 127, 0.06));
   --gha-layer-2: var(--v2-background-bg-layer-02, rgba(127, 127, 127, 0.1));
+  --gha-bg: var(--v2-background-bg-base, #1b1b1b);
+  /* A chip or a count is a tint of whatever it lies on, so it still shows on the fill of the row you are on. */
+  --gha-chip: color-mix(in srgb, var(--v2-text-text-base, #e8e8e8) 8%, transparent);
+
+  /* Hover and press are the app's own washes, laid over whatever is under them. */
+  --gha-hover: var(--v2-overlay-simple-overlay-hover, rgba(127, 127, 127, 0.08));
+  --gha-press: var(--v2-overlay-simple-overlay-pressed, rgba(127, 127, 127, 0.16));
+  --gha-focus: var(--v2-border-border-focus, #58a6ff);
+
+  /* Colour is for meaning: open and passed, failed, waiting for you, asked or linked, merged. Nothing else has a hue. */
   --gha-success: var(--v2-state-fg-success, #3fb950);
   --gha-danger: var(--v2-state-fg-danger, #f85149);
   --gha-warning: var(--v2-state-fg-warning, #d29922);
   --gha-info: var(--v2-state-fg-info, #58a6ff);
-  --gha-accent: var(--v2-text-text-accent, #a371f7);
-  --gha-merged: #a371f7;
+  --gha-merged: var(--v2-purple-500, #a371f7);
+
+  /* The system's own typeface, as in the Copilot app: San Francisco on a Mac, Segoe UI on Windows, and what the desktop
+     uses on Linux. The app's typeface, Inter, is drawn larger and wider at the same size, and these lists are dense.
+     The two host variables are the ones the app's own buttons and fields read, so those in the panel match. */
+  --gha-font:
+    -apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Segoe UI", system-ui, "Noto Sans", "Ubuntu", "Cantarell",
+    sans-serif;
+  --font-family-sans: var(--gha-font);
+  --v2-font-family-sans: var(--gha-font);
+
+  /* Two weights: one to read, one to stand out. */
+  --gha-weight: 400;
+  --gha-weight-strong: 500;
+
+  /* Colours answer in 150 ms. What arrives or moves settles; nothing overshoots. */
+  --gha-ease: cubic-bezier(0.4, 0, 0.2, 1);
+  --gha-settle: cubic-bezier(0.2, 0, 0, 1);
+  --gha-fast: 150ms;
+  --gha-slow: 200ms;
+
   --gha-radius: var(--radius-md, 6px);
-  --gha-bg: var(--v2-background-bg-base, #1b1b1b);
   /* Where everything on a page or in the list starts: text, badges, buttons, tabs and searches line up on it. */
   --gha-gutter: 12px;
   /* How far a row's or a link's highlight sits in from the edge; its text still starts at the gutter. */
   --gha-inset: 4px;
   color: var(--gha-text);
-  font-family: var(--v2-font-family-sans, inherit);
+  font-family: var(--gha-font);
+  /* Every size of text sits on a 20-px line, so a title, a branch and a time on one row share a baseline. */
   font-size: 13px;
-  line-height: 1.45;
+  font-weight: var(--gha-weight);
+  line-height: 20px;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* A page has more room than the list beside it, and starts further in. */
+.gha-frame-page .gha-shell,
+.gha-frame-page .gha-view,
+.gha-frame-page .gha-hub {
+  --gha-gutter: 16px;
+  --gha-inset: 6px;
+}
+
+/* A theme's green, red, amber and blue can differ a lot in lightness, so one shouts and another can't be read. Each
+   keeps its theme's hue and strength and takes one shared lightness, for a light page or a dark one. */
+@supports (color: oklch(from red l c h)) {
+  .gha-view,
+  .gha-hub,
+  .gha-shell,
+  .gha-frame,
+  .gha-form,
+  .gha-dialog-body,
+  .gha-add-repo,
+  .gha-button,
+  .gha-chat-action {
+    --gha-success: light-dark(
+      oklch(from var(--v2-state-fg-success, #3fb950) 0.46 c h),
+      oklch(from var(--v2-state-fg-success, #3fb950) 0.81 c h)
+    );
+    --gha-danger: light-dark(
+      oklch(from var(--v2-state-fg-danger, #f85149) 0.46 c h),
+      oklch(from var(--v2-state-fg-danger, #f85149) 0.81 c h)
+    );
+    --gha-warning: light-dark(
+      oklch(from var(--v2-state-fg-warning, #d29922) 0.46 c h),
+      oklch(from var(--v2-state-fg-warning, #d29922) 0.81 c h)
+    );
+    --gha-info: light-dark(
+      oklch(from var(--v2-state-fg-info, #58a6ff) 0.46 c h),
+      oklch(from var(--v2-state-fg-info, #58a6ff) 0.81 c h)
+    );
+    --gha-merged: light-dark(
+      oklch(from var(--v2-purple-500, #a371f7) 0.46 c h),
+      oklch(from var(--v2-purple-500, #a371f7) 0.81 c h)
+    );
+  }
+}
+
+.gha-view strong,
+.gha-hub strong,
+.gha-form strong {
+  font-weight: var(--gha-weight-strong);
 }
 
 .gha-view,
@@ -39,10 +122,6 @@
   flex-direction: column;
   height: 100%;
   min-height: 0;
-  color: var(--gha-text);
-  font-family: var(--v2-font-family-sans, inherit);
-  font-size: 13px;
-  line-height: 1.45;
 }
 
 .gha-browser {
@@ -61,8 +140,8 @@
 .gha-pull-header {
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 10px var(--gha-gutter) 8px;
+  gap: 6px;
+  padding: 12px var(--gha-gutter) 10px;
 }
 
 .gha-header {
@@ -75,8 +154,8 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-weight: 600;
-  font-size: 14px;
+  font-weight: var(--gha-weight-strong);
+  font-size: 13px;
   white-space: nowrap;
 }
 
@@ -88,9 +167,10 @@
 
 .gha-pull-title h3 {
   margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.35;
+  font-size: 16px;
+  font-weight: var(--gha-weight-strong);
+  line-height: 24px;
+  letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
 
@@ -125,17 +205,12 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  margin: 8px 12px;
+  margin: 8px var(--gha-gutter);
   padding: 0 8px;
   border: 1px solid transparent;
   border-radius: var(--gha-radius);
   color: var(--gha-muted);
   background: var(--gha-layer-2);
-  transition: border-color 140ms ease, background-color 140ms ease;
-}
-
-.gha-search:focus-within {
-  border-color: var(--v2-border-border-focus, var(--gha-info));
 }
 
 .gha-search-input {
@@ -171,15 +246,8 @@
   color: var(--gha-muted);
   font: inherit;
   font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
   cursor: pointer;
   text-align: left;
-}
-
-.gha-section-header:hover {
-  color: var(--gha-text);
 }
 
 .gha-section-title {
@@ -189,15 +257,9 @@
 }
 
 .gha-count {
-  min-width: 18px;
-  padding: 0 6px;
-  border-radius: 9px;
-  background: var(--gha-layer-2);
   color: var(--gha-muted);
-  font-size: 11px;
-  font-weight: 500;
-  text-align: center;
-  text-transform: none;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .gha-list {
@@ -209,22 +271,11 @@
   position: relative;
   display: flex;
   align-items: flex-start;
-  gap: 8px;
+  gap: 10px;
   margin: 1px var(--gha-inset);
-  padding: 6px calc(var(--gha-gutter) - var(--gha-inset));
+  padding: 8px calc(var(--gha-gutter) - var(--gha-inset));
   border-radius: var(--gha-radius);
   cursor: pointer;
-  outline: none;
-  transition: background-color 140ms ease;
-}
-
-.gha-row:hover,
-.gha-row:focus-visible {
-  background: var(--gha-hover);
-}
-
-.gha-row:focus-visible {
-  box-shadow: inset 0 0 0 1px var(--v2-border-border-focus, var(--gha-info));
 }
 
 .gha-row-static {
@@ -240,30 +291,109 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font-weight: 500;
+}
+
+/* Something you have not looked at yet: the weight says it. */
+.gha-row-unread .gha-row-title {
+  font-weight: var(--gha-weight-strong);
 }
 
 .gha-row-meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 6px;
+  gap: 2px 8px;
   color: var(--gha-muted);
   font-size: 12px;
 }
 
+/* A row's buttons lie over its end, so a title has the row's whole width until you point at the row. */
 .gha-row-actions {
+  position: absolute;
+  top: 4px;
+  right: 6px;
   display: flex;
   align-items: center;
   gap: 2px;
   opacity: 0;
-  transition: opacity 140ms ease;
+  transition: opacity var(--gha-fast) var(--gha-ease);
+}
+
+.gha-diffstat + .gha-row-actions {
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.gha-row-actions-visible {
+  position: static;
 }
 
 .gha-row:hover .gha-row-actions,
-.gha-row:focus-within .gha-row-actions,
+.gha-row:focus-visible .gha-row-actions,
+.gha-row:has(:focus-visible) .gha-row-actions,
+.gha-row-actions:has([aria-expanded="true"]),
 .gha-row-actions-visible {
   opacity: 1;
+}
+
+/* What the buttons cover makes way for them: the line counts, or the end of the title. */
+.gha-row:hover :is(.gha-diffstat, .gha-session-time),
+.gha-row:focus-visible :is(.gha-diffstat, .gha-session-time),
+.gha-row:has(:focus-visible) :is(.gha-diffstat, .gha-session-time),
+.gha-diffstat:has(+ .gha-row-actions [aria-expanded="true"]) {
+  opacity: 0;
+}
+
+.gha-row:is(:hover, :focus-visible, :has(:focus-visible))
+  > .gha-row-main:has(+ .gha-row-actions:not(.gha-row-actions-visible))
+  .gha-row-title {
+  --gha-covered: var(--gha-actions, 28px);
+}
+
+/* How much of a title's start fades: nothing, until it slides. */
+@property --gha-lead {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+/* A title too long for its row fades at the edge, and slides to its end while you point at the row (name.tsx). */
+.gha-name {
+  --gha-covered: 0px;
+  text-overflow: clip;
+  -webkit-mask-image: linear-gradient(to left, transparent var(--gha-covered), #000 calc(var(--gha-covered) + 20px), #000 calc(100% - var(--gha-lead)), transparent);
+  mask-image: linear-gradient(to left, transparent var(--gha-covered), #000 calc(var(--gha-covered) + 20px), #000 calc(100% - var(--gha-lead)), transparent);
+  transition: --gha-lead var(--gha-fast) var(--gha-ease);
+}
+
+.gha-name > span {
+  display: inline-block;
+  padding-right: 20px;
+  transition: transform var(--gha-fast) var(--gha-ease);
+}
+
+/* Where there is no pointer to hover with, a row's buttons are simply there. */
+@media (hover: none) {
+  .gha-row-main:has(+ .gha-session-time) > .gha-session-meta {
+    margin-right: 0;
+  }
+
+  .gha-folder-header .gha-folder-actions {
+    opacity: 1;
+  }
+
+  .gha-row-actions {
+    position: static;
+    opacity: 1;
+  }
+
+  .gha-diffstat + .gha-row-actions {
+    transform: none;
+  }
+
+  .gha-row:is(:hover, :focus-visible, :has(:focus-visible)) :is(.gha-diffstat, .gha-session-time) {
+    opacity: 1;
+  }
 }
 
 .gha-item-icon {
@@ -302,43 +432,58 @@
   color: var(--gha-danger);
 }
 
+/* A fact in a line of facts is words, not a box: its colour says how it stands, and the space around it sets it apart.
+   Only the state at the top of a page is a filled badge. */
 .gha-chip,
-.gha-badge,
 .gha-label {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
-  height: 18px;
-  padding: 0 7px;
-  border: 1px solid transparent;
-  border-radius: 9px;
-  background: var(--gha-layer-2);
-  font-size: 11px;
-  font-weight: 500;
-  line-height: 1;
+  gap: 5px;
+  min-height: 20px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--gha-muted);
+  font-size: 12px;
+  line-height: 20px;
   white-space: nowrap;
 }
 
 .gha-badge {
+  display: inline-flex;
+  align-items: center;
   height: 20px;
   padding: 0 8px;
+  border-radius: 10px;
   background: color-mix(in srgb, currentColor 14%, transparent);
+  font-size: 12px;
+  font-weight: var(--gha-weight-strong);
+  white-space: nowrap;
 }
 
-.gha-chip-session {
-  color: var(--gha-info);
-  background: color-mix(in srgb, var(--gha-info) 12%, transparent);
+/* A label is a dot of its own colour and its name. The colour is whatever its repository picked: it keeps its hue, and
+   its lightness and strength are ours, so no label outshouts a failing check. */
+.gha-label::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--gha-label, #888);
+  content: "";
 }
 
-.gha-label {
-  background: color-mix(in srgb, var(--gha-label, #888) 20%, transparent);
-  color: color-mix(in srgb, var(--gha-label, #888) 55%, var(--gha-text));
+@supports (color: oklch(from red l c h)) {
+  .gha-label::before {
+    background: light-dark(
+      oklch(from var(--gha-label, #888) 0.6 min(c, 0.15) h),
+      oklch(from var(--gha-label, #888) 0.72 min(c, 0.13) h)
+    );
+  }
 }
 
 .gha-chips {
   display: flex;
   flex-wrap: wrap;
-  gap: 4px;
+  gap: 4px 12px;
 }
 
 .gha-check-success,
@@ -397,15 +542,15 @@
   box-shadow: 0 0 0 2px var(--gha-bg);
   background: var(--gha-layer-2);
   color: var(--gha-muted);
-  font-size: 8.5px;
-  font-weight: 650;
+  font-size: 9px;
+  font-weight: var(--gha-weight-strong);
   letter-spacing: 0.02em;
   object-fit: cover;
 }
 
 .gha-avatar + .gha-avatar {
   margin-left: -6px;
-  transition: margin-left 180ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: margin-left var(--gha-fast) var(--gha-ease);
 }
 
 .gha-facepile:hover .gha-avatar + .gha-avatar {
@@ -421,10 +566,13 @@
   display: inline-flex;
   flex: none;
   align-self: center;
+  justify-content: flex-end;
   gap: 5px;
-  font-size: 11.5px;
+  min-width: 54px;
+  font-size: 12px;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  transition: opacity var(--gha-fast) var(--gha-ease);
 }
 
 .gha-label-more {
@@ -442,7 +590,7 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
-  margin: 8px 12px;
+  margin: 8px var(--gha-gutter);
   padding: 10px 12px;
   border: 1px solid color-mix(in srgb, var(--gha-danger) 45%, transparent);
   border-radius: var(--gha-radius);
@@ -468,20 +616,23 @@
   background: transparent;
   color: var(--gha-muted);
   font: inherit;
-  font-weight: 500;
+  font-weight: var(--gha-weight);
   white-space: nowrap;
   cursor: pointer;
 }
 
-.gha-tab:hover {
-  background: var(--gha-hover);
+.gha-tab-active {
+  background: var(--gha-layer-2);
   color: var(--gha-text);
 }
 
-.gha-tab-active,
-.gha-tab-active:hover {
-  background: var(--gha-layer-2);
-  color: var(--gha-text);
+/* The Checks tab's count says how they went. */
+.gha-tab.gha-check-failure .gha-count {
+  color: var(--gha-danger);
+}
+
+.gha-tab.gha-check-pending .gha-count {
+  color: var(--gha-warning);
 }
 
 .gha-tab-label {
@@ -498,7 +649,7 @@
 .gha-files {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 14px;
   padding: 10px var(--gha-gutter);
 }
 
@@ -511,13 +662,14 @@
 .gha-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
+  padding: 4px 0 2px;
 }
 
 .gha-facts {
   display: grid;
   grid-template-columns: max-content 1fr;
-  gap: 6px 14px;
+  gap: 8px 20px;
   margin: 0;
 }
 
@@ -536,7 +688,6 @@
   gap: 4px;
   padding: 10px 12px;
   border: 1px solid var(--gha-border);
-  border-left: 3px solid currentColor;
   border-radius: var(--gha-radius);
   background: var(--gha-layer);
 }
@@ -575,7 +726,7 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 12px;
+  padding: 8px var(--gha-gutter);
   border-bottom: 1px solid var(--gha-border-muted);
   background: var(--v2-background-bg-base, transparent);
 }
@@ -588,13 +739,9 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 12px;
+  padding: 6px var(--gha-gutter);
   cursor: pointer;
   user-select: none;
-}
-
-.gha-file-header:hover {
-  background: var(--gha-hover);
 }
 
 .gha-file-path {
@@ -613,7 +760,7 @@
   width: 16px;
   font-family: var(--v2-font-family-code, ui-monospace, monospace);
   font-size: 11px;
-  font-weight: 700;
+  font-weight: var(--gha-weight-strong);
   text-align: center;
 }
 
@@ -632,7 +779,7 @@
 .gha-diff {
   overflow-x: auto;
   font-size: 12px;
-  line-height: 1.5;
+  line-height: 20px;
 }
 
 .gha-diff-line {
@@ -683,7 +830,7 @@
   background: var(--gha-info);
   color: var(--v2-background-bg-base, #fff);
   font-size: 13px;
-  font-weight: 700;
+  font-weight: var(--gha-weight-strong);
   line-height: 16px;
   cursor: pointer;
   opacity: 0;
@@ -698,7 +845,7 @@
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 8px 12px 8px 60px;
+  padding: 8px var(--gha-gutter) 8px 60px;
   border-top: 1px solid var(--gha-border-muted);
   border-bottom: 1px solid var(--gha-border-muted);
   background: var(--gha-layer);
@@ -747,9 +894,7 @@
   margin: 4px 0 0;
   color: var(--gha-muted);
   font-size: 12px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
+  font-weight: var(--gha-weight-strong);
 }
 
 .gha-timeline-entry {
@@ -760,7 +905,7 @@
 
 .gha-timeline-state {
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--gha-weight-strong);
 }
 
 .gha-editor {
@@ -791,10 +936,6 @@
   resize: vertical;
 }
 
-.gha-textarea:focus {
-  border-color: var(--v2-border-border-focus, #58a6ff);
-}
-
 .gha-textarea-tall {
   min-height: 200px;
 }
@@ -803,7 +944,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 12px;
+  padding: 8px var(--gha-gutter);
   border-top: 1px solid var(--gha-border-muted);
   font-size: 12px;
 }
@@ -812,8 +953,6 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  --gha-border: var(--v2-border-border-base, rgba(127, 127, 127, 0.25));
-  --gha-radius: var(--radius-md, 6px);
 }
 
 .gha-field {
@@ -824,7 +963,7 @@
 
 .gha-field-label {
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--gha-weight-strong);
 }
 
 .gha-field-hint {
@@ -937,7 +1076,7 @@
 
 .gha-hub-title {
   font-size: 13px;
-  font-weight: 650;
+  font-weight: var(--gha-weight-strong);
 }
 
 .gha-hub-subtitle {
@@ -968,18 +1107,12 @@
   color: var(--gha-muted);
   font: inherit;
   font-size: 12px;
-  font-weight: 500;
+  font-weight: var(--gha-weight);
   white-space: nowrap;
   cursor: pointer;
 }
 
-.gha-hub-tab:hover {
-  background: var(--gha-hover);
-  color: var(--gha-text);
-}
-
-.gha-hub-tab-active,
-.gha-hub-tab-active:hover {
+.gha-hub-tab-active {
   background: var(--gha-layer-2);
   color: var(--gha-text);
 }
@@ -998,40 +1131,49 @@
   margin: 8px var(--gha-gutter);
   padding: 0 8px;
   border: 1px solid transparent;
-  border-radius: var(--gha-radius);
+  border-radius: 8px;
   color: var(--gha-muted);
   background: var(--gha-layer-2);
-  transition: border-color 140ms ease, background-color 140ms ease;
-}
-
-.gha-hub-search:focus-within {
-  border-color: var(--v2-border-border-focus, var(--gha-info));
 }
 
 .gha-hub-search .gha-search-input {
   height: 28px;
 }
 
+/* A list's search, with what you can do to the list at its end. The search gives way, so nothing wraps. */
+.gha-hub-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px var(--gha-gutter) 8px;
+}
+
+.gha-hub-bar > .gha-hub-search {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
+.gha-hub-bar > :not(.gha-hub-search) {
+  flex: none;
+}
+
 .gha-hub-note {
-  padding: 10px 12px 16px;
+  padding: 10px var(--gha-gutter) 16px;
   color: var(--gha-faint);
   font-size: 11px;
-  line-height: 1.5;
+  line-height: 16px;
 }
 
 .gha-section-header-static {
   cursor: default;
 }
 
-.gha-section-header-static:hover {
-  color: var(--gha-muted);
-}
-
 .gha-repo-description {
   margin-top: 2px;
   color: var(--gha-muted);
-  font-size: 11px;
-  line-height: 1.4;
+  font-size: 12px;
+  line-height: 16px;
   overflow: hidden;
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -1039,8 +1181,7 @@
 }
 
 .gha-chip-local {
-  color: var(--gha-success);
-  border-color: color-mix(in srgb, var(--gha-success) 40%, transparent);
+  color: var(--gha-muted);
 }
 
 .gha-chip-remote {
@@ -1072,8 +1213,8 @@
   display: flex;
   align-items: center;
   gap: 6px;
-  font-size: 14px;
-  font-weight: 650;
+  font-size: 13px;
+  font-weight: var(--gha-weight-strong);
   min-width: 0;
 }
 
@@ -1093,6 +1234,11 @@
   align-items: flex-start;
 }
 
+.gha-frame-sidebar .gha-row {
+  gap: 8px;
+  padding-block: 5px;
+}
+
 .gha-session-meta {
   flex-wrap: nowrap;
   white-space: nowrap;
@@ -1102,31 +1248,50 @@
   flex: none;
 }
 
+/* This line runs on under the time, which only the title's line makes room for. */
+.gha-row-main:has(+ .gha-session-time) > .gha-session-meta {
+  margin-right: -34px;
+}
+
+.gha-pull-chip > :first-child {
+  flex: none;
+}
+
 /* The branch's name is what gives way in a narrow list. */
 .gha-session-meta > .gha-session-branch {
   flex: 0 1 auto;
 }
 
-.gha-session-chips {
-  margin-top: 3px;
+/* When it last changed, at the end of the title's line, where the row's buttons take its place. */
+.gha-session-time {
+  flex: none;
+  min-width: 26px;
+  color: var(--gha-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  transition: opacity var(--gha-fast) var(--gha-ease);
 }
 
-.gha-session-dot {
+.gha-session-chips {
+  margin-top: 0;
+}
+
+.gha-dot {
   flex: none;
-  width: 7px;
-  height: 7px;
-  margin: 0 2px;
+  width: 6px;
+  height: 6px;
+  margin: 7px 2px 0;
   border-radius: 50%;
   background: var(--gha-faint);
 }
 
-.gha-session-running {
-  background: var(--gha-success);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--gha-success) 18%, transparent);
+.gha-dot-unread {
+  background: var(--gha-info);
 }
 
-.gha-session-idle {
-  background: var(--gha-faint);
+.gha-dot-read {
+  background: transparent;
 }
 
 .gha-hub-tab .gha-count {
@@ -1156,18 +1321,32 @@
   cursor: pointer;
 }
 
-.gha-hub-chip:hover {
-  background: var(--gha-hover);
-  color: var(--gha-text);
-}
-
 .gha-hub-chip-active {
   background: var(--gha-layer-2);
   color: var(--gha-text);
 }
 
+/* A list's filter and its search share a line, and wrap where there is no room. */
+.gha-filterbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 4px var(--gha-gutter) 8px;
+}
+
+.gha-filterbar > .gha-hub-chips {
+  flex-wrap: nowrap;
+  padding: 0;
+}
+
+.gha-filterbar > .gha-hub-search {
+  flex: 1 1 200px;
+  margin: 0;
+}
+
 /* A group of the session list: a repository with its sessions, or the chats. The header is a soft rounded row; the
-   repository whose page is on screen is tinted with the accent. */
+   repository whose page is on screen has a bright name. The fill is kept for the session on screen. */
 .gha-folder-header {
   display: flex;
   align-items: center;
@@ -1178,24 +1357,10 @@
   padding: 0 4px 0 5px;
   border-radius: var(--gha-radius);
   color: var(--gha-muted);
-  transition:
-    background-color 160ms ease,
-    color 160ms ease;
-}
-
-.gha-folder-header:hover {
-  background: var(--gha-hover);
-  color: var(--gha-text);
 }
 
 .gha-folder-selected {
-  background: color-mix(in srgb, var(--gha-accent) 16%, transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gha-accent) 22%, transparent);
   color: var(--gha-text);
-}
-
-.gha-folder-selected:hover {
-  background: color-mix(in srgb, var(--gha-accent) 22%, transparent);
 }
 
 /* A group's icon is the button that folds it. The icon and a chevron share one spot: hovering the header, or giving
@@ -1218,8 +1383,8 @@
   display: inline-flex;
   grid-area: 1 / 1;
   transition:
-    opacity 140ms ease,
-    transform 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+    opacity var(--gha-fast) var(--gha-ease),
+    transform var(--gha-fast) var(--gha-ease);
 }
 
 .gha-folder-chevron {
@@ -1264,7 +1429,7 @@
 .gha-folder-name {
   color: inherit;
   font-size: 13px;
-  font-weight: 500;
+  font-weight: var(--gha-weight);
 }
 
 .gha-folder-owner {
@@ -1278,7 +1443,7 @@
   align-items: center;
   gap: 2px;
   opacity: 0;
-  transition: opacity 140ms ease;
+  transition: opacity var(--gha-fast) var(--gha-ease);
 }
 
 .gha-folder-header:hover .gha-folder-actions,
@@ -1297,8 +1462,8 @@
   grid-template-rows: 1fr;
   opacity: 1;
   transition:
-    grid-template-rows 240ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    opacity 200ms ease;
+    grid-template-rows var(--gha-slow) var(--gha-settle),
+    opacity var(--gha-fast) var(--gha-ease);
 }
 
 .gha-collapse-closed {
@@ -1319,7 +1484,7 @@
 .gha-folder-empty {
   padding: 2px 12px 8px 34px;
   text-align: left;
-  font-size: 11.5px;
+  font-size: 12px;
 }
 
 /* The panel as one view that goes from page to page. A page is the home lists, a repository, a pull request or an issue. */
@@ -1388,14 +1553,9 @@
   cursor: pointer;
 }
 
-.gha-crumb-link:hover {
-  background: var(--gha-hover);
-  color: var(--gha-text);
-}
-
 .gha-crumb-current {
   padding: 2px 4px;
-  font-weight: 600;
+  font-weight: var(--gha-weight-strong);
 }
 
 /* Text that acts: a reference to another pull request, the checks line of the merge box. */
@@ -1406,7 +1566,7 @@
   background: transparent;
   color: var(--gha-info);
   font: inherit;
-  font-weight: 500;
+  font-weight: var(--gha-weight-strong);
   text-align: left;
   cursor: pointer;
 }
@@ -1418,9 +1578,9 @@
 .gha-ref {
   padding: 1px 5px;
   border-radius: 4px;
-  background: var(--gha-layer-2);
-  color: var(--gha-info);
-  font-family: var(--v2-font-family-mono, ui-monospace, monospace);
+  background: var(--gha-chip);
+  color: var(--gha-muted);
+  font-family: var(--v2-font-family-code, ui-monospace, monospace);
   font-size: 11px;
 }
 
@@ -1428,7 +1588,7 @@
 .gha-timeline {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 14px;
 }
 
 .gha-timeline:empty {
@@ -1493,11 +1653,6 @@
   cursor: pointer;
 }
 
-.gha-commit:hover {
-  background: var(--gha-hover);
-  color: var(--gha-text);
-}
-
 .gha-commit > .gha-ellipsis {
   color: var(--gha-text);
 }
@@ -1511,11 +1666,8 @@ button.gha-thread-path {
   font: inherit;
   font-size: 12px;
   text-align: left;
+  border-radius: 4px;
   cursor: pointer;
-}
-
-button.gha-thread-path:hover {
-  color: var(--gha-text);
 }
 
 .gha-thread-resolved:not(:hover) {
@@ -1534,7 +1686,7 @@ button.gha-thread-path:hover {
   border: 1px solid var(--gha-border-muted);
   border-radius: var(--gha-radius);
   font-size: 12px;
-  line-height: 18px;
+  line-height: 20px;
   white-space: pre;
 }
 
@@ -1583,7 +1735,7 @@ button.gha-thread-path:hover {
 .gha-mergebox-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 8px;
   padding: 8px 10px;
 }
 
@@ -1643,7 +1795,7 @@ button.gha-thread-path:hover {
 }
 
 .gha-frame-animate .gha-frame-sidebar {
-  transition: width 160ms ease;
+  transition: width var(--gha-fast) var(--gha-ease);
 }
 
 .gha-frame-dragging .gha-frame-sidebar {
@@ -1696,7 +1848,7 @@ button.gha-thread-path:hover {
 
 .gha-sidebar-title {
   font-size: 13px;
-  font-weight: 650;
+  font-weight: var(--gha-weight-strong);
 }
 
 .gha-sidebar-tools {
@@ -1722,7 +1874,6 @@ button.gha-thread-path:hover {
   color: var(--gha-text);
 }
 
-
 .gha-sidebar-tools .gha-hub-search {
   flex: 1;
   min-width: 0;
@@ -1743,20 +1894,12 @@ button.gha-thread-path:hover {
   padding: 5px calc(var(--gha-gutter) - var(--gha-inset));
   border: 0;
   border-radius: var(--gha-radius);
-  transition:
-    background-color 140ms ease,
-    color 140ms ease;
   background: transparent;
   color: var(--gha-muted);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 13px;
   text-align: left;
   cursor: pointer;
-}
-
-.gha-sidebar-link:hover {
-  background: var(--gha-hover);
-  color: var(--gha-text);
 }
 
 .gha-sidebar-link-active {
@@ -1769,8 +1912,7 @@ button.gha-thread-path:hover {
 }
 
 /* The session on screen. */
-.gha-row-current,
-.gha-row-current:hover {
+.gha-row-current {
   background: var(--gha-layer-2);
 }
 
@@ -1790,7 +1932,7 @@ button.gha-thread-path:hover {
   border-radius: 50%;
   color: var(--v2-background-bg-base, #111);
   font-size: 10px;
-  font-weight: 700;
+  font-weight: var(--gha-weight-strong);
   line-height: 1;
 }
 
@@ -1817,8 +1959,8 @@ button.gha-thread-path:hover {
 .gha-state-working::after {
   width: 11px;
   height: 11px;
-  border: 2px solid color-mix(in srgb, var(--gha-success) 30%, transparent);
-  border-top-color: var(--gha-success);
+  border: 1.5px solid color-mix(in srgb, var(--gha-muted) 35%, transparent);
+  border-top-color: var(--gha-text);
   border-radius: 50%;
   animation: gha-spin 0.9s linear infinite;
 }
@@ -1832,14 +1974,14 @@ button.gha-thread-path:hover {
 }
 
 .gha-state-background::before {
-  border: 1.5px solid color-mix(in srgb, var(--gha-success) 45%, transparent);
+  border: 1.5px solid color-mix(in srgb, var(--gha-muted) 45%, transparent);
 }
 
 .gha-state-background::after {
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: var(--gha-success);
+  background: var(--gha-text);
   animation: gha-pulse 1.4s ease-in-out infinite;
 }
 
@@ -1897,13 +2039,20 @@ button.gha-thread-path:hover {
 /* The state in words, under the title, for every state but the two calm ones. */
 .gha-state-words {
   color: var(--gha-muted);
-  font-weight: 500;
 }
 
-.gha-state-words-working,
-.gha-state-words-background,
 .gha-state-words-unread {
   color: var(--gha-success);
+}
+
+/* What is running has no colour of its own; it moves instead. A bright band crosses the words, which stay still. */
+.gha-state-words-working,
+.gha-state-words-background {
+  background: linear-gradient(90deg, var(--gha-muted) 40%, var(--gha-text) 50%, var(--gha-muted) 60%) 100% 0 / 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: gha-shimmer 1.8s linear infinite;
 }
 
 .gha-state-words-approval {
@@ -1929,6 +2078,12 @@ button.gha-thread-path:hover {
   }
 }
 
+@keyframes gha-shimmer {
+  to {
+    background-position: 0 0;
+  }
+}
+
 @keyframes gha-pulse {
   50% {
     opacity: 0.35;
@@ -1949,7 +2104,14 @@ button.gha-thread-path:hover {
 
 @media (prefers-reduced-motion: reduce) {
   .gha-state-working::after {
-    border-color: var(--gha-success);
+    border-color: var(--gha-muted);
+    animation: none;
+  }
+
+  .gha-state-words-working,
+  .gha-state-words-background {
+    background: none;
+    color: var(--gha-muted);
     animation: none;
   }
 
@@ -1961,7 +2123,8 @@ button.gha-thread-path:hover {
   }
 }
 
-/* The pull request of a session's branch, in its state's colour, saying in words where it stands. It sits in the
+/* The pull request of a session's branch, saying in words where it stands. The chip is neutral: its icon has the
+   state's colour, and the checks have theirs, so a failing check isn't written on green. It sits in the
    line under the title, and gives way before the title does. */
 .gha-pull-chip {
   display: inline-flex;
@@ -1971,35 +2134,26 @@ button.gha-thread-path:hover {
   min-width: 0;
   max-width: 100%;
   height: 20px;
-  padding: 0 7px;
+  margin: 0 -5px;
+  padding: 0 5px;
   border: 0;
-  border-radius: 10px;
-  background: var(--gha-layer-2);
+  border-radius: 5px;
+  background: transparent;
   color: var(--gha-muted);
-  font-size: 11px;
-  font-weight: 500;
+  font-size: 12px;
   white-space: nowrap;
   cursor: pointer;
-  outline: none;
 }
 
-.gha-pull-chip:hover,
-.gha-pull-chip:focus-visible {
-  filter: brightness(1.25);
-}
-
-.gha-pull-open {
-  background: color-mix(in srgb, var(--gha-success) 13%, transparent);
+.gha-pull-open > :first-child {
   color: var(--gha-success);
 }
 
-.gha-pull-merged {
-  background: color-mix(in srgb, var(--gha-merged) 13%, transparent);
+.gha-pull-merged > :first-child {
   color: var(--gha-merged);
 }
 
-.gha-pull-closed {
-  background: color-mix(in srgb, var(--gha-danger) 13%, transparent);
+.gha-pull-closed > :first-child {
   color: var(--gha-danger);
 }
 
@@ -2033,7 +2187,7 @@ button.gha-thread-path:hover {
 }
 
 .gha-add-row-ticked {
-  background: color-mix(in srgb, var(--gha-accent) 10%, transparent);
+  background: var(--gha-layer-2);
 }
 
 .gha-add-check {
@@ -2041,7 +2195,7 @@ button.gha-thread-path:hover {
   width: 14px;
   height: 14px;
   margin: 0;
-  accent-color: var(--gha-accent);
+  accent-color: var(--gha-info);
   cursor: pointer;
 }
 
@@ -2080,7 +2234,7 @@ button.gha-thread-path:hover {
   border-radius: 10px;
   color: var(--v2-text-text-muted, #a0a0a0);
   font-size: 11px;
-  font-weight: 500;
+  font-weight: var(--gha-weight-strong);
   white-space: nowrap;
 }
 
@@ -2099,29 +2253,83 @@ button.gha-thread-path:hover {
   will-change: transform;
 }
 
-/* A page, a home view or a dialog's list arrives with a short fade and rise. */
+/* A page, a home view or a dialog's list fades in where it stands. It doesn't travel, so your eye keeps its place. */
 @keyframes gha-arrive {
   from {
     opacity: 0;
-    transform: translateY(6px);
   }
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  /* The filter's field, opened from the list's header, arrives like a page. */
   .gha-sidebar-filter,
   .gha-page > .gha-view,
   .gha-page > .gha-hub,
-  .gha-hub-body > *,
-  .gha-add-repo-list {
-    animation: gha-arrive 220ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  .gha-hub-body > :not(.gha-scroll),
+  .gha-hub-body > .gha-scroll > *,
+  .gha-add-repo-list > * {
+    animation: gha-arrive var(--gha-slow) ease-out;
+  }
+
+  .gha-row:is(:hover, :focus-visible, :has(:focus-visible)) .gha-name {
+    --gha-lead: var(--gha-slide-lead, 0px);
+    transition-delay: 400ms;
+  }
+
+  .gha-row:is(:hover, :focus-visible, :has(:focus-visible)) .gha-name > span {
+    transform: translateX(var(--gha-slide, 0px));
+    transition: transform var(--gha-slide-time, 0s) linear 400ms;
+  }
+}
+
+/* A list's edge fades only while there is more beyond it. A page whose toolbar sticks to the top keeps that edge. */
+@property --gha-fade-top {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --gha-fade-bottom {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes gha-fade-top {
+  to {
+    --gha-fade-top: 24px;
+  }
+}
+
+@keyframes gha-fade-bottom {
+  from {
+    --gha-fade-bottom: 24px;
+  }
+}
+
+@supports (animation-timeline: scroll(self)) {
+  .gha-scroll {
+    -webkit-mask-image: linear-gradient(transparent, #000 var(--gha-fade-top), #000 calc(100% - var(--gha-fade-bottom)), transparent);
+    mask-image: linear-gradient(transparent, #000 var(--gha-fade-top), #000 calc(100% - var(--gha-fade-bottom)), transparent);
+    animation:
+      gha-fade-top linear both,
+      gha-fade-bottom linear both;
+    animation-timeline: scroll(self), scroll(self);
+    animation-range:
+      0 24px,
+      calc(100% - 24px) 100%;
+  }
+
+  .gha-scroll:has(.gha-files-toolbar) {
+    animation-name: none, gha-fade-bottom;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .gha-collapse,
   .gha-folder-toggle > *,
-  .gha-avatar + .gha-avatar {
+  .gha-avatar + .gha-avatar,
+  .gha-name,
+  .gha-name > span {
     transition: none;
   }
 }
@@ -2130,19 +2338,12 @@ button.gha-thread-path:hover {
 .gha-chip-link {
   gap: 3px;
   color: var(--gha-muted);
+  margin: 0 -5px;
+  padding: 0 5px;
+  border-radius: 5px;
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   cursor: pointer;
-  transition:
-    background-color 140ms ease,
-    color 140ms ease;
-}
-
-.gha-chip-link:hover,
-.gha-chip-link:focus-visible {
-  background: color-mix(in srgb, var(--gha-accent) 16%, transparent);
-  color: var(--gha-text);
-  outline: none;
 }
 
 /* A pull request or an issue an agent offered in its reply, drawn in place of its code block: a button, as in the
@@ -2163,13 +2364,6 @@ button.gha-thread-path:hover {
   font-size: 13px;
   text-align: left;
   cursor: pointer;
-  transition:
-    background-color 120ms ease,
-    border-color 120ms ease;
-}
-
-.gha-chat-action:hover:not(:disabled) {
-  background: var(--gha-hover);
 }
 
 .gha-chat-action:disabled {
@@ -2189,10 +2383,212 @@ button.gha-thread-path:hover {
 
 .gha-chat-action-label {
   flex: none;
-  font-weight: 500;
+  font-weight: var(--gha-weight-strong);
 }
 
 .gha-chat-action-detail {
   min-width: 0;
   color: var(--gha-muted);
+}
+
+/* A button with words on it: flat, as tall as a search field, and one of four. Filled in the text's own colour is the
+   thing to do next; a soft tint is anything else you can do; no fill is the way out; red words undo or remove. */
+.gha-button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  max-width: 100%;
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 8px;
+  background-color: var(--gha-chip);
+  font-weight: var(--gha-weight-strong);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.gha-button > span:last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* An icon has air of its own on its left. */
+.gha-button:has(> :nth-child(2)) {
+  padding-left: 9px;
+}
+
+.gha-button[data-variant="contrast"] {
+  /* The washes are the page's colour here: the app's own don't show on a fill this strong. */
+  --gha-hover: color-mix(in srgb, var(--gha-bg) 14%, transparent);
+  --gha-press: color-mix(in srgb, var(--gha-bg) 26%, transparent);
+  background-color: var(--gha-text);
+  color: var(--gha-bg);
+}
+
+.gha-button[data-variant="ghost"] {
+  background-color: transparent;
+  color: var(--gha-muted);
+}
+
+.gha-button[data-variant="ghost"]:hover:not(:disabled) {
+  color: var(--gha-text);
+}
+
+.gha-button[data-variant="danger"] {
+  background-color: color-mix(in srgb, var(--gha-danger) 9%, transparent);
+  color: var(--gha-danger);
+}
+
+.gha-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Pointing, pressing, letting go, and the keyboard: one answer for everything you can click. It comes last, so a part
+   that has a fill of its own gets the same wash over that fill.
+
+   - Pointing lays a faint grey over the part, in 150 ms.
+   - Pressing deepens it at once, with no easing in: the part has to feel like it was touched.
+   - Letting go eases back in 150 ms.
+   - The keyboard gets a 2-px ring in the app's focus colour, and a click never does. */
+@property --gha-wash {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+
+.gha-row:not(.gha-row-static),
+.gha-tab,
+.gha-hub-tab,
+.gha-hub-chip,
+.gha-sidebar-link,
+.gha-folder-header:has(.gha-folder-open),
+.gha-folder-toggle,
+.gha-section-header:not(.gha-section-header-static),
+.gha-crumb-link,
+.gha-commit,
+.gha-file-header,
+.gha-chip-link,
+.gha-pull-chip,
+.gha-button,
+.gha-chat-action,
+button.gha-thread-path {
+  background-image: linear-gradient(var(--gha-wash), var(--gha-wash));
+  transition:
+    --gha-wash var(--gha-fast) var(--gha-ease),
+    color var(--gha-fast) var(--gha-ease),
+    transform var(--gha-fast) var(--gha-ease);
+  user-select: none;
+}
+
+.gha-row:not(.gha-row-static):hover,
+.gha-tab:hover,
+.gha-hub-tab:hover,
+.gha-hub-chip:hover,
+.gha-sidebar-link:hover,
+.gha-folder-header:has(.gha-folder-open):hover,
+.gha-crumb-link:hover,
+.gha-commit:hover,
+.gha-file-header:hover,
+.gha-chip-link:hover,
+.gha-pull-chip:hover,
+.gha-button:hover:not(:disabled),
+.gha-chat-action:hover:not(:disabled) {
+  --gha-wash: var(--gha-hover);
+}
+
+.gha-tab:hover,
+.gha-hub-tab:hover,
+.gha-hub-chip:hover,
+.gha-sidebar-link:hover,
+.gha-folder-header:has(.gha-folder-open):hover,
+.gha-section-header:not(.gha-section-header-static):hover,
+.gha-crumb-link:hover,
+.gha-commit:hover,
+.gha-chip-link:hover,
+button.gha-thread-path:hover {
+  color: var(--gha-text);
+}
+
+/* Pressing a button inside a row presses that button, not the row. */
+.gha-row:not(.gha-row-static):active:not(:has(:is(button, [role="button"]):active)),
+.gha-tab:active,
+.gha-hub-tab:active,
+.gha-hub-chip:active,
+.gha-sidebar-link:active,
+.gha-folder-header:has(> .gha-folder-open:active),
+.gha-folder-toggle:active,
+.gha-section-header:not(.gha-section-header-static):active,
+button.gha-thread-path:active,
+.gha-crumb-link:active,
+.gha-commit:active,
+.gha-file-header:active:not(:has(button:active)),
+.gha-chip-link:active,
+.gha-pull-chip:active,
+.gha-button:active:not(:disabled),
+.gha-chat-action:active:not(:disabled) {
+  --gha-wash: var(--gha-press);
+  transition-duration: 0s;
+}
+
+/* The ones that stand alone, off any list, also give a little under the press. */
+.gha-pull-chip:active,
+.gha-button:active:not(:disabled),
+.gha-chat-action:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.gha-row:focus-visible,
+.gha-tab:focus-visible,
+.gha-hub-tab:focus-visible,
+.gha-hub-chip:focus-visible,
+.gha-sidebar-link:focus-visible,
+.gha-folder-toggle:focus-visible,
+.gha-folder-open:focus-visible,
+.gha-section-header:focus-visible,
+.gha-crumb-link:focus-visible,
+.gha-commit:focus-visible,
+.gha-file-header:focus-visible,
+.gha-chip-link:focus-visible,
+.gha-pull-chip:focus-visible,
+.gha-link:focus-visible,
+.gha-diff-comment:focus-visible,
+.gha-button:focus-visible,
+.gha-chat-action:focus-visible,
+button.gha-thread-path:focus-visible {
+  outline: 2px solid var(--gha-focus);
+  /* Drawn inside, so a list or a row of tabs that scrolls doesn't cut it off. */
+  outline-offset: -2px;
+}
+
+.gha-folder-open:focus-visible,
+.gha-link:focus-visible,
+button.gha-thread-path:focus-visible {
+  border-radius: 4px;
+}
+
+.gha-button:focus-visible,
+.gha-chat-action:focus-visible,
+.gha-link:focus-visible {
+  outline-offset: 2px;
+}
+
+/* A field you type in shows the same ring however you got there. */
+.gha-search:focus-within,
+.gha-hub-search:focus-within,
+.gha-textarea:focus {
+  outline: 2px solid var(--gha-focus);
+  outline-offset: -1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gha-pull-chip:active,
+  .gha-button:active:not(:disabled),
+  .gha-chat-action:active:not(:disabled) {
+    transform: none;
+  }
 }

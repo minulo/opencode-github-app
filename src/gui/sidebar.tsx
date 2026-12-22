@@ -3,6 +3,7 @@ import { usePanel, usePlugin, type IconName, type PanelFrame } from "@opencode/p
 import { errorMessage } from "../rpc"
 import type { BranchPull, RepoEntry, SessionEntry } from "../shared/types"
 import { checkGlyph, checkLabel, relativeTime, repoName } from "../shared/format"
+import { Button } from "./button"
 import type { definition } from "./definition"
 import { addRepos, listRepo, newChat, newSession, pickNewSession } from "./actions"
 import {
@@ -17,6 +18,7 @@ import {
   type SessionNode,
   type SessionState,
 } from "./model"
+import { Name } from "./name"
 import { HOME, type Route } from "./nav"
 import { remember } from "./remember"
 import { SERVER, useState, type Ctx } from "./state"
@@ -120,7 +122,7 @@ export function StateGlyph(props: { state: SessionState; background?: Background
  * The pull request of a session's branch: its number, and in words where it stands. A merged, closed or draft pull
  * request says so; an open one says how its checks are doing, or "Open" when it has none.
  */
-function PullChip(props: { pull: BranchPull; onOpen: () => void }) {
+function PullChip(props: { pull: BranchPull; branch?: string; onOpen: () => void }) {
   const ctx = usePlugin<typeof definition>()
   const tone = () => (props.pull.state === "OPEN" ? (props.pull.isDraft ? "draft" : "open") : props.pull.state === "MERGED" ? "merged" : "closed")
   const icon = () => (tone() === "merged" ? ctx.icons.merged : tone() === "closed" ? ctx.icons.closed : tone() === "draft" ? ctx.icons.draft : ctx.icons.pull)
@@ -128,7 +130,7 @@ function PullChip(props: { pull: BranchPull; onOpen: () => void }) {
   const checked = () => (tone() === "open" || tone() === "draft") && props.pull.checks !== "none"
   const word = () => (tone() === "merged" ? "Merged" : tone() === "closed" ? "Closed" : tone() === "draft" ? "Draft" : checked() ? undefined : "Open")
   const title = () =>
-    `Pull request #${props.pull.number} is ${tone() === "draft" ? "a draft" : tone()}.${props.pull.checks === "none" ? "" : ` ${checkLabel(props.pull.checks)}.`}`
+    `Pull request #${props.pull.number} is ${tone() === "draft" ? "a draft" : tone()}.${props.pull.checks === "none" ? "" : ` ${checkLabel(props.pull.checks)}.`}${props.branch ? ` Branch ${props.branch}.` : ""}`
   const open = (event: Event) => {
     event.stopPropagation()
     props.onOpen()
@@ -210,7 +212,7 @@ export function SessionRow(props: { session: SessionNode; showRepo?: boolean }) 
   }
   return (
     <div
-      class={`gha-row gha-session-row${current() ? " gha-row-current" : ""}`}
+      class={`gha-row gha-session-row${current() ? " gha-row-current" : ""}${doing() === "unread" ? " gha-row-unread" : ""}`}
       role="button"
       tabIndex={0}
       aria-current={current() ? "true" : undefined}
@@ -219,28 +221,30 @@ export function SessionRow(props: { session: SessionNode; showRepo?: boolean }) 
     >
       <StateGlyph state={doing()} background={facts().background} />
       <div class="gha-row-main">
-        <div class="gha-row-title">{props.session.title}</div>
-        {/* One line, whatever the width: the branch's name gives way, and its full name shows on hover. */}
-        <div class="gha-row-meta gha-session-meta">
-          <Show when={stateWords(doing(), facts().background)}>
-            {(words) => <span class={`gha-state-words gha-state-words-${doing()}`}>{words()}</span>}
-          </Show>
-          <Show when={props.showRepo !== false && props.session.repo}>
-            <span>{repoName(props.session.repo!)}</span>
-          </Show>
-          <Show when={props.session.branch}>
-            <span class="gha-session-branch" title={`${props.session.branch}${props.session.worktree ? ", in a worktree of its own" : ""}`}>
-              <Show when={props.session.worktree}>
-                <ctx.ui.Icon name="outline-worktree" size="small" />
+        <Name>{props.session.title}</Name>
+        {/* One quiet line, whatever the width. A pull request stands for its branch, whose name is then in its tooltip; a
+            branch alone gives way in a narrow list, and shows in full on hover. */}
+        <Show when={stateWords(doing(), facts().background) || (props.showRepo !== false && props.session.repo) || props.session.branch || props.session.pull}>
+          <div class="gha-row-meta gha-session-meta">
+            <Show when={stateWords(doing(), facts().background)}>
+              {(words) => <span class={`gha-state-words gha-state-words-${doing()}`}>{words()}</span>}
+            </Show>
+            <Show when={props.showRepo !== false && props.session.repo}>
+              <span>{repoName(props.session.repo!)}</span>
+            </Show>
+            <Show when={props.session.pull} fallback={
+              <Show when={props.session.branch}>
+                <span class="gha-session-branch" title={`${props.session.branch}${props.session.worktree ? ", in a worktree of its own" : ""}`}>
+                  <span class="gha-ellipsis">{props.session.branch}</span>
+                </span>
               </Show>
-              <span class="gha-mono gha-ellipsis">{props.session.branch}</span>
-            </span>
-          </Show>
-          <span>{relativeTime(props.session.updatedAt)}</span>
-        </div>
-        <Show when={props.session.pull || chat() || started().length > 0}>
+            }>
+              {(pull) => <PullChip pull={pull()} branch={props.session.branch} onOpen={() => openPull(pull())} />}
+            </Show>
+          </div>
+        </Show>
+        <Show when={chat() || started().length > 0}>
           <div class="gha-row-meta gha-session-chips">
-            <Show when={props.session.pull}>{(pull) => <PullChip pull={pull()} onOpen={() => openPull(pull())} />}</Show>
             <Show when={chat()}>
               {(origin) => (
                 <button class="gha-chip gha-chip-link gha-chip-origin" title={`Started from the chat “${origin().title}”`} onClick={(event) => go(event, origin().id)}>
@@ -269,6 +273,7 @@ export function SessionRow(props: { session: SessionNode; showRepo?: boolean }) 
           </div>
         </Show>
       </div>
+      <span class="gha-session-time">{relativeTime(props.session.updatedAt)}</span>
       <div class="gha-row-actions" onClick={(event) => event.stopPropagation()}>
         <ctx.ui.Tooltip value="Archive">
           <ctx.ui.IconButton icon="archive" label="Archive" variant="ghost" size="small" onClick={() => void archiveSession(ctx, props.session)} />
@@ -436,9 +441,9 @@ function ArchivedList() {
         <div class="gha-error">
           <strong>Couldn't load archived sessions.</strong>
           <span>{error()}</span>
-          <ui.Button size="small" onClick={() => void load()}>
+          <Button onClick={() => void load()}>
             Try again
-          </ui.Button>
+          </Button>
         </div>
       </Show>
       <Show when={sessions()} fallback={<Show when={!error()}>{<div class="gha-empty gha-center"><ui.Loader size="large" /></div>}</Show>}>
@@ -452,7 +457,7 @@ function ArchivedList() {
                       <ui.Icon name="archive" size="small" />
                     </span>
                     <div class="gha-row-main">
-                      <div class="gha-row-title">{session.title}</div>
+                      <Name>{session.title}</Name>
                       <div class="gha-row-meta">
                         <span>{session.repo ? repoName(session.repo) : "Chat"}</span>
                         <Show when={session.branch}>
@@ -461,9 +466,9 @@ function ArchivedList() {
                         <span>{relativeTime(session.updatedAt)}</span>
                       </div>
                     </div>
-                    <ui.Button size="small" variant="ghost" icon="outline-undo" onClick={() => void restore(session)}>
+                    <Button variant="ghost" icon="outline-undo" onClick={() => void restore(session)}>
                       Restore
-                    </ui.Button>
+                    </Button>
                   </div>
                 )}
               </For>
@@ -639,9 +644,9 @@ export function Sidebar(props: { beside?: boolean }) {
             <div class="gha-error">
               <strong>Couldn't load your repositories.</strong>
               <span>{state.repositoriesError()}</span>
-              <ui.Button size="small" onClick={() => void state.loadRepositories(true)}>
+              <Button onClick={() => void state.loadRepositories(true)}>
                 Try again
-              </ui.Button>
+              </Button>
             </div>
           </Show>
           <Show when={tree().chats.length > 0 || !filter().trim()}>
@@ -779,21 +784,21 @@ function AddRepositoryDialog(props: { close: () => void }) {
       footer={
         <div class="gha-dialog-footer">
           <span class="gha-spacer" />
-          <ui.Button variant="ghost" onClick={props.close}>
+          <Button variant="ghost" onClick={props.close}>
             Close
-          </ui.Button>
-          <ui.Button variant="contrast" icon="check" disabled={!ticked().length || busy()} busy={busy()} onClick={() => void add()}>
+          </Button>
+          <Button variant="contrast" icon="check" disabled={!ticked().length || busy()} busy={busy()} onClick={() => void add()}>
             {label()}
-          </ui.Button>
+          </Button>
         </div>
       }
     >
       <div class="gha-add-repo">
         <Show when={ctx.desktop}>
           <div class="gha-add-folder">
-            <ui.Button icon="folder" disabled={busy()} onClick={() => void pick()}>
+            <Button icon="folder" disabled={busy()} onClick={() => void pick()}>
               Choose a folder…
-            </ui.Button>
+            </Button>
             <span class="gha-muted">A folder you choose is added at once.</span>
           </div>
         </Show>

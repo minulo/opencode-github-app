@@ -1,5 +1,6 @@
 import { createSignal, onCleanup, Show } from "solid-js"
 import type { MountedSession } from "@opencode/plugin/gui"
+import { inStep } from "./in-step"
 import { Shell } from "./shell"
 import { besideSessions, Sidebar, sidebarEdge, useFrame } from "./sidebar"
 
@@ -67,7 +68,7 @@ export function Frame(props: { session?: MountedSession }) {
   return (
     <div class={classes()}>
       <Show when={beside()}>
-        <aside class="gha-frame-sidebar" style={{ width: `${width()}px` }} aria-label="Sessions">
+        <aside class="gha-frame-sidebar" style={{ width: `${width()}px` }} aria-label="Sessions" onAnimationStart={inStep}>
           <Sidebar beside />
         </aside>
         <div

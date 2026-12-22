@@ -2,6 +2,7 @@ import { Match, Show, Switch } from "solid-js"
 import type { MountedSession } from "@opencode/plugin/gui"
 import { itemKey } from "../shared/types"
 import { Hub } from "./hub"
+import { inStep } from "./in-step"
 import { IssueView } from "./issue"
 import { NavBar } from "./navbar"
 import type { Route } from "./nav"
@@ -21,7 +22,7 @@ export function Shell(props: { session?: MountedSession }) {
     return value.page === page ? (value as Extract<Route, { page: Page }>) : undefined
   }
   return (
-    <div class="gha-shell">
+    <div class="gha-shell" onAnimationStart={inStep}>
       {/* Home stays mounted while another page shows, so its lists, its search and its place come back as they were. */}
       <div class={`gha-page${route().page === "home" ? "" : " gha-page-hidden"}`}>
         <Hub onOpen={(item) => (item.kind === "issue" ? state.openIssue(item) : state.openPull(item))} />

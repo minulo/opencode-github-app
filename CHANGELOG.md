@@ -1,5 +1,45 @@
 # Changelog
 
+## Unreleased
+
+### Calmer lists and type
+
+- **Your system's typeface**, as in the Copilot app: San Francisco on a Mac, Segoe UI on Windows. The panel used
+  OpenCode's Inter, which is drawn larger and wider at the same size. Weights are regular and medium.
+- **Facts are words, not boxes.** Checks, reviews, labels and counts have no filled chips around them. A label is a dot
+  of its colour and its name.
+- **A session takes two lines, not three**, and a chat with nothing to report takes one. Its time sits at the end of the
+  title. Its pull request stands for its branch, whose name shows when you point at it.
+- **More room** at the sides of a page and between its rows.
+- A repository's page no longer repeats the sessions that the list beside it shows, and its Open and Closed filter
+  shares a line with the search.
+
+### Buttons
+
+- **One flat button everywhere**, in the panel and its dialogs: the same height, corners and typeface. The thing to do
+  next is filled, anything else is a soft tint, and a way out has no fill. The gradients, edges and shadows are gone.
+- **New issue** sits at the end of the search, with Refresh, and no longer drops onto a line of its own in a narrow panel.
+- A pull request has one filled Review button. The bar under its files offers Review once you have comments to send.
+- "Go to its session" is now "Go to session".
+
+### Colour, type and touch, after the Copilot app's
+
+- **Everything you can click answers the same way.** Pointing lays a faint wash over it, pressing deepens the wash at
+  once, and letting go eases back. Nothing in the panel showed a press before. A 2-pixel ring marks where the keyboard
+  is; a click never leaves one.
+- **Colour only where it means something.** Working, a running shell, branch names, the chip that links a session and
+  the selected repository are neutral. Green is left for open, passed and done. Only a pull request's
+  icon and checks are in colour, so a failing check is no longer written on green.
+- **Colours you can read in every theme.** Green, red, amber, blue and purple keep your theme's hue and share one
+  lightness, for light and for dark. The dots of repository labels are toned to match.
+- **Two weights and one line height.** Text sits on a 20-pixel line. A row's title is regular, and stands out only for
+  something you haven't seen: a session that finished while you were away, or an unread notification.
+- **Long titles** fade at the edge, and slide to their end while you point at the row. A row's buttons no longer take
+  room from its title until you need them; on a touch screen they always show.
+- **Motion says what is happening.** The words for running work shimmer, marks that move keep in step, a list's edge
+  fades while there is more beyond it, and pages fade in without jumping. With "reduce motion" on, all of it is still.
+- **Merge** is the filled button only once nothing stands in its way.
+
 ## 0.4.0
 
 ### The session list's groups, as in the Copilot app

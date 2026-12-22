@@ -166,8 +166,8 @@ describe("the session list", () => {
     expect(glyph("Fix #3")).toBe("Finished while you were away")
     expect(glyph("Spike")).toBe("Failed")
     expect(glyph("What does the limiter do?")).toBe("Idle")
-    expect(row("Retry uploads")!.querySelector(".gha-pull-chip")!.getAttribute("title")).toBe("Pull request #7 is open. Checks failing.")
-    expect(row("Fix #3")!.querySelector(".gha-pull-chip")!.getAttribute("title")).toBe("Pull request #9 is merged. Checks passed.")
+    expect(row("Retry uploads")!.querySelector(".gha-pull-chip")!.getAttribute("title")).toBe("Pull request #7 is open. Checks failing. Branch retry-upload.")
+    expect(row("Fix #3")!.querySelector(".gha-pull-chip")!.getAttribute("title")).toBe("Pull request #9 is merged. Checks passed. Branch issue-3-uploads.")
     expect(row("Spike")!.querySelector(".gha-pull-chip")).toBeNull()
   })
 
@@ -338,17 +338,46 @@ describe("the session list", () => {
     expect(row("passed")!.querySelector(".gha-pull-chip .gha-pulse")).toBeNull()
   })
 
-  test("a row's pull request and links sit on a line of their own, which a row without them does not have", async () => {
+  test("only a session that finished while you were away has a title that stands out", async () => {
+    const { row } = mount()
+    await until(() => row("Fix #3"))
+
+    expect(row("Fix #3")!.classList.contains("gha-row-unread")).toBe(true)
+    expect(row("Retry uploads")!.classList.contains("gha-row-unread")).toBe(false)
+    expect(row("What does the limiter do?")!.classList.contains("gha-row-unread")).toBe(false)
+  })
+
+  test("a row has one quiet line under its title: its state, and its pull request or else its branch", async () => {
     const { row } = mount()
     await until(() => row("Retry uploads")?.querySelector(".gha-pull-chip"))
 
-    // State, branch and time stay together on the line under the title, however long the branch's name is.
     const line = row("Retry uploads")!.querySelector(".gha-session-meta")!
     expect(line.querySelector(".gha-state-words")?.textContent).toBe("Working")
-    expect(line.querySelector(".gha-session-branch")?.textContent).toBe("retry-upload")
-    expect(line.querySelector(".gha-pull-chip")).toBeNull()
-    expect(row("Retry uploads")!.querySelector(".gha-session-chips .gha-pull-chip")).not.toBeNull()
+    expect(line.querySelector(".gha-pull-chip")).not.toBeNull()
+    // The pull request stands for its branch, whose name is in its tooltip.
+    expect(line.querySelector(".gha-session-branch")).toBeNull()
+    expect(line.querySelector(".gha-pull-chip")!.getAttribute("title")).toContain("Branch retry-upload.")
+    expect(row("Spike")!.querySelector(".gha-session-branch")?.textContent).toBe("spike")
     expect(row("Spike")!.querySelector(".gha-session-chips")).toBeNull()
+    // The time is on the title's line, in every row.
+    expect(row("Retry uploads")!.querySelector(".gha-session-time")?.textContent).not.toBe("")
+  })
+
+  test("a chat with nothing to report is its title and its time, and no second line", async () => {
+    const { row } = mount()
+    const chat = await until(() => row("What does the limiter do?"))
+
+    expect(chat.querySelector(".gha-session-meta")).toBeNull()
+    expect(chat.querySelector(".gha-session-time")).not.toBeNull()
+  })
+
+  test("a repository's page leaves its sessions to the list when the list is beside it", async () => {
+    const { container, state } = mount({ frame: true, panel: panelFrame({ width: 290 }) })
+    await until(() => container.querySelector(".gha-frame-sidebar .gha-session-row"))
+    state().nav.go({ page: "repo", repo: "acme/app" })
+    await until(() => container.querySelector(".gha-filterbar"))
+
+    expect(container.querySelector(".gha-frame-page .gha-view .gha-session-row")).toBeNull()
   })
 
   test("a row opens its session", async () => {

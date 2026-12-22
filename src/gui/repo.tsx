@@ -3,11 +3,12 @@ import { usePlugin } from "@opencode/plugin/gui"
 import { errorMessage } from "../rpc"
 import type { RepoEntry } from "../shared/types"
 import { itemKey } from "../shared/types"
+import { Button } from "./button"
 import type { definition } from "./definition"
 import { newIssue, newSession } from "./actions"
 import type { ListView } from "./model"
 import type { RepoTab } from "./nav"
-import { SessionRow } from "./sidebar"
+import { besideSessions, SessionRow, useFrame } from "./sidebar"
 import { useState } from "./state"
 import { ItemRow } from "./work"
 import { bounce } from "./bounce"
@@ -22,6 +23,7 @@ export function RepoView(props: { repo: string; tab?: RepoTab; onTab: (tab: Repo
   const ctx = usePlugin<typeof definition>()
   const state = useState()
   const ui = ctx.ui
+  const frame = useFrame()
   const tab = () => props.tab ?? "pulls"
   const kind = () => (tab() === "pulls" ? ("pull" as const) : ("issue" as const))
   const [filter, setFilter] = createSignal<Filter>("open")
@@ -156,42 +158,45 @@ export function RepoView(props: { repo: string; tab?: RepoTab; onTab: (tab: Repo
           )}
         </For>
       </nav>
-      <div class="gha-hub-chips" role="tablist">
-        <For each={["open", "closed"] as const}>
-          {(value) => (
-            <button
-              class={`gha-hub-chip${filter() === value ? " gha-hub-chip-active" : ""}`}
-              role="tab"
-              aria-selected={filter() === value}
-              onClick={() => setFilter(value)}
-            >
-              {value === "open" ? "Open" : "Closed"}
-            </button>
-          )}
-        </For>
-      </div>
-      <div class="gha-hub-search">
-        <ui.Icon name="magnifying-glass" size="small" />
-        <input
-          class="gha-search-input"
-          type="search"
-          placeholder={`Search ${tab() === "pulls" ? "pull requests" : "issues"} in ${props.repo}, then press Enter`}
-          value={text()}
-          onInput={(event) => {
-            setText(event.currentTarget.value)
-            if (!event.currentTarget.value) setQuery("")
-          }}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") setQuery(text().trim())
-            if (event.key === "Escape") {
-              setText("")
-              setQuery("")
-            }
-          }}
-        />
+      <div class="gha-filterbar">
+        <div class="gha-hub-chips" role="tablist">
+          <For each={["open", "closed"] as const}>
+            {(value) => (
+              <button
+                class={`gha-hub-chip${filter() === value ? " gha-hub-chip-active" : ""}`}
+                role="tab"
+                aria-selected={filter() === value}
+                onClick={() => setFilter(value)}
+              >
+                {value === "open" ? "Open" : "Closed"}
+              </button>
+            )}
+          </For>
+        </div>
+        <div class="gha-hub-search">
+          <ui.Icon name="magnifying-glass" size="small" />
+          <input
+            class="gha-search-input"
+            type="search"
+            placeholder={`Search ${tab() === "pulls" ? "pull requests" : "issues"}, then press Enter`}
+            value={text()}
+            onInput={(event) => {
+              setText(event.currentTarget.value)
+              if (!event.currentTarget.value) setQuery("")
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") setQuery(text().trim())
+              if (event.key === "Escape") {
+                setText("")
+                setQuery("")
+              }
+            }}
+          />
+        </div>
       </div>
       <div class="gha-scroll" ref={bounce}>
-        <Show when={sessions().length > 0 && filter() === "open" && !query()}>
+        {/* Beside the page, the session list already shows them. */}
+        <Show when={!besideSessions(frame) && sessions().length > 0 && filter() === "open" && !query()}>
           <section class="gha-section">
             <div class="gha-section-header gha-section-header-static">
               <span class="gha-section-title">Sessions</span>
@@ -206,9 +211,9 @@ export function RepoView(props: { repo: string; tab?: RepoTab; onTab: (tab: Repo
           <div class="gha-error">
             <strong>Couldn't load {props.repo}.</strong>
             <span>{error()}</span>
-            <ui.Button size="small" onClick={() => void state.loadList(kind(), view(), true)}>
+            <Button onClick={() => void state.loadList(kind(), view(), true)}>
               Try again
-            </ui.Button>
+            </Button>
           </div>
         </Show>
         <Show

@@ -53,8 +53,8 @@ States, most urgent first. The sentence is the mark's name on hover and for scre
 | --- | --- | --- | --- |
 | approval | amber disc with `!`, a slow ripple | Needs your approval | Needs approval |
 | question | blue disc with `?`, a slow ripple | Asked you a question | Asked a question |
-| working | green arc, spinning | Working | Working |
-| background | green ring around a dot that pulses | Running 1 shell in the background | 1 shell running |
+| working | neutral arc, spinning | Working | Working |
+| background | neutral ring around a dot that pulses | Running 1 shell in the background | 1 shell running |
 | failed | red disc with `×` | Failed | Failed |
 | stopped | grey ring around a square | Stopped before it finished | Stopped |
 | unread | green disc with `✓` | Finished while you were away | Done |
@@ -67,12 +67,10 @@ States, most urgent first. The sentence is the mark's name on hover and for scre
 - `done` is a run that succeeded and that you have seen. A session with no recorded outcome stays `idle`.
 - Background work is named by kind: shells, subagents, and "tasks" for the rest (image, video and code mode jobs).
   One kind reads "2 shells running"; several read "3 tasks running" in the row and are spelled out in the sentence.
-- A row has up to three lines. The mark sits beside the title. Under the title, one line holds the state in words,
-  the branch and the time; it never wraps, and the branch's name is what gives way in a narrow list, with its full
-  name on hover. The chip moves from the row's right edge to a line of its own under that, with the links between
-  chats and sessions, where it has room for words: `#9 Merged`, `#4 Closed`, `#5 Draft`, `#7 ✗ Checks failing`,
-  `#8 ● Checks running` with the dot pulsing, `#3 ✓ Checks passed`, `#1 Open`. A row with no pull request and no
-  links has no third line, so rows are as tall as they were.
+- Changed on 2026-12-22, after the lists read as crowded: a row has a title with its time at the end, and one quiet
+  line under it with the state in words and the pull request (`#7 ✗ Checks failing`), without a filled chip. The pull
+  request stands for its branch, whose name is in its tooltip; a session without one shows its branch there. Links
+  between chats and sessions keep a line of their own. A chat with nothing to report is one line.
 - With "reduce motion" on, nothing moves: the arc is a full ring and the dots and ripples are still.
 - The agent tool that lists sessions names the new states it can see from the server: stopped and finished.
 
