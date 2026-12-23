@@ -1,0 +1,14 @@
+# The desktop panel's manifest. `npm run build` bundles src/gui/init.ts into init.js beside it.
+id = "github-app"
+name = "GitHub"
+version = "0.6.0"
+contract = "1.22"
+description = "Browse and review pull requests and issues, merge, and keep your sessions beside them."
+entry = "init.js"
+capabilities = ["server-rpc"]
+homepage = "https://github.com/minulo/opencode-github-app"
+license = "MIT"
+
+# Which groups of the session list are folded, and the choices the panel remembers.
+[[stores]]
+name = "prefs"

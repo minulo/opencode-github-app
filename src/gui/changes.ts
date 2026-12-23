@@ -1,4 +1,3 @@
-import type { ComposerPillRow, ComposerPillView } from "@opencode/plugin/gui"
 import type { BranchStatus } from "../shared/types"
 
 /** Files listed in the Changes pill's menu at most; the rest are counted in one row. */
