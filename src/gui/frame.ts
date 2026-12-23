@@ -10,12 +10,11 @@ import { prefs, setPrefs } from "./remember"
 import { repoPage } from "./repo"
 import { sessionList } from "./sessions"
 import { useState } from "./state"
-import type { Child } from "./parts"
+import { LIST_WIDTH, type Child } from "./parts"
 
 /** The narrowest and widest the session list goes beside the page, and how wide it starts, in points. */
 const NARROWEST = 200
 const WIDEST = 420
-const USUAL = 260
 /** Under this width there is no room for both: the list covers the page while it is open. */
 const ROOM = 420
 
@@ -57,7 +56,7 @@ export function panel(view: View, props: { placement: "side" | "narrow" | "dialo
       if (!opened) return shell()
       if (props.width < ROOM) return sessionList(true)
       const [dragged, setDragged] = local<number | undefined>("frame:width", undefined)
-      const width = within(dragged() ?? listWidth ?? USUAL)
+      const width = within(dragged() ?? listWidth ?? LIST_WIDTH)
       const list = ui.box({ key: "list", w: "full", h: "full", minH: 0 }, [sessionList(true)])
       const end = sidebar.side === "end"
       const resize = (size: number) => {

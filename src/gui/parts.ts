@@ -26,6 +26,8 @@ export const icons = {
 export const GUTTER = 16
 /** The session list beside a page has less room, and starts further out. */
 export const LIST_GUTTER = 12
+/** How wide the session list is until its edge is dragged. */
+export const LIST_WIDTH = 260
 
 /**
  * What a colour says. Colour is for meaning: open and passed, failed, waiting for you, asked or linked, merged.
@@ -53,7 +55,10 @@ export function meaning(value: Meaning): Color {
   }
 }
 
-/** Every size of text sits on a 20-point line, so a title, a branch and a time on one row share a baseline. */
+/**
+ * Text as the Copilot app sets it: 13 points in the regular weight, on a 20-point line whatever the size, so a title,
+ * a branch and a time on one row share a baseline. The medium weight is for what is new or names the page.
+ */
 export function text(content: string | number, props: UiTextProps = {}): UiNode {
   return ui.text(content, { size: 13, lineHeight: 20, color: "text-base", ...props })
 }
@@ -73,7 +78,8 @@ export function title(content: string, props: UiTextProps = {}): UiNode {
   return text(content, { noWrap: true, fadeOut: true, minW: 0, shrink: true, ...props })
 }
 
-export const icon = (value: IconName, color: Color = "icon-base", props: UiIconProps = {}) => ui.icon(value, { size: 16, color, ...props })
+/** An icon is as quiet as the words beside it, unless its colour says something. */
+export const icon = (value: IconName, color: Color = "icon-weak", props: UiIconProps = {}) => ui.icon(value, { size: 16, color, ...props })
 
 export const spacer = () => ui.spacer({ grow: 1 })
 
@@ -126,14 +132,12 @@ export type IconButtonProps = {
   busy?: boolean
   disabled?: boolean
   pressed?: boolean
-  /** Shows only while the row it is in is hovered or has the keyboard. */
-  reveal?: boolean
   onPress: () => void
 }
 
 /** A button that is an icon, named on hover and for screen readers. */
 export function iconButton(name: IconName, label: string, props: IconButtonProps): UiNode {
-  const node = props.busy
+  return props.busy
     ? ui.box({ key: props.key, w: 24, h: 24, center: true, shrink: false, role: "status", label }, [ui.loader({ size: 14 })])
     : ui.iconButton({
         key: props.key,
@@ -146,7 +150,6 @@ export function iconButton(name: IconName, label: string, props: IconButtonProps
         ...(props.pressed ? { pressed: true } : {}),
         onPress: () => props.onPress(),
       })
-  return props.reveal ? ui.box({ revealOnHover: true, shrink: false }, [node]) : node
 }
 
 export type Entry = { label: string; icon?: IconName; run: () => void } | "separator"
@@ -166,8 +169,8 @@ export async function openMenu(anchor: string, label: string, entries: readonly 
 }
 
 /** The button with three dots, which opens a menu. */
-export function menuButton(key: string, label: string, entries: () => readonly Entry[], reveal = false): UiNode {
-  const node = ui.iconButton({
+export function menuButton(key: string, label: string, entries: () => readonly Entry[]): UiNode {
+  return ui.iconButton({
     key,
     icon: "outline-dots",
     variant: "ghost",
@@ -177,7 +180,6 @@ export function menuButton(key: string, label: string, entries: () => readonly E
     menuTrigger: true,
     onPress: () => void openMenu(key, label, entries()),
   })
-  return reveal ? ui.box({ revealOnHover: true, shrink: false }, [node]) : node
 }
 
 /** A fact on a row's second line: words in the colour of what they say, with a line of help. No box around it. */
@@ -224,7 +226,7 @@ export function tabs<Id extends string>(
           onPress: () => onPick(entry.id),
         },
         [
-          text(entry.label, { noWrap: true, weight: "medium", color: on ? "text-strong" : "text-weak", hoverGroupColor: "text-strong" }),
+          text(entry.label, { noWrap: true, color: on ? "text-strong" : "text-weak", hoverGroupColor: "text-strong" }),
           entry.badge !== undefined &&
             entry.badge !== "" &&
             muted(entry.badge, {
@@ -262,7 +264,7 @@ export function chips<Id extends string>(key: string, value: Id, entries: Readon
           press: "surface-press",
           onPress: () => onPick(entry.id),
         },
-        [title(entry.label, { size: 12, weight: "medium", color: on ? "text-strong" : "text-weak" })],
+        [title(entry.label, { size: 12, color: on ? "text-strong" : "text-weak" })],
       )
     }),
   )
@@ -381,9 +383,20 @@ export type RowProps = {
   /** What can be done with it: shown over its end while it is hovered or has the keyboard, so nothing moves. */
   actions?: Child[]
   onPress?: () => void
+  /** Runs as the pointer comes over it, and with `false` as it leaves. */
+  onHover?: (entered: boolean) => void
   selected?: boolean
   help?: string
   gutter?: number
+}
+
+/**
+ * What can be done with a row, laid over its end while the row is pointed at or has the keyboard. It hides what it
+ * lies on, in the row's own colour, and takes no room while it is hidden.
+ */
+export function overlay(children: Child[], pin: UiBoxProps["pin"], look: { h: number; selected?: boolean; plain?: boolean }): UiNode {
+  const actions = ui.row({ h: look.h, px: 2, gap: 2, align: "center", radius: 6, ...(look.plain ? {} : { fill: "surface-hover" as const }) }, children)
+  return ui.box({ pin, revealOnHover: true, radius: 6, fill: "bg-base" }, [look.selected ? ui.box({ radius: 6, fill: "surface-selected" }, [actions]) : actions])
 }
 
 /** A row of a list: a mark, a title over a line of facts, and what can be done with it. */
@@ -404,6 +417,7 @@ export function row(props: RowProps): UiNode {
         label: props.label,
         ...(props.help ? { help: props.help } : {}),
         ...(props.selected ? { fill: "surface-selected" as const, selected: true } : {}),
+        ...(props.onHover ? { onHover: (event) => props.onHover!(!!event.entered) } : {}),
         ...(props.onPress
           ? { role: "button" as const, focusable: true, hover: "surface-hover" as const, press: "surface-press" as const, onPress: () => props.onPress!() }
           : { role: "listitem" as const }),
@@ -412,8 +426,7 @@ export function row(props: RowProps): UiNode {
         ui.box({ w: 16, h: 20, center: true, shrink: false }, [props.mark]),
         ui.col({ grow: 1, minW: 0, shrink: true }, props.main),
         ...(props.end ?? []),
-        props.actions &&
-          ui.row({ pin: { right: 6, top: 6 }, revealOnHover: true, gap: 2, px: 2, h: 28, align: "center", radius: 6, fill: "bg-base" }, props.actions),
+        props.actions && overlay(props.actions, { right: 6, top: 6 }, { h: 28, selected: !!props.selected }),
       ],
     ),
   ])

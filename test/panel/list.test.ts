@@ -248,6 +248,15 @@ describe("the session list", () => {
     expect(app.row("ses_chat").text.split("\n")).toHaveLength(2)
   })
 
+  test("a session on its repository's default branch doesn't name it", async () => {
+    const all = [...SESSIONS, entry("ses_main", { title: "On main", repo: "acme/app", branch: "main", updatedAt: 9 })]
+    const catalog = { ...repositories, repos: [repo("acme/app", { defaultBranch: "main" })] }
+    const app = await open("ses_chat", { all, answers: { repositories: () => catalog } })
+
+    await until(() => !app.row("ses_main").text.split("\n").includes("main"))
+    expect(app.row("ses_failed").has("spike")).toBe(true)
+  })
+
   test("a row opens its session, with the panel beside it", async () => {
     const app = await open("ses_work")
 
@@ -328,6 +337,48 @@ describe("the session list", () => {
     const again = await start({ kept: app.memory, answers: server() })
     await again.press("Expand acme/app")
     expect(again.panel().has("Retry uploads")).toBe(true)
+  })
+
+  test("a folded repository shows what its most urgent session is doing", async () => {
+    const app = await open()
+    const marks = () => app.list().within("folder:acme/app:header").nodes.filter((node) => node.props.role === "img").map((node) => node.props.label)
+    expect(marks()).toEqual([])
+
+    await app.press("Collapse acme/app")
+    expect(marks()).toEqual(["Working"])
+
+    app.change("ses_failed", { status: "waiting-permission" })
+    expect(marks()).toEqual(["Needs your approval"])
+  })
+
+  test("a repository without sessions is its header alone, with nothing to fold", async () => {
+    const listed = { ...SETTINGS, pinned: ["acme/docs"] }
+    const app = await open("ses_chat", { answers: { settings: () => listed } })
+    await until(() => app.list().buttons.includes("Open acme/docs"))
+
+    expect(app.list().within("folder:acme/docs:section").text.split("\n")).toEqual(["docs", "acme"])
+    expect(app.list().buttons).not.toContain("Collapse acme/docs")
+    expect(icons(app.list().within("folder:acme/docs:header"))[0]).toBe("folder")
+  })
+
+  test("a repository's name has the row to itself: its hidden buttons lie over the end, and its owner takes what is left", async () => {
+    const app = await open()
+    const header = app.list().within("folder:acme/app:header")
+    const at = (words: string) => header.nodes.find((node) => node.type === "text" && node.words === words)!.props
+
+    expect(at("acme")).toMatchObject({ w: 0, grow: 1 })
+    const hidden = header.nodes.filter((node) => node.props.revealOnHover)
+    expect(hidden).toHaveLength(1)
+    expect(hidden[0].props.pin).toEqual({ right: 0, top: 0 })
+  })
+
+  test("pointing at a title or a repository too long for the list shows all of it; a short one has no tooltip", async () => {
+    const long = "Retry the upload when the connection drops halfway"
+    const app = await open("ses_chat", { all: [...SESSIONS, entry("ses_long", { title: long, repo: "acme/app", branch: "retry", updatedAt: 9 })] })
+    const help = (id: string, title: string) => app.row(id).nodes.find((node) => node.words === title)!.props.help
+
+    expect(help("ses_long", long)).toBe(long)
+    expect(help("ses_work", "Retry uploads")).toBeUndefined()
   })
 
   test("a private repository keeps its lock, open or folded", async () => {
@@ -508,7 +559,8 @@ describe("the session list beside the page", () => {
   test("Chats shows with no chats yet", async () => {
     const app = await open("ses_work", { all: SESSIONS.filter((session) => session.repo) })
 
-    expect(app.list().has("No chats yet")).toBe(true)
+    expect(app.list().has("Chats")).toBe(true)
+    expect(app.list().buttons).toContain("New chat, in no repository")
   })
 
   test("Filter sessions opens a field, ready to type in, that filters the list; Escape clears it and puts it away", async () => {

@@ -19,10 +19,12 @@ import {
   iconButton,
   icons,
   LIST_GUTTER,
+  LIST_WIDTH,
   loading,
   meaning,
   menuButton,
   muted,
+  overlay,
   problem,
   row,
   scroll,
@@ -147,6 +149,14 @@ export async function archiveSession(session: Pick<SessionEntry, "id" | "title">
 }
 
 /**
+ * The whole of a name as its tooltip, when the list is likely too narrow to show it. OpenCode doesn't say whether a text
+ * was cut, so this goes by a letter's usual width, and `taken` is the room that the rest of the row takes.
+ */
+function whole(name: string, taken: number): { help?: string } {
+  return name.length * 6.4 > (prefs().listWidth ?? LIST_WIDTH) - taken ? { help: name } : {}
+}
+
+/**
  * A session: what its agent is doing, as a mark and in words, its title and branch, and its pull request. It opens
  * the session.
  */
@@ -172,13 +182,16 @@ export function sessionRow(place: string, session: SessionNode, options: { showR
       title(label, { size: 12, color: "text-weak", hoverGroupColor: "text-strong" }),
     ])
 
+  const inTree = place === "list"
+  // Most sessions without work of their own are on the default branch, so its name says nothing about this one.
+  const usual = !!session.repo && !!session.branch && state.repositories()?.repos.find((entry) => entry.repo === session.repo)?.defaultBranch === session.branch
   // One quiet line, whatever the width. A pull request stands for its branch, whose name is then in its tooltip.
   const line: Child[] = [
     stateWordsNode(doing, live.background),
     options.showRepo !== false && !!session.repo && fact(repoName(session.repo)),
     session.pull
       ? pullFact(`${key}:pull`, session.pull, session.branch, () => openPull(session.pull!))
-      : !!session.branch && title(session.branch, { size: 12, color: "text-weak", help: `${session.branch}${session.worktree ? ", in a worktree of its own" : ""}` }),
+      : !!session.branch && !usual && title(session.branch, { size: 12, color: "text-weak", help: `${session.branch}${session.worktree ? ", in a worktree of its own" : ""}` }),
   ].filter(Boolean)
 
   return row({
@@ -190,7 +203,7 @@ export function sessionRow(place: string, session: SessionNode, options: { showR
     onPress: () => state.openSession(session.id),
     main: [
       ui.row({ gap: 8, align: "center", w: "full" }, [
-        title(session.title, { grow: 1, ...(doing === "unread" ? { weight: "medium", color: "text-strong" } : {}) }),
+        title(session.title, { grow: 1, ...(inTree ? whole(session.title, 80) : {}), ...(doing === "unread" ? { weight: "medium", color: "text-strong" } : {}) }),
         muted(relativeTime(session.updatedAt), { noWrap: true, color: "text-weaker", tabular: true }),
       ]),
       line.length > 0 && facts(line, { wrap: false, clip: true }),
@@ -205,10 +218,8 @@ export function sessionRow(place: string, session: SessionNode, options: { showR
           ],
           { wrap: false, clip: true },
         ),
-      // It lies over the end of the last line, so the title and the time stay where they are as it comes and goes.
-      ui.box({ pin: { right: 0, bottom: 0 }, revealOnHover: true, radius: 6 }, [
-        iconButton("archive", "Archive", { key: `${key}:archive`, onPress: () => void archiveSession(session) }),
-      ]),
+      // It lies over the end of the last line, so nothing moves as it comes and goes. With one line it covers the time.
+      overlay([iconButton("archive", "Archive", { key: `${key}:archive`, onPress: () => void archiveSession(session) })], { right: -4, bottom: -2 }, { h: 24, selected: !!live.current }),
     ],
   })
 }
@@ -220,17 +231,35 @@ function useFolded(id: string): [boolean, () => void] {
   return [folded, () => setPrefs({ collapsed: folded ? collapsed.filter((entry) => entry !== id) : [...collapsed, id] })]
 }
 
+type GroupHeaderProps = {
+  key: string
+  name: string
+  icon: IconName
+  folded: boolean
+  /** Folds the group. A group with nothing in it has nothing to fold. */
+  onToggle?: () => void
+  label: Child[]
+  help?: string
+  onOpen?: () => void
+  selected?: boolean
+  /** What stays at its end. */
+  end?: Child
+  /** What can be done with it, shown over its end while it is pointed at or has the keyboard. */
+  actions?: Child[]
+}
+
 /** A group's header: its icon folds it, its name opens its page, and its actions show while it is pointed at. */
-function groupHeader(props: { key: string; name: string; icon: IconName; folded: boolean; onToggle: () => void; label: Child[]; onOpen?: () => void; selected?: boolean; actions: Child[] }): UiNode {
+function groupHeader(props: GroupHeaderProps): UiNode {
   const label = `${props.folded ? "Expand" : "Collapse"} ${props.name}`
-  return ui.box({ key: props.key, w: "full", px: 6, pt: 6, pb: 2, shrink: false }, [
+  const open = props.onOpen ?? props.onToggle
+  return ui.box({ key: props.key, w: "full", px: 6, pt: 2, shrink: false }, [
     ui.row(
       {
         key: `${props.key}:header`,
         w: "full",
-        h: 32,
+        h: 30,
         pl: LIST_GUTTER - 6 - 4,
-        pr: 4,
+        pr: LIST_GUTTER - 6,
         gap: 4,
         align: "center",
         radius: 6,
@@ -238,9 +267,20 @@ function groupHeader(props: { key: string; name: string; icon: IconName; folded:
         ...(props.selected ? { fill: "surface-selected" as const } : {}),
       },
       [
-        ui.box({ key: `${props.key}:fold`, w: 24, h: 24, center: true, radius: 6, shrink: false, role: "button", label, help: label, focusable: true, hover: "surface-hover", press: "surface-press", onPress: props.onToggle }, [
-          icon(props.icon, "icon-base"),
-        ]),
+        ui.box(
+          {
+            key: `${props.key}:fold`,
+            w: 24,
+            h: 24,
+            center: true,
+            radius: 6,
+            shrink: false,
+            ...(props.onToggle
+              ? { role: "button" as const, label, help: label, focusable: true, hover: "surface-hover" as const, press: "surface-press" as const, onPress: props.onToggle }
+              : { onPress: open }),
+          },
+          [icon(props.icon)],
+        ),
         ui.row(
           {
             key: `${props.key}:open`,
@@ -249,17 +289,34 @@ function groupHeader(props: { key: string; name: string; icon: IconName; folded:
             h: 28,
             gap: 6,
             align: "center",
-            ...(props.onOpen ? { role: "button" as const, label: `Open ${props.name}`, focusable: true, onPress: props.onOpen } : { onPress: props.onToggle }),
+            ...(props.help ? { help: props.help } : {}),
+            ...(props.onOpen ? { role: "button" as const, label: `Open ${props.name}`, focusable: true } : {}),
+            onPress: open,
           },
           props.label,
         ),
-        ...props.actions,
+        props.end,
+        // Over the end of the row, not beside it, so the name has the whole row while they are hidden.
+        !!props.actions?.length &&
+          overlay(props.actions, { right: 0, top: 0 }, { h: 30, selected: !!props.selected, plain: true }),
       ],
     ),
   ])
 }
 
-const nothing = (content: string) => ui.row({ pl: LIST_GUTTER + 24, py: 4 }, [muted(content, { color: "text-weaker" })])
+/** What a folded group's sessions are doing, most urgent first: what a session shows only while its row is there. */
+const FOLDED_STATES: readonly SessionState[] = ["approval", "question", "working", "background", "failed", "unread"]
+
+/** The mark of the most urgent session in a folded group, so that folding a repository away hides nothing that needs you. */
+function foldedMark(sessions: readonly SessionNode[]): Child {
+  const state = useState()
+  const doing = sessions.map((session) => ({ session, live: state.live(session.id) })).map(({ session, live }) => ({ state: sessionState(session, live), background: live.background }))
+  for (const kind of FOLDED_STATES) {
+    const found = doing.find((entry) => entry.state === kind)
+    if (found) return stateGlyph(kind, found.background)
+  }
+  return undefined
+}
 
 /**
  * A repository in the list, with its sessions under a header that folds them away. Its name opens the repository's
@@ -271,21 +328,28 @@ function folderSection(folder: Folder): UiNode {
   const repo = folder.repo
   const key = `folder:${repo}`
   const [folded, toggle] = useFolded(key)
+  const none = !folder.sessions.length
+  const [owner] = repo.split("/")
   const route = state.nav.route()
   const local = folder.entry?.local
-  return ui.col({ key: `${key}:section`, w: "full", shrink: false }, [
+  // A repository with no sessions is its header alone.
+  const shown = !folded && !none
+  return ui.col({ key: `${key}:section`, w: "full", pb: shown ? 6 : 0, shrink: false }, [
     groupHeader({
       key,
       name: repo,
       // A private repository keeps its lock; any other shows a folder, open while its sessions show.
-      icon: folder.entry?.isPrivate ? "lock" : folded ? "folder" : icons.folderOpen,
+      icon: folder.entry?.isPrivate ? "lock" : shown ? icons.folderOpen : "folder",
       folded,
-      onToggle: toggle,
+      ...(none ? {} : { onToggle: toggle }),
+      ...whole(repo, 52),
       onOpen: () => state.open({ page: "repo", repo }),
       selected: route.page === "repo" && route.repo === repo,
-      label: [text(repoName(repo), { weight: "medium", noWrap: true, fadeOut: true, minW: 0, shrink: true }), muted(repo.split("/")[0], { noWrap: true, color: "text-weaker" })],
+      // The name comes first: its owner has only the room that the name leaves.
+      label: [title(repoName(repo), { hoverGroupColor: "text-strong" }), muted(owner, { noWrap: true, fadeOut: true, w: 0, minW: 0, grow: 1, color: "text-weaker" })],
+      end: folded && foldedMark(folder.sessions),
       actions: [
-        iconButton("new-session", `New session in ${repoName(repo)}`, { key: `${key}:new`, reveal: true, onPress: () => newSession(repo) }),
+        iconButton("new-session", `New session in ${repoName(repo)}`, { key: `${key}:new`, onPress: () => newSession(repo) }),
         menuButton(
           `${key}:menu`,
           `Actions for ${repo}`,
@@ -295,28 +359,29 @@ function folderSection(folder: Folder): UiNode {
             { label: "Copy repository name", icon: "copy", run: () => System.CopyText(repo) },
             ...(local ? [{ label: "Copy checkout path", icon: "copy" as const, run: () => System.CopyText(local.directory) }] : []),
           ],
-          true,
         ),
       ],
     }),
-    ...(folded ? [] : folder.sessions.length ? folder.sessions.map((session) => sessionRow("list", session, { showRepo: false, gutter: LIST_GUTTER })) : [nothing("No sessions yet")]),
+    ...(shown ? folder.sessions.map((session) => sessionRow("list", session, { showRepo: false, gutter: LIST_GUTTER })) : []),
   ])
 }
 
 /** Chats: sessions in no repository, in a group like a repository's, whose + starts a new one. */
 function chatsSection(chats: SessionNode[]): UiNode {
   const [folded, toggle] = useFolded("chats")
-  return ui.col({ key: "chats:section", w: "full", shrink: false }, [
+  const none = !chats.length
+  const shown = !folded && !none
+  return ui.col({ key: "chats:section", w: "full", pt: 6, pb: shown ? 6 : 0, shrink: false }, [
     groupHeader({
       key: "chats",
       name: "Chats",
       icon: "comment",
       folded,
-      onToggle: toggle,
-      label: [text("Chats", { weight: "medium" })],
-      actions: [iconButton("plus", "New chat, in no repository", { key: "chats:new", onPress: () => void newChat() })],
+      ...(none ? {} : { onToggle: toggle }),
+      label: [text("Chats", { hoverGroupColor: "text-strong" })],
+      end: ui.box({ mr: -4, shrink: false }, [iconButton("plus", "New chat, in no repository", { key: "chats:new", onPress: () => void newChat() })]),
     }),
-    ...(folded ? [] : chats.length ? chats.map((session) => sessionRow("list", session, { gutter: LIST_GUTTER })) : [nothing("No chats yet")]),
+    ...(shown ? chats.map((session) => sessionRow("list", session, { gutter: LIST_GUTTER })) : []),
   ])
 }
 
@@ -431,7 +496,7 @@ export function sessionList(beside: boolean): UiNode {
         {
           key: `list:${view}`,
           w: "full",
-          h: 32,
+          h: 30,
           px: LIST_GUTTER - 6,
           gap: 8,
           align: "center",
@@ -445,7 +510,7 @@ export function sessionList(beside: boolean): UiNode {
           press: "surface-press",
           onPress: () => showList(view),
         },
-        [icon(mark), text(label, { grow: 1, weight: "medium" }), value > 0 && count(value, `${value} waiting for your review`)],
+        [icon(mark), text(label, { grow: 1 }), value > 0 && count(value, `${value} waiting for your review`)],
       ),
     ])
 

@@ -3,7 +3,7 @@ import type { AgentMergeJob, Item, ItemRef, Label, Person, SessionLink } from ".
 import { itemKey } from "../shared/types"
 import { AGENT_MERGE_LABELS, agentMergeTone, checkGlyph, checkLabel, relativeTime, repoName, reviewLabel } from "../shared/format"
 import { startSession } from "./actions"
-import { services } from "./kit"
+import { services, warm } from "./kit"
 import { count, diffStat, fact, facts, icon, iconButton, icons, label, meaning, menuButton, muted, row, title, type Child, type Entry, type Meaning } from "./parts"
 import { checkColor } from "./sessions"
 import { useState } from "./state"
@@ -89,6 +89,12 @@ export function itemRow(place: string, item: Item, options: { link?: SessionLink
     label: `${item.title} #${item.number}`,
     mark: itemMark(item),
     onPress: () => openItem(item),
+    // The page's own name for what it reads: see `itemPage`.
+    onHover: (entered) =>
+      warm(`${item.kind}:${itemKey(item)}:item`, entered, () => {
+        const ref = { repo: item.repo, number: item.number }
+        return item.kind === "pull" ? state.gh().pull(ref) : state.gh().issue(ref)
+      }),
     main: [
       title(item.title),
       facts([

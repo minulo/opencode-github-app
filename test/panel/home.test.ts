@@ -143,6 +143,24 @@ describe("the home page", () => {
     expect(app.called("search")).toEqual([{ query: "is:open is:issue assignee:@me" }])
   })
 
+  test("resting on a row reads its page, so it opens filled in; passing over a row reads nothing", async () => {
+    const app = await pulls(pull())
+    const hover = (entered: boolean) => (row(app).nodes.find((node) => node.props.onHover)!.props.onHover as (event: object) => void)({ entered })
+
+    hover(true)
+    hover(false)
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(app.called("pull")).toEqual([])
+
+    hover(true)
+    await until(() => app.called("pull").length)
+    expect(app.called("pull")).toEqual([{ repo: "canonical/rockcraft", number: 1289 }])
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    void app.press("docs: make tutorials architecture-agnostic #1289")
+    await until(() => app.trail().includes("Pull requests"))
+    expect(app.panel().nodes.some((node) => node.props.role === "status" && node.props.label === "Loading")).toBe(false)
+  })
+
   test("when the GitHub CLI isn't ready, the page says how to fix it instead of showing empty lists", async () => {
     const app = await home({ status: () => ({ ok: false, error: "gh: command not found" }) })
 

@@ -43,7 +43,8 @@ export function itemPage<T extends Item>(kind: "pull" | "issue", ref: ItemRef, t
 export function opening(at: string, ref: ItemRef, error: unknown, refresh: () => void): UiNode {
   const known = useState().titleOf(ref)
   return ui.col({ key: at, w: "full", grow: 1, minH: 0 }, [
-    known && ui.box({ px: GUTTER, pt: 4, w: "full" }, [heading(known, ref.number)]),
+    // The title is where the page will have it, beside the place for its mark, so it stays put when the page comes.
+    known && ui.row({ px: GUTTER, pt: 4, gap: 8, align: "start", w: "full" }, [ui.box({ w: 16, h: 24, shrink: false }, []), heading(known, ref.number)]),
     error ? problem(at, `Couldn't load ${itemKey(ref)}.`, errorMessage(error), refresh) : loading(),
   ])
 }

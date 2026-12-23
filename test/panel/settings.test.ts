@@ -68,6 +68,12 @@ describe("the settings page", () => {
     await app.shows("Signed in as @mona with gh 2.97.0 (/usr/bin/gh)", app.settings)
   })
 
+  test("says where to choose the panel's typeface", async () => {
+    const app = await mount()
+
+    expect(app.settings().has("type SF Pro in UI Font")).toBe(true)
+  })
+
   test("lists the tools agents have for the panel, and which of them ask first", async () => {
     const app = await mount()
     await app.shows("github_app_sessions", app.settings)

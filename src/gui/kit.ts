@@ -150,6 +150,36 @@ export function load<T>(key: string, at: string | undefined, read: () => Promise
   return known
 }
 
+/** How long the pointer rests on something before what it opens is read, in seconds: passing over a list reads nothing. */
+const REST = 0.2
+let pointed: string | undefined
+
+/**
+ * Reads what a page will show while the pointer rests on the row that opens it, so the page is there at once. The page
+ * still reads it again when it opens. `load` finds it under the same key.
+ */
+export function warm(key: string, entered: boolean, read: () => Promise<unknown>) {
+  if (!entered) {
+    if (pointed === key) pointed = undefined
+    return
+  }
+  pointed = key
+  task.delay(REST, () => {
+    if (pointed !== key || loads.has(key)) return
+    const entry: Loaded<unknown> = { loading: false }
+    loads.set(key, entry)
+    read().then(
+      (value) => {
+        // The page may have opened and read it by now.
+        if (entry.latest === undefined) entry.latest = value
+        changed()
+      },
+      // The page says so itself when it can't read it either.
+      () => undefined,
+    )
+  })
+}
+
 /** What is on screen in each place the panel draws in, so a view can tell when it comes on screen. */
 const surfaces = new Map<string, { shown: Set<string>; visit: number }>()
 let drawing: { id: string; before: ReadonlySet<string>; now: Set<string>; dark: boolean; arriving: boolean } | undefined

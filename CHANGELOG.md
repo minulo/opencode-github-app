@@ -13,9 +13,23 @@
 - **Opening a session moves nothing.** The list goes by when a session's agent last ran, so a session you only open keeps
   its place, and the list and pages stay scrolled where they were.
 
+### Closer to the Copilot app
+
+- **Repository names have the whole row.** The buttons that appear when you point at a repository no longer take room while they
+  are hidden, and the owner's name has only the room that the repository's leaves. Point at a name or a session's title
+  to read all of it.
+- **A repository without sessions is one line**, without "No sessions yet" under it.
+- **A folded repository still tells you** when a session in it needs you, is working, failed or finished.
+- **Lighter type**: lists, tabs and filters are in the regular weight. The medium weight is left for what is new and for
+  the name of the page. Icons are as quiet as the words beside them.
+- **A pull request or issue opens at once** when the pointer has rested on its row: the panel reads it meanwhile.
+- A session on its repository's default branch no longer names the branch, so it takes one line.
+- The settings page says how to get the Copilot app's typeface.
+
 ### What looks different
 
-- The app draws the panel now, so its text is in OpenCode's interface font, not your system's.
+- The app draws the panel now, so its text is in OpenCode's interface font, not your system's. For San Francisco on a
+  Mac, type SF Pro in Settings, under Appearance, UI Font.
 - Lists scroll as the app's own do, without the stretch at their ends, and a long title fades out without sliding.
 - Long lines of a diff go on below instead of scrolling sideways.
 
