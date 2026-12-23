@@ -3,10 +3,10 @@ import { mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest"
-import { countLines, localChanges, parseNumstat } from "../src/server/changes"
-import { changesPill } from "../src/gui/changes"
-import { parseChatAction } from "../src/gui/chat-action"
-import type { BranchStatus, LocalChanges } from "../src/shared/types"
+import { countLines, localChanges, parseNumstat } from "../../src/server/changes"
+import { changesPill } from "../../src/gui/changes"
+import { parseChatAction } from "../../src/gui/chat-action"
+import type { BranchStatus, LocalChanges } from "../../src/shared/types"
 
 describe("parseNumstat", () => {
   test("reads git's added and deleted line counts per file, with binary files as no lines", () => {

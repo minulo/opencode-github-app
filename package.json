@@ -40,7 +40,7 @@
     "dev": "node scripts/build-gui.mjs --watch",
     "check": "npm run lint:docs && npm run typecheck && npm test && npm run build",
     "build": "node scripts/build-gui.mjs",
-    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.gui.json",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.gui.json && tsc --noEmit -p tsconfig.panel-test.json",
     "test": "vitest run",
     "lint:docs": "markdownlint-cli2",
     "prepublishOnly": "npm run build"

@@ -1,3 +1,4 @@
+import { pathToFileURL } from "node:url"
 import { build, context } from "esbuild"
 
 /**
@@ -16,5 +17,8 @@ export const options = {
   logLevel: /** @type {const} */ ("info"),
 }
 
-if (process.argv.includes("--watch")) await (await context(options)).watch()
-else await build(options)
+// The tests import the options, to run the panel as it is shipped.
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
+  if (process.argv.includes("--watch")) await (await context(options)).watch()
+  else await build(options)
+}

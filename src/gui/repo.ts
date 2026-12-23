@@ -80,7 +80,7 @@ export function repoPage(repo: string, tab: RepoTab, onTab: (tab: RepoTab) => vo
           },
         }),
       ]),
-      entry?.description && muted(entry.description, { wrap: true }),
+      !!entry?.description && muted(entry.description, { wrap: true }),
       facts([
         entry?.local ? fact(`local${entry.local.branch ? ` · ${entry.local.branch}` : ""}`, "muted", { help: entry.local.directory }) : fact("not cloned"),
         entry?.isPrivate && fact("private"),
