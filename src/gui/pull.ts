@@ -1,4 +1,5 @@
 import ui from "@opencode/ui"
+import { spinning } from "./clock"
 import { errorMessage } from "../shared/errors"
 import type { Check, Conversation, DraftComment, ItemRef, PullAction, PullCommit, PullDetail, ReviewEvent } from "../shared/types"
 import { itemKey } from "../shared/types"
@@ -250,7 +251,9 @@ function conversationView(at: string, pull: PullDetail, conversation: Loaded<Con
       card(
         [
           ui.row({ gap: 6, align: "center", w: "full" }, [
-            icon(running ? icons.working : icons.agent, tone === "muted" ? "icon-weak" : meaning(tone), running ? { spin: true } : {}),
+            running
+              ? spinning(`${at}job`, icons.working, { size: 16, color: tone === "muted" ? "icon-weak" : meaning(tone) })
+              : icon(icons.agent, tone === "muted" ? "icon-weak" : meaning(tone)),
             text(`Agent Merge · ${AGENT_MERGE_LABELS[job.status]}`, { color: tone === "muted" ? "text-base" : meaning(tone) }),
             spacer(),
             muted(`updated ${relativeTime(job.updatedAt)}`),

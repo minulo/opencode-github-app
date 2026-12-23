@@ -2,6 +2,7 @@ import ui from "@opencode/ui"
 import { hub } from "./hub"
 import { issuePage } from "./issue"
 import { local, services, surface } from "./kit"
+import { arrival } from "./motion"
 import { navBar } from "./navbar"
 import type { PullTab, Route } from "./nav"
 import { place } from "./placement"
@@ -10,7 +11,7 @@ import { prefs, setPrefs } from "./remember"
 import { repoPage } from "./repo"
 import { sessionList } from "./sessions"
 import { useState } from "./state"
-import { LIST_WIDTH, type Child } from "./parts"
+import { LIST_WIDTH } from "./parts"
 
 /** The narrowest and widest the session list goes beside the page, and how wide it starts, in points. */
 const NARROWEST = 200
@@ -20,31 +21,35 @@ const ROOM = 420
 
 const within = (width: number) => Math.min(WIDEST, Math.max(NARROWEST, Math.round(width)))
 
-/** The page of a route other than home, under the bar with the trail to it. */
-function page(route: Exclude<Route, { page: "home" }>): Child[] {
+/** The page of a route. */
+function page(route: Route): UiNode {
   const { nav, popOut } = useState()
-  if (route.page === "repo") return [navBar(), repoPage(route.repo, route.tab ?? "pulls", (tab) => nav.go({ ...route, tab }))]
-  if (route.page === "pull")
-    return [
-      navBar(),
-      pullPage(
+  switch (route.page) {
+    case "home":
+      return hub()
+    case "repo":
+      return repoPage(route.repo, route.tab ?? "pulls", (tab) => nav.go({ ...route, tab }))
+    case "pull":
+      return pullPage(
         route,
         route.tab ?? "conversation",
         (tab) => nav.go({ ...route, tab }),
         () => popOut(route),
-      ),
-    ]
-  return [
-    navBar(),
-    // The address of a pull request written as an issue's: the page takes the issue's place in the history.
-    issuePage(route, { onPull: () => nav.replace({ page: "pull", repo: route.repo, number: route.number }), popOut: () => popOut(route) }),
-  ]
+      )
+    case "issue":
+      // The address of a pull request written as an issue's: the page takes the issue's place in the history.
+      return issuePage(route, { onPull: () => nav.replace({ page: "pull", repo: route.repo, number: route.number }), popOut: () => popOut(route) })
+  }
 }
 
-/** One view that goes from page to page, as a browser tab on github.com does. */
+/** One view that goes from page to page, as a browser tab on github.com does, under the bar with the trail to each. */
 function shell(): UiNode {
   const route = useState().nav.route()
-  return ui.col({ key: "page", w: "full", h: "full", minH: 0, grow: 1, minW: 0 }, [...(route.page === "home" ? [hub()] : page(route))])
+  const shown = ["page", route.page, route.page === "home" ? "" : route.repo, "number" in route ? route.number : ""].join(":")
+  return ui.col({ key: "page", w: "full", h: "full", minH: 0, grow: 1, minW: 0 }, [
+    route.page !== "home" && navBar(),
+    ui.col({ key: shown, w: "full", grow: 1, minH: 0, minW: 0, opacity: arrival("page", shown) }, [page(route)]),
+  ])
 }
 
 /**
@@ -60,11 +65,11 @@ export function panel(view: View, props: { placement: "side" | "narrow" | "dialo
   const opened = props.placement === "side" && sidebar.opened
   const from = [session, props.placement, Math.round(props.width), opened, sidebar.side, listWidth, collapsed.join()]
   return surface(view, `github:${props.placement}`, from, () => {
-    place(props.placement, opened)
-    if (!opened) return shell()
-    if (props.width < ROOM) return sessionList(true)
     const [dragged, setDragged] = local<number | undefined>("frame:width", undefined)
     const width = within(dragged() ?? listWidth ?? LIST_WIDTH)
+    place(props.placement, opened, opened ? (props.width < ROOM ? props.width : width) : props.width)
+    if (!opened) return shell()
+    if (props.width < ROOM) return sessionList(true)
     const list = ui.box({ key: "list", w: "full", h: "full", minH: 0 }, [sessionList(true)])
     const end = sidebar.side === "end"
     const resize = (size: number) => {

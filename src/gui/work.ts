@@ -1,4 +1,5 @@
 import ui from "@opencode/ui"
+import { spinning } from "./clock"
 import type { AgentMergeJob, Item, ItemRef, Label, Person, PullSummary, SessionLink } from "../shared/types"
 import { itemKey } from "../shared/types"
 import { AGENT_MERGE_LABELS, agentMergeTone, checkGlyph, checkLabel, relativeTime, repoName, reviewLabel } from "../shared/format"
@@ -163,7 +164,7 @@ export function jobRow(job: AgentMergeJob): UiNode {
   return row({
     key,
     label: `${job.title}. ${AGENT_MERGE_LABELS[job.status]}`,
-    mark: icon(busy ? icons.working : icons.agent, meaning(tone), busy ? { spin: true } : {}),
+    mark: busy ? spinning(key, icons.working, { size: 16, color: meaning(tone) }) : icon(icons.agent, meaning(tone)),
     onPress: () => state.openPull(job),
     main: [
       rowName(key, job.title, { covered: 28 }),

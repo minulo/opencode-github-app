@@ -213,6 +213,9 @@ function currentVisit() {
   return visit
 }
 
+/** Tells one session's time on screen from the next. */
+export const visits = () => currentVisit()
+
 /** Another session is on screen: OpenCode makes every view anew for it, so all of them are drawn again. */
 export function sessionChanged() {
   currentVisit()
@@ -278,6 +281,8 @@ export function part(key: string, draw: () => UiNode): UiNode | null {
 
 /** The part under way, for `touch` to draw again. */
 export const drawnPart = () => drawing?.part
+/** The part under way or, outside any, the place. */
+export const drawnPlace = () => drawing?.part ?? drawing?.id
 
 /** How often something has moved in each place. */
 const beats = new Map<string, number>()
@@ -290,6 +295,17 @@ export function touch(id: string | undefined) {
   const known = parts.get(id)
   if (known) known.beat++
   beat?.Fire()
+}
+
+/**
+ * Whether what is called `name` was not on screen at the last drawing of the place it is in, or was made anew since, as
+ * everything is when another session comes on screen.
+ */
+export function appears(name: string) {
+  if (!drawing) return true
+  const known = drawing.now.has(name) || (drawing.before.has(name) && !drawing.arriving)
+  drawing.now.add(name)
+  return !known
 }
 
 /** Runs `run` when the view named `key` comes on screen: it was not in the last drawing of the place it is in. */
