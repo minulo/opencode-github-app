@@ -51,7 +51,7 @@ export function sessionCard(session: SessionNode): UiNode {
   const chat = session.from ? state.sessions().find((entry) => entry.id === session.from) : undefined
   const started = state.sessions().filter((entry) => entry.from === session.id)
   return card(session.title, [
-    line(stateGlyph(doing, live.background), [words(stateLabel(doing, live.background), "text-base"), fact(`Updated ${relativeTime(session.updatedAt)}`)]),
+    line(stateGlyph(`card:${session.id}`, doing, live.background), [words(stateLabel(doing, live.background), "text-base"), fact(`Updated ${relativeTime(session.updatedAt)}`)]),
     !!session.repo && line(icon("folder"), [words(session.repo)]),
     !!session.branch && line(icon("branch"), [words(session.branch), session.worktree && fact("In a worktree")]),
     pull && line(itemMark({ kind: "pull", state: pull.state, isDraft: pull.isDraft }), [words(pull.title === session.title ? `#${pull.number}` : `#${pull.number} ${pull.title}`), words(pull.state === "MERGED" ? "Merged" : pull.state === "CLOSED" ? "Closed" : pull.isDraft ? "Draft" : "Open"), checks(pull.checks)]),

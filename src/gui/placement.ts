@@ -7,12 +7,20 @@ export type Placement = "side" | "narrow" | "dialog"
 
 let placement: Placement = "dialog"
 let beside = false
+let tight = false
+
+/** Up to this width, in points, a list says how checks went by their mark alone. */
+const TIGHT = 280
 
 /** Set at the start of each drawing, for the views in it. */
-export function place(where: Placement, listBeside: boolean) {
+export function place(where: Placement, listBeside: boolean, listWidth = Infinity) {
   placement = where
   beside = listBeside
+  tight = listWidth <= TIGHT
 }
+
+/** Whether the session list has little room, so its rows leave out what their marks and cards say. */
+export const tightList = () => tight
 
 /** Whether the session list is on screen beside the page, so the page doesn't show the sessions again. */
 export const besideSessions = () => beside

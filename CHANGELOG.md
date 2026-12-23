@@ -14,7 +14,16 @@
 - **Rows answer the pointer.** A repository's icon turns into an arrow that says which way it folds, changed lines and
   times make way for the buttons, faces spread, and names brighten. Folding a repository glides instead of jumping, arrows
   turn, buttons give a little under a press, and resolved conversations step back until you point at them.
-- With "reduce motion" on, names keep still and lists stop at their ends.
+- **Everything that moves goes by one clock.** Marks, the light over "Working" and the names that slide start and repeat
+  together, however far apart their sessions started, and a mark that comes later joins where the others are. Selected
+  names set out and return together at one speed: a shorter one waits at its end until the longest has arrived. A name
+  and its card come at the same moment as you point.
+- **What waits for you has a halo again**, which comes and goes around its mark. The mark itself no longer blinks.
+- **A repository stays highlighted** on the pages of its pull requests and issues, not only on its own.
+- **Pages fade in** as you go to them. Opening a session still changes nothing but the session.
+- **Links in a row answer the pointer** with a wash and a small press, as buttons do. A list as narrow as it starts out
+  shows checks as a mark alone, and has their words in the card.
+- With "reduce motion" on, names and marks keep still and lists stop at their ends.
 
 ## 0.6.0
 

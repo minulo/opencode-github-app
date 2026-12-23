@@ -62,8 +62,9 @@ test("a name that fits stays where it is", async () => {
 
 test("the name of the session on screen slides to its end and back by itself, with a rest at each side", async () => {
   vi.useFakeTimers({ toFake: ["Date"] })
-  const app = await open({ selected: true })
+  const app = await open({ selected: true, pause: 5 })
   lay(app, 3)
+  const from = Date.now()
   // The rests are short here; the clock says how long they were.
   const pass = async (check: () => boolean) => {
     for (let turn = 0; turn < 400 && !check(); turn++) {
@@ -73,7 +74,6 @@ test("the name of the session on screen slides to its end and back by itself, wi
     }
     expect(check()).toBe(true)
   }
-  const from = Date.now()
   await pass(() => slid(app) === 3)
   expect(Date.now() - from).toBeGreaterThanOrEqual(3000)
   const at = Date.now()

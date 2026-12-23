@@ -148,10 +148,10 @@ function makeEditor(initial: string) {
 }
 
 /** Tests don't wait for the panel's pauses: short ones are 50 times shorter. The minutes between refreshes stay. */
-function scheduler() {
+function scheduler(longest = 3) {
   const timers = new Set<NodeJS.Timeout>()
   const delay = (seconds: number, run: () => void) => {
-    const timer = setTimeout(() => (timers.delete(timer), run()), seconds > 3 ? seconds * 1000 : seconds * 20)
+    const timer = setTimeout(() => (timers.delete(timer), run()), seconds > longest ? seconds * 1000 : seconds * 20)
     timers.add(timer)
     return timer
   }
@@ -183,6 +183,8 @@ export type Options = {
   platform?: "macos" | "windows" | "linux"
   /** The background jobs the server says are running. */
   jobs?: Array<{ id: string; kind: string; sessionID: string; status: "running" }>
+  /** The longest pause that is shortened, in seconds: 3, unless a test has a longer one to see through. */
+  pause?: number
   /** What the panel kept the last time it ran. */
   kept?: Record<string, unknown>
 }
@@ -203,7 +205,7 @@ export const CHAT: Session = { id: "ses_2", directory: "/home/m", title: "What d
 export async function start(options: Options = {}) {
   const answers: Record<string, Handler> = { ...(fixtures as unknown as Record<string, Handler>), ...options.answers }
   const calls: Array<{ method: string; input: unknown }> = []
-  const { task, stop } = scheduler()
+  const { task, stop } = scheduler(options.pause)
   running.add(stop)
 
   const sessions = new Map((options.sessions ?? [SESSION]).map((session) => [session.id, session]))

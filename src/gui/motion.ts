@@ -1,4 +1,5 @@
-import { drawnPart, reduced, services, touch } from "./kit"
+import { beatAt, unwind } from "./clock"
+import { drawnPlace, reduced, services, touch, visits } from "./kit"
 import { remember, remembered } from "./remember"
 
 /**
@@ -10,7 +11,7 @@ import { remember, remembered } from "./remember"
 /** Moves something on by the time that passed, in milliseconds, and says how long until its next step: 0 for a frame. */
 type Step = (elapsed: number) => number
 
-const DONE = Infinity
+export const DONE = Infinity
 const steps = new Map<string, Step>()
 let running = false
 let waiting: TaskHandle | undefined
@@ -19,7 +20,10 @@ let waiting: TaskHandle | undefined
 export function still() {
   steps.clear()
   names.clear()
+  pass = undefined
+  unwind()
   fades.clear()
+  arrivals.clear()
   partOf.clear()
   lists.clear()
   running = false
@@ -30,7 +34,10 @@ export function still() {
   free.clear()
 }
 
-function move(key: string, step: Step) {
+/** Whether something under this name moves by the frame now. */
+export const moving = (key: string) => steps.has(key)
+
+export function move(key: string, step: Step) {
   steps.set(key, step)
   if (waiting) task.cancel(waiting)
   waiting = undefined
@@ -71,8 +78,8 @@ let pointed: { key: string; at: number } | undefined
 let resting: string | undefined
 /** The row pressed last: whoever pressed it has seen it, so it shows no card until another row was pointed at. */
 let pressed: string | undefined
-/** How long the pointer rests on a row before its card shows, in seconds. */
-const CARD_REST = 0.55
+/** How long the pointer rests on a row before its name slides and its card shows, in milliseconds: both at once. */
+const REST = 400
 
 /** Hears the pointer come over a row and leave it. */
 export function point(key: string, entered: boolean) {
@@ -81,7 +88,7 @@ export function point(key: string, entered: boolean) {
     pointed = { key, at }
     if (pressed !== key) pressed = undefined
     touch(partOf.get(key))
-    task.delay(CARD_REST, () => {
+    task.delay(REST / 1000, () => {
       if (pointed?.key !== key || pointed.at !== at || pressed === key) return
       resting = key
       touch(partOf.get(key))
@@ -106,7 +113,7 @@ const partOf = new Map<string, string>()
 
 /** Whether a row is pointed at, and whether the pointer has rested on it long enough for its card. */
 export function pointing(key: string) {
-  const part = drawnPart()
+  const part = drawnPlace()
   if (part) partOf.set(key, part)
   return { over: pointed?.key === key, rested: resting === key }
 }
@@ -138,10 +145,10 @@ export function fade(key: string, on: boolean): number {
   const known = fades.get(key)
   if (!known || reduced()) {
     // What is only now on the screen is there at once.
-    fades.set(key, { value: on ? 1 : 0, on, part: drawnPart(), drawn: now, asked: 0 })
+    fades.set(key, { value: on ? 1 : 0, on, part: drawnPlace(), drawn: now, asked: 0 })
     return on ? 1 : 0
   }
-  known.part = drawnPart()
+  known.part = drawnPlace()
   known.drawn = now
   if (known.on !== on) {
     known.on = on
@@ -161,14 +168,41 @@ export function fade(key: string, on: boolean): number {
   return 1 - (1 - known.value) ** 2
 }
 
+/** How long a page takes to come, in milliseconds. */
+const ARRIVE_MS = 200
+const FIRST = 0.05
+const arrivals = new Map<string, { shown: string; visit: number; value: number }>()
+
+/**
+ * How far what is `shown` in a place has come, from 0 to 1: a page you go to fades in where it stands. One that
+ * another session brings along, or that was there, is there at once.
+ */
+export function arrival(place: string, shown: string): number {
+  const id = `${drawnPlace()}|${place}`
+  const known = arrivals.get(id)
+  const visit = visits()
+  if (known?.shown === shown && known.visit === visit) return 1 - (1 - known.value) ** 2
+  const comes = !!known && known.visit === visit && !reduced()
+  // It is there from its first frame on, if only just.
+  const now = { shown, visit, value: comes ? FIRST : 1 }
+  arrivals.set(id, now)
+  if (comes) {
+    const part = drawnPlace()
+    move(`arrival:${id}`, (elapsed) => {
+      now.value = Math.min(1, now.value + elapsed / ARRIVE_MS)
+      touch(part)
+      return now.value < 1 && arrivals.get(id) === now ? 0 : DONE
+    })
+  }
+  return now.value
+}
+
 // Names that slide.
 
-/** How fast a long name slides, in points a second: the same for every name, so a longer one takes longer. */
+/** How fast a long name slides, in points a second: the same for every name, so all of them can be read. */
 const SPEED = 60
-/** How long a name waits before it slides: nothing moves while the pointer only passes over a list. */
-const SLIDE_REST = 400
-/** The name of what is selected slides by itself, and rests this long at its start and its end. */
-const SELECTED_REST = 3000
+/** The names of what is selected slide by themselves, and rest this long at their start and their end. */
+const PASS_REST = 3000
 /** How quickly a name goes back once it is let go of: the time constant, in milliseconds. */
 const BACK_MS = 45
 
@@ -181,14 +215,22 @@ type Name = {
   past: number
   over: boolean
   selected: boolean
-  back: boolean
-  /** When it moves on. */
+  /** It takes part in the pass under way. One that comes during a pass waits for the next. */
+  joined: boolean
+  /** When it follows the pointer that rests on it. */
   after: number
   drawn: number
   asked: number
 }
 const names = new Map<string, Name>()
 let showings = 0
+
+/**
+ * The names of what is selected slide as one: they set out together, rest at their ends until the longest has arrived
+ * and has been read, and go back together. `at` is when the rest under way ends.
+ */
+type Pass = { way: "start" | "out" | "end" | "back"; at: number }
+let pass: Pass | undefined
 
 /**
  * How far a name has slid, for the drawing under way. `measured` takes how far it reaches past its room, which only
@@ -201,22 +243,15 @@ export function slide(key: string, over: boolean, selected: boolean) {
     names.delete(key)
     return { id: 0, x: 0, live: false, measured: () => undefined }
   }
-  if (!name) names.set(key, (name = { id: ++showings, x: 0, past: 0, over: false, selected: false, back: false, after: 0, drawn: now, asked: 0 }))
+  if (!name) names.set(key, (name = { id: ++showings, x: 0, past: 0, over: false, selected: false, joined: false, after: 0, drawn: now, asked: 0 }))
   const known = name
-  const part = drawnPart()
-  if (part) known.part = part
+  known.part = drawnPlace()
   known.drawn = now
-  if (known.over !== over || known.selected !== selected) {
-    if (over && !known.over) known.after = now + SLIDE_REST
-    else if (selected) known.after = now + (known.x > 0 ? 0 : SELECTED_REST)
-    known.back = !over && known.x > 0
-    known.over = over
-    known.selected = selected
-    move(`name:${key}`, (elapsed) => slideOn(key, known, elapsed))
-  } else if (!steps.has(`name:${key}`) && known.past >= 0.5 && (over ? known.x < known.past : selected || known.x > 0)) {
-    // It was off the screen, and is back.
-    move(`name:${key}`, (elapsed) => slideOn(key, known, elapsed))
-  }
+  if (over && !known.over) known.after = now + REST
+  const altered = known.over !== over || known.selected !== selected
+  known.over = over
+  known.selected = selected
+  if (altered || !steps.has("names")) move("names", slideAll)
   return {
     id: known.id,
     x: known.x,
@@ -228,39 +263,58 @@ export function slide(key: string, over: boolean, selected: boolean) {
         known.x = past
         touch(known.part)
       }
-      move(`name:${key}`, (elapsed) => slideOn(key, known, elapsed))
+      move("names", slideAll)
     },
   }
 }
 
-function slideOn(key: string, name: Name, elapsed: number): number {
+/** Moves every name on, and says how long until one has to move again. */
+function slideAll(elapsed: number): number {
   const now = Date.now()
-  // A name that was moved and not drawn since is no longer on the screen. Drawing it again sets it going again.
-  if (name.asked > name.drawn && now - name.asked > 500) {
-    names.delete(key)
-    return DONE
+  for (const [key, name] of names) {
+    // A name that was moved and not drawn since is no longer on the screen. Drawing it again sets it going again.
+    const gone = name.asked > name.drawn && now - name.asked > 500
+    if (gone || (!name.over && !name.selected && name.x === 0)) names.delete(key)
   }
-  const held = name.over || name.selected
-  if (!held && name.x === 0) {
-    names.delete(key)
-    return DONE
-  }
-  if (name.past < 0.5 && name.x === 0) return DONE
-  const before = name.x
-  if (!held) name.x = name.x < 0.5 ? 0 : name.x * Math.exp(-elapsed / BACK_MS)
-  else if (now < name.after) return name.after - now
-  else if (name.back) name.x = Math.max(0, name.x - (SPEED * elapsed) / 1000)
-  else name.x = Math.min(name.past, name.x + (SPEED * elapsed) / 1000)
-  if (name.x !== before) {
+  const long = [...names.values()].filter((name) => name.past >= 0.5 || name.x > 0)
+  const pointed = long.filter((name) => name.over && now >= name.after)
+  const own = long.filter((name) => name.selected)
+  let next = passOn(own, pointed, now)
+  const by = (SPEED * elapsed) / 1000
+  for (const name of long) {
+    const before = name.x
+    if (name.over && now < name.after && !name.joined) next = Math.min(next, name.after - now)
+    else if (pointed.includes(name) || (name.selected && name.joined && pass && (pass.way === "out" || pass.way === "end"))) name.x = Math.min(name.past, name.x + by)
+    else if (name.selected) name.x = Math.max(0, name.x - by)
+    else name.x = name.x < 0.5 ? 0 : name.x * Math.exp(-elapsed / BACK_MS)
+    if (name.x === before) continue
+    next = 0
     if (name.asked <= name.drawn) name.asked = now
     touch(name.part)
-    return 0
   }
-  // It is at an end: pointed at, it stays there to be read; selected, it goes back after a rest.
-  if (name.over) return DONE
-  name.back = name.x > 0
-  name.after = now + SELECTED_REST
-  return SELECTED_REST
+  return next
+}
+
+/** Takes the pass on: from a rest once it is over, and into one once all names have come to it. */
+function passOn(own: readonly Name[], pointed: readonly Name[], now: number): number {
+  if (!own.length) {
+    pass = undefined
+    return DONE
+  }
+  // They set out as a beat begins, like everything else that repeats.
+  pass ??= { way: "start", at: beatAt(now + PASS_REST) }
+  // One that is pointed at takes the others along when they are at rest, so that they still go as one.
+  const led = pass.way === "start" && pointed.some((name) => name.x < name.past)
+  if (pass.way === "start" && (led || now >= pass.at)) {
+    pass = { way: "out", at: 0 }
+    for (const name of own) name.joined = true
+  } else if (pass.way === "out" && own.every((name) => !name.joined || name.x >= name.past)) pass = { way: "end", at: now + PASS_REST }
+  else if (pass.way === "end" && now >= pass.at) pass = { way: "back", at: 0 }
+  else if (pass.way === "back" && own.every((name) => name.x === 0 || name.over)) {
+    pass = { way: "start", at: beatAt(now + PASS_REST) }
+    for (const name of own) name.joined = false
+  }
+  return pass.at ? Math.max(1, pass.at - now) : 0
 }
 
 // Lists that give.

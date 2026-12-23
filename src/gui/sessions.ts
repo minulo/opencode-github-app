@@ -6,6 +6,7 @@ import { listRepo, newChat, newSession, pickNewSession } from "./actions"
 import { addRepository } from "./add-repository"
 import { repoCard, sessionCard } from "./cards"
 import { focusField, load, local, mounted, onDark, services } from "./kit"
+import { breathing, shimmering, spinning } from "./clock"
 import { fade, point, pointAside, pointing, press } from "./motion"
 import { sessionState, sessionTree, stateLabel, stateWords, type Background, type Folder, type SessionNode, type SessionState } from "./model"
 import { HOME, type Route } from "./nav"
@@ -40,6 +41,7 @@ import {
   type Child,
   type Meaning,
 } from "./parts"
+import { tightList } from "./placement"
 import { prefs, remember, setPrefs } from "./remember"
 import { useState } from "./state"
 
@@ -52,22 +54,27 @@ const STATE_MARKS: Partial<Record<SessionState, { mark: string; fill: Color }>> 
 
 /**
  * What a session's agent is doing, as a mark the eye finds in a list, named for screen readers. Each
- * state has a shape of its own, and only what is happening now or waiting for you moves.
+ * state has a shape of its own, and only what is happening now or waiting for you moves. `key` is the place it is in:
+ * what moves goes by the panel's one clock.
  */
-export function stateGlyph(state: SessionState, background?: Background): UiNode {
+export function stateGlyph(key: string, state: SessionState, background?: Background): UiNode {
   const label = stateLabel(state, background)
   const named = (props: UiBoxProps, children: Child[] = []) => ui.box({ w: 14, h: 14, center: true, shrink: false, radius: 7, role: "img", label, ...props }, children)
   const mark = STATE_MARKS[state]
   if (mark)
-    return named({ fill: mark.fill, ...(state === "failed" ? {} : { loop: "blink:2:0.75" }) }, [
+    return named({}, [
+      // What waits for you has a halo that comes and goes, the only mark that asks for attention.
+      state !== "failed" &&
+        ui.box({ pin: { left: -4, top: -4 }, w: 22, h: 22, ...breathing(`${key}:${state}`, 0) }, [ui.box({ w: 22, h: 22, radius: 11, fill: mark.fill, opacity: 0.4 })]),
+      ui.box({ pin: { left: 0, top: 0 }, w: 14, h: 14, radius: 7, fill: mark.fill }),
       ui.text(mark.mark, { size: 10, lineHeight: 14, weight: "bold", color: onDark() ? "#1B1B1B" : "#FFFFFF" }),
     ])
   switch (state) {
     case "working":
-      return named({}, [ui.icon(icons.working, { size: 14, color: "text-base", spin: true })])
+      return named({}, [spinning(`${key}:working`, icons.working, { size: 14, color: "text-base" })])
     case "background":
       return named({}, [
-        ui.box({ w: 11, h: 11, radius: 6, center: true, border: "icon-weaker", borderWidth: 1.5 }, [ui.box({ w: 5, h: 5, radius: 3, fill: "text-base", loop: "blink:1.4:0.35" })]),
+        ui.box({ w: 11, h: 11, radius: 6, center: true, border: "icon-weaker", borderWidth: 1.5 }, [ui.box({ w: 5, h: 5, radius: 3, fill: "text-base", ...breathing(`${key}:background`, 0.35) })]),
       ])
     case "stopped":
       return named({}, [ui.box({ w: 11, h: 11, radius: 6, center: true, border: "icon-weaker", borderWidth: 1.5 }, [ui.box({ w: 4, h: 4, radius: 1, fill: "icon-weak" })])])
@@ -83,12 +90,33 @@ export function stateGlyph(state: SessionState, background?: Background): UiNode
 const WORDS_MEANING: Partial<Record<SessionState, Meaning>> = { approval: "warning", question: "info", failed: "danger", unread: "success" }
 
 /** A state in words. What is running has no colour of its own; it moves instead. */
-function stateWordsNode(state: SessionState, background?: Background): Child {
+function stateWordsNode(key: string, state: SessionState, background?: Background): Child {
   const words = stateWords(state, background)
   if (!words) return undefined
-  if (state === "working" || state === "background") return ui.shimmer(words, { size: 12, lineHeight: 20, color: quiet(), noWrap: true })
+  if (state === "working" || state === "background") return shimmering(`${key}:words`, words, quiet(), "text-base")
   return fact(words, WORDS_MEANING[state] ?? "muted")
 }
+
+/** Something in a row's line that opens what it names. It answers the pointer as a button does, and lines up as words do. */
+const CHIP = {
+  gap: 4,
+  px: 4,
+  ml: -4,
+  mr: -4,
+  radius: 4,
+  align: "center",
+  role: "button",
+  focusable: true,
+  hoverGroup: true,
+  shrink: true,
+  minW: 0,
+  hover: "surface-hover",
+  press: "surface-press",
+  pressScale: 0.97,
+} as const satisfies UiBoxProps
+
+/** A line of facts that is cut at its end, with room at its start for the wash under a chip. */
+const LINE: UiBoxProps = { wrap: false, clip: true, ml: -4, pl: 4 }
 
 type PullTone = "open" | "draft" | "merged" | "closed"
 
@@ -111,13 +139,13 @@ function pullFact(key: string, pull: BranchPull, branch: string | undefined, onO
   const word = look[tone].word ?? (checked ? undefined : "Open")
   const color = checkColor(pull.checks)
   const help = `Pull request #${pull.number} is ${tone === "draft" ? "a draft" : tone}.${pull.checks === "none" ? "" : ` ${checkLabel(pull.checks)}.`}${branch ? ` Branch ${branch}.` : ""}`
-  return ui.row({ key, gap: 4, align: "center", role: "button", label: help, focusable: true, hoverGroup: true, shrink: true, minW: 0, onPress: onOpen }, [
+  return ui.row({ key, ...CHIP, label: help, onPress: onOpen }, [
     icon(look[tone].icon, meaning(look[tone].meaning), { size: 14 }),
     muted(`#${pull.number}`, { noWrap: true, tabular: true, hoverGroupColor: "text-strong" }),
     !!word && muted(word, { noWrap: true, hoverGroupColor: "text-strong" }),
     // Checks that are still running are the one thing here that moves.
-    checked && ui.box({ shrink: false, ...(pull.checks === "pending" ? { loop: "blink:1.4:0.35" } : {}) }, [muted(checkGlyph(pull.checks), { color, noWrap: true })]),
-    checked && tone === "open" && title(checkLabel(pull.checks), { size: 12, color }),
+    checked && ui.box({ shrink: false, ...(pull.checks === "pending" ? breathing(`${key}:pending`, 0.35) : {}) }, [muted(checkGlyph(pull.checks), { color, noWrap: true })]),
+    checked && tone === "open" && !tightList() && title(checkLabel(pull.checks), { size: 12, color }),
   ])
 }
 
@@ -176,14 +204,8 @@ export function sessionRow(place: string, session: SessionNode, options: { showR
     ui.row(
       {
         key: `${key}:${id}`,
-        gap: 4,
-        align: "center",
-        role: "button",
+        ...CHIP,
         label: help,
-        focusable: true,
-        hoverGroup: true,
-        shrink: true,
-        minW: 0,
         onPress: () => state.openSession(target),
       },
       [icon(mark, "icon-weak", { size: 14 }), title(label, { size: 12, color: quiet(), hoverGroupColor: "text-strong" })],
@@ -194,7 +216,7 @@ export function sessionRow(place: string, session: SessionNode, options: { showR
   const usual = !!session.repo && !!session.branch && state.repositories()?.repos.find((entry) => entry.repo === session.repo)?.defaultBranch === session.branch
   // One quiet line, whatever the width. A pull request stands for its branch, whose name is then in its tooltip.
   const line: Child[] = [
-    stateWordsNode(doing, live.background),
+    stateWordsNode(key, doing, live.background),
     options.showRepo !== false && !!session.repo && fact(repoName(session.repo)),
     session.pull
       ? pullFact(`${key}:pull`, session.pull, session.branch, () => openPull(session.pull!))
@@ -208,7 +230,7 @@ export function sessionRow(place: string, session: SessionNode, options: { showR
     label: `${session.title}. ${stateLabel(doing, live.background)}`,
     gutter: options.gutter,
     selected: !!live.current,
-    mark: stateGlyph(doing, live.background),
+    mark: stateGlyph(key, doing, live.background),
     onPress: () => state.openSession(session.id),
     card: () => sessionCard(session),
     ...(inTree ? { cardPlace: beside() } : {}),
@@ -218,7 +240,7 @@ export function sessionRow(place: string, session: SessionNode, options: { showR
         // With one line, Archive lies over the time.
         alone ? behind(key, [time]) : time,
       ]),
-      line.length > 0 && facts(line, { wrap: false, clip: true }),
+      line.length > 0 && facts(line, LINE),
       (chat || started.length > 0) &&
         facts(
           [
@@ -243,7 +265,7 @@ export function sessionRow(place: string, session: SessionNode, options: { showR
                   .join(", "),
               ),
           ],
-          { wrap: false, clip: true },
+          LINE,
         ),
       // It lies over the end of the last line, so nothing moves as it comes and goes. With one line it covers the time.
       overlay(
@@ -358,14 +380,14 @@ function groupHeader(props: GroupHeaderProps): UiNode {
 const FOLDED_STATES: readonly SessionState[] = ["approval", "question", "working", "background", "failed", "unread"]
 
 /** The mark of the most urgent session in a folded group, so that folding a repository away hides nothing that needs you. */
-function foldedMark(sessions: readonly SessionNode[]): Child {
+function foldedMark(key: string, sessions: readonly SessionNode[]): Child {
   const state = useState()
   const doing = sessions
     .map((session) => ({ session, live: state.live(session.id) }))
     .map(({ session, live }) => ({ state: sessionState(session, live), background: live.background }))
   for (const kind of FOLDED_STATES) {
     const found = doing.find((entry) => entry.state === kind)
-    if (found) return stateGlyph(kind, found.background)
+    if (found) return stateGlyph(`${key}:folded`, kind, found.background)
   }
   return undefined
 }
@@ -383,6 +405,8 @@ function folderSection(folder: Folder): UiNode {
   const none = !folder.sessions.length
   const [owner] = repo.split("/")
   const route = state.nav.route()
+  // Its own page, or that of one of its pull requests or issues.
+  const belongs = route.page !== "home" && route.repo === repo
   const local = folder.entry?.local
   // A repository with no sessions is its header alone.
   const shown = !folded && !none
@@ -396,10 +420,10 @@ function folderSection(folder: Folder): UiNode {
       ...(none ? {} : { onToggle: toggle }),
       card: () => repoCard(folder),
       onOpen: () => state.open({ page: "repo", repo }),
-      selected: route.page === "repo" && route.repo === repo,
+      selected: belongs,
       // The name comes first: its owner has only the room that the name leaves.
-      label: [rowName(key, repoName(repo), { hoverGroupColor: "text-strong", selected: route.page === "repo" && route.repo === repo, covered: 50, after: owner })],
-      end: folded && foldedMark(folder.sessions),
+      label: [rowName(key, repoName(repo), { hoverGroupColor: "text-strong", selected: belongs, covered: 50, after: owner })],
+      end: folded && foldedMark(key, folder.sessions),
       actions: [
         iconButton("new-session", `New session in ${repoName(repo)}`, { key: `${key}:new`, onPress: () => newSession(repo) }),
         menuButton(`${key}:menu`, `Actions for ${repo}`, () => [
