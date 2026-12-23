@@ -3,6 +3,7 @@ import { CHAT, SESSION, Screen, closeAll, start, startAt, until, type App, type 
 
 afterEach(() => {
   vi.useRealTimers()
+  laid.clear()
   closeAll()
 })
 
@@ -17,10 +18,14 @@ const open = async (options: Options & { selected?: boolean } = {}) => {
   return app
 }
 const point = (app: App, entered: boolean, key = `${ROW}:row`) => (nodeOf(app, key)!.props.onHover as Handler)({ kind: "hover", entered })
-/** The app has laid the name out, and says how far it reaches past its room. */
+const laid = new Set<string>()
+/** The app has laid the name out, and says how far it reaches past its room. It says so once for each key. */
 const lay = (app: App, past: number) => {
-  const copy = nodeOf(app, `${ROW}:name`)!.children.find((node) => node.props.key === `${ROW}:measure`)
-  if (copy) (copy.props.onScroll as Handler)({ kind: "scroll", x: 0, maxX: past })
+  const copy = nodeOf(app, `${ROW}:name`)!.children.find((node) => node.props.key?.startsWith(`${ROW}:measure:`))
+  if (copy && !laid.has(copy.props.key!)) {
+    laid.add(copy.props.key!)
+    ;(copy.props.onScroll as Handler)({ kind: "scroll", x: 0, maxX: past })
+  }
   return !!copy
 }
 const slid = (app: App) => Math.abs(Number(nodeOf(app, `${ROW}:name`)!.children[0].props.ml ?? 0))
@@ -39,6 +44,11 @@ test("a name too long for its row slides to its end while the row is pointed at,
 
   point(app, false)
   await until(() => slid(app) === 0)
+
+  // Every time, not only the first.
+  point(app, true)
+  lay(app, 30)
+  await until(() => slid(app) === 30)
 })
 
 test("a name that fits stays where it is", async () => {
@@ -141,7 +151,6 @@ test("a card with the whole name shows once the pointer rests on a row, and goes
   const shown = new Screen(card())
   expect(shown.has(SESSION.title)).toBe(true)
   expect(shown.has("acme/app")).toBe(true)
-
   ;(nodeOf(app, `${ROW}:row`)!.props.onPress as Handler)({ kind: "press" })
   expect(card()).toBeUndefined()
   point(app, false)

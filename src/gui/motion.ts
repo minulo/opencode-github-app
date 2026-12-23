@@ -173,6 +173,8 @@ const SELECTED_REST = 3000
 const BACK_MS = 45
 
 type Name = {
+  /** Tells one showing of a name from the next: the app says how wide something is only once for each key. */
+  id: number
   part?: string
   x: number
   /** How far the name reaches past its room. */
@@ -186,6 +188,7 @@ type Name = {
   asked: number
 }
 const names = new Map<string, Name>()
+let showings = 0
 
 /**
  * How far a name has slid, for the drawing under way. `measured` takes how far it reaches past its room, which only
@@ -196,9 +199,9 @@ export function slide(key: string, over: boolean, selected: boolean) {
   let name = names.get(key)
   if (reduced() || (!name && !over && !selected)) {
     names.delete(key)
-    return { x: 0, live: false, measured: () => undefined }
+    return { id: 0, x: 0, live: false, measured: () => undefined }
   }
-  if (!name) names.set(key, (name = { x: 0, past: 0, over: false, selected: false, back: false, after: 0, drawn: now, asked: 0 }))
+  if (!name) names.set(key, (name = { id: ++showings, x: 0, past: 0, over: false, selected: false, back: false, after: 0, drawn: now, asked: 0 }))
   const known = name
   const part = drawnPart()
   if (part) known.part = part
@@ -210,11 +213,12 @@ export function slide(key: string, over: boolean, selected: boolean) {
     known.over = over
     known.selected = selected
     move(`name:${key}`, (elapsed) => slideOn(key, known, elapsed))
-  } else if (!steps.has(`name:${key}`) && (selected || over || known.x > 0)) {
+  } else if (!steps.has(`name:${key}`) && known.past >= 0.5 && (over ? known.x < known.past : selected || known.x > 0)) {
     // It was off the screen, and is back.
     move(`name:${key}`, (elapsed) => slideOn(key, known, elapsed))
   }
   return {
+    id: known.id,
     x: known.x,
     live: over || selected || known.x > 0,
     measured: (past: number) => {

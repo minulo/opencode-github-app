@@ -121,7 +121,7 @@ export type NameProps = UiTextProps & {
  */
 export function rowName(key: string, content: string, { selected = false, covered = 0, after, ...props }: NameProps = {}): UiNode {
   const { over } = pointing(key)
-  const { x, live, measured } = slide(key, over, selected)
+  const { id, x, live, measured } = slide(key, over, selected)
   const words = { noWrap: true, ...props }
   const lead = { left: 0, top: 0, bottom: 0 }
   const wash = (color: Color) => ui.box({ pin: lead, w: LEAD, gradient: fading(color), angle: 90 })
@@ -135,7 +135,7 @@ export function rowName(key: string, content: string, { selected = false, covere
     // Only the app knows how wide a text is. It says so of what can scroll, so an unseen copy of the name can.
     live &&
       ui.row(
-        { key: `${key}:measure`, pin: { left: 0, top: 0, right: over ? covered : 0 }, h: 1, gap: 6, opacity: 0, scrollX: true, onScroll: (event) => measured(event.maxX ?? 0) },
+        { key: `${key}:measure:${id}`, pin: { left: 0, top: 0, right: over ? covered : 0 }, h: 1, gap: 6, opacity: 0, scrollX: true, onScroll: (event) => measured(event.maxX ?? 0) },
         [text(content, { ...words, shrink: false }), !!after && muted(after, { noWrap: true, shrink: false })],
       ),
   ])
