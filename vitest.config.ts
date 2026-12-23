@@ -1,19 +1,12 @@
-import solid from "vite-plugin-solid"
 import { defineConfig } from "vitest/config"
 
-// The desktop bundle has its own config in vite.config.ts. Tests run in two groups:
-// the plugin's logic in plain Node, and the desktop panel in a simulated browser with a stand-in for OpenCode.
+// Tests run in two groups, both in plain Node: the plugin's logic, and the desktop panel, built as it is shipped and
+// run with a stand-in for OpenCode (test/panel/host.ts).
 export default defineConfig({
   test: {
     projects: [
-      {
-        test: { name: "logic", include: ["test/**/*.test.ts"], environment: "node" },
-      },
-      {
-        plugins: [solid()],
-        resolve: { conditions: ["development", "browser"] },
-        test: { name: "panel", include: ["test/**/*.test.tsx"], environment: "jsdom", setupFiles: ["test/setup-panel.ts"] },
-      },
+      { test: { name: "logic", include: ["test/*.test.ts"], environment: "node" } },
+      { test: { name: "panel", include: ["test/panel/*.test.ts"], environment: "node" } },
     ],
   },
 })

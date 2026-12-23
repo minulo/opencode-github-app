@@ -1,7 +1,7 @@
 name: release
 
 # Runs when a GitHub release is published: checks the tag against package.json, runs the full check, attaches the
-# desktop bundle and the npm package to the release, and puts the package on npm once npm trusts this workflow:
+# npm package to the release, and puts the package on npm once npm trusts this workflow:
 # published, or staged there for a maintainer to approve when npm doesn't take a publish from a workflow.
 # Run it by hand from the Actions tab to publish a release that was made before then.
 on:
@@ -50,12 +50,12 @@ jobs:
       - run: npm ci
       - run: npm run check
 
-      - name: Attach the desktop bundle and the npm package to the release
+      - name: Attach the npm package to the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           npm pack
-          gh release upload "$TAG" dist/gui-experimental.cjs "opencode-github-app-$VERSION.tgz" --clobber
+          gh release upload "$TAG" "opencode-github-app-$VERSION.tgz" --clobber
 
       # npm takes a direct publish only from a trusted publisher that may publish, or with a token that may skip
       # two-factor authentication. From anyone else it takes a staged publish, which a maintainer then approves.

@@ -47,9 +47,15 @@ describe("a session as the panel lists it", () => {
       viewedAt: 2_500,
       outcome: "failed",
       createdAt: 1_000,
-      updatedAt: 5_000,
+      updatedAt: 3_000,
     })
     expect(entry.archived).toBeUndefined()
+  })
+
+  test("is as recent as its last run, or as itself before the first: opening it, which OpenCode also calls an update, doesn't count", () => {
+    const at = (time: object) => toSessionEntry({ ...base, time: { ...base.time, ...time } }, { worktree: false }).updatedAt
+
+    expect([at({}), at({ busy: 4_000 }), at({ busy: 4_000, idle: 4_500 })]).toEqual([1_000, 4_000, 4_500])
   })
 
   test("an archived session says so", () => {

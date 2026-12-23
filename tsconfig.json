@@ -4,7 +4,7 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
-    "types": ["node", "vite/client"],
+    "types": ["node"],
     "jsx": "preserve",
     "jsxImportSource": "solid-js",
     "strict": true,
@@ -17,5 +17,6 @@
     "verbatimModuleSyntax": false,
     "allowJs": true
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx", "test/**/*.ts", "test/**/*.tsx", "scripts/**/*.mjs", "vite.config.ts", "vitest.config.ts"]
+  "include": ["src/**/*.ts", "src/**/*.tsx", "test/**/*.ts", "test/**/*.tsx", "scripts/**/*.mjs", "vitest.config.ts"],
+  "exclude": ["src/gui/**", "test/panel/**"]
 }

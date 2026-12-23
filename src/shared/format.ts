@@ -1,5 +1,8 @@
 import type { AgentMergeJob, CheckState, ChecksSummary, Item, ReviewDecision } from "./types"
 
+// Spelled out here because the engine that runs the desktop panel ignores what a date should look like.
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
+
 export function relativeTime(iso: string | number | undefined, now = Date.now()) {
   if (!iso) return ""
   const time = typeof iso === "number" ? iso : Date.parse(iso)
@@ -12,7 +15,8 @@ export function relativeTime(iso: string | number | undefined, now = Date.now())
   if (hours < 24) return `${hours}h`
   const days = Math.round(hours / 24)
   if (days < 30) return `${days}d`
-  return new Date(time).toLocaleDateString(undefined, { month: "short", day: "numeric" })
+  const date = new Date(time)
+  return `${MONTHS[date.getMonth()]} ${date.getDate()}`
 }
 
 export function checkGlyph(state: CheckState) {

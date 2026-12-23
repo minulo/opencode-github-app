@@ -1,6 +1,6 @@
 {
   "name": "opencode-github-app",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "GitHub Copilot app-style panel for OpenCode V2 Desktop: browse and review pull requests and issues, merge, and keep your sessions beside them.",
   "keywords": [
     "opencode",
@@ -27,26 +27,23 @@
   "exports": {
     ".": "./src/index.ts",
     "./tui": "./src/tui.tsx",
-    "./gui-experimental": "./dist/gui-experimental.cjs",
+    "./gui-experimental": "./gui/plugin.toml",
     "./rpc": "./src/rpc.ts"
   },
   "files": [
     "src",
-    "dist",
+    "gui",
     "skills"
   ],
   "scripts": {
     "setup": "npm install && npm run build && node scripts/setup-hint.mjs",
-    "dev": "vite build --watch",
+    "dev": "node scripts/build-gui.mjs --watch",
     "check": "npm run lint:docs && npm run typecheck && npm test && npm run build",
-    "build": "vite build",
-    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build": "node scripts/build-gui.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.gui.json && tsc --noEmit -p tsconfig.panel-test.json",
     "test": "vitest run",
     "lint:docs": "markdownlint-cli2",
     "prepublishOnly": "npm run build"
-  },
-  "dependencies": {
-    "@opencode/plugin": "2.4.1"
   },
   "peerDependencies": {
     "@opentui/core": ">=0.8.0",
@@ -54,17 +51,16 @@
     "solid-js": ">=1.9.0"
   },
   "devDependencies": {
-    "@opencode/theme": "2.4.1",
+    "@opencode/plugin": "^2.6.7",
+    "@opencode/theme": "^2.6.7",
     "@opentui/core": "0.9.4",
     "@opentui/solid": "0.9.4",
     "@standard-schema/spec": "^1.1.0",
     "@types/node": "24.12.2",
-    "jsdom": "31.0.1",
+    "esbuild": "0.28.2",
     "markdownlint-cli2": "0.24.2",
     "solid-js": "1.9.17",
     "typescript": "5.9.3",
-    "vite": "7.3.7",
-    "vite-plugin-solid": "2.11.10",
     "vitest": "5.1.2"
   },
   "publishConfig": {

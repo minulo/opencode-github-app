@@ -8,10 +8,8 @@ starts from a short template.
 
 ## Set up (once)
 
-You need [Node.js](https://nodejs.org) 22.12 or later, OpenCode 2.4 or later, and the
-[GitHub CLI](https://cli.github.com) signed in with `gh auth login`. That Node.js is enough to build the plugin. The
-tests' simulated browser (jsdom) asks for a newer one: 22.22.2 or later, 24.15 or later, or 26. On an older Node.js
-`npm ci` prints an `EBADENGINE` warning for it; CI runs the tests on Node.js 24 either way.
+You need [Node.js](https://nodejs.org) 22.12 or later, OpenCode 2.6.4 or later, and the
+[GitHub CLI](https://cli.github.com) signed in with `gh auth login`.
 
 ```bash
 git clone https://github.com/minulo/opencode-github-app.git
@@ -19,7 +17,7 @@ cd opencode-github-app
 npm run setup
 ```
 
-`npm run setup` installs the dependencies, builds the desktop bundle, and prints the one line to add to your global
+`npm run setup` installs the dependencies, builds the desktop panel, and prints the one line to add to your global
 OpenCode config, with this folder's path already filled in. Paste it, and OpenCode loads the plugin.
 
 ## Work on it
@@ -28,12 +26,18 @@ OpenCode config, with this folder's path already filled in. Paste it, and OpenCo
 npm run dev
 ```
 
-That rebuilds the desktop panel whenever a file changes, and the desktop app reloads it. OpenCode reloads the server
-part (`src/index.ts` and what it imports) by itself when you save. If it ever stops reloading, the
+That rebuilds the desktop panel whenever a file changes. To see it, press **Reload** beside the plugin in **Settings →
+Extensions → Plugins**; an app started with `--plugin-hot` reloads it by itself. OpenCode reloads the server part (`src/index.ts` and what it imports) by itself when you save. If it ever stops reloading, the
 [README](README.md#install) says why and how to get it going again.
 
 The [README's layout section](README.md#layout) shows where things live. In short: `src/server/` talks to `gh` and
 `git`, `src/gui/` is the desktop panel, `src/tui/` is the terminal UI, and `test/` holds the tests.
+
+The desktop panel is plain TypeScript that OpenCode runs in an engine of its own. It has no page, no CSS and no timers of
+the browser: it returns `ui.*` elements, and waits with `task.delay`. OpenCode's
+[guide to writing a plugin](https://github.com/anomalyco/opencode/blob/dev/packages/desktop/crates/opencode-plugin-spec/docs/writing-a-plugin.md)
+says what there is. An element with a property OpenCode doesn't know stops the panel from drawing, and the type check
+finds those.
 
 ## Check your change
 
@@ -48,10 +52,11 @@ This runs what CI runs: the docs lint, the type check, the tests and the build. 
 | `npm run lint:docs` | Markdown files, with markdownlint. `npx markdownlint-cli2 --fix` repairs most findings. |
 | `npm run typecheck` | Types, with the TypeScript compiler. |
 | `npm test` | The plugin's logic and its desktop views, with Vitest. No running OpenCode is needed. |
-| `npm run build` | That the desktop bundle still builds. |
+| `npm run build` | That the desktop panel still builds. |
 
-A change in behaviour comes with a test. Tests for logic are `test/*.test.ts`; tests for desktop views are
-`test/*.test.tsx` and render against a stand-in for OpenCode (`test/host.tsx`).
+A change in behaviour comes with a test. Tests for logic are `test/*.test.ts`; tests for the
+desktop panel are `test/panel/*.test.ts` and run it, built as it is shipped, in a stand-in for OpenCode
+(`test/panel/host.ts`). The stand-in draws nothing, so look at a visible change in the app too.
 
 ## Open a pull request
 
@@ -69,11 +74,11 @@ What `ci` runs depends on what you changed:
 
 ## Release a version
 
-1. In a pull request, set the new `version` in `package.json` and add its notes at the top of
+1. In a pull request, set the new `version` in `package.json` and `gui/plugin.toml`, and add its notes at the top of
    [CHANGELOG.md](CHANGELOG.md). Merge it once `ci` is green.
 2. Create a GitHub release from `main` with the tag `v` plus that version, such as `v0.2.0`, and the changelog's notes.
-3. The `release` workflow checks that the tag matches `package.json`, runs `npm run check`, attaches the desktop
-   bundle and the npm package to the release, and publishes the package to npm, or stages it there.
+3. The `release` workflow checks that the tag matches `package.json`, runs `npm run check`, attaches the npm
+   package to the release, and publishes the package to npm, or stages it there.
 4. If the workflow's summary says the package was staged, approve it: on npmjs.com under **Staged Packages** in your
    account's settings, or with `npm stage approve <stage-id>` after `npm stage list` gives you the id. npm asks for
    two-factor authentication, and the version is public as soon as it is approved.
