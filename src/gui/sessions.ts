@@ -4,7 +4,7 @@ import type { BranchPull, SessionEntry } from "../shared/types"
 import { checkGlyph, checkLabel, relativeTime, repoName } from "../shared/format"
 import { listRepo, newChat, newSession, pickNewSession } from "./actions"
 import { addRepository } from "./add-repository"
-import { load, local, mounted, onDark, services } from "./kit"
+import { focusField, load, local, mounted, onDark, services } from "./kit"
 import { sessionState, sessionTree, stateLabel, stateWords, type Background, type Folder, type SessionNode, type SessionState } from "./model"
 import { HOME, type Route } from "./nav"
 import {
@@ -282,7 +282,7 @@ function folderSection(folder: Folder): UiNode {
       folded,
       onToggle: toggle,
       onOpen: () => state.open({ page: "repo", repo }),
-      selected: route.page !== "home" && route.repo === repo,
+      selected: route.page === "repo" && route.repo === repo,
       label: [text(repoName(repo), { weight: "medium", noWrap: true, fadeOut: true, minW: 0, shrink: true }), muted(repo.split("/")[0], { noWrap: true, color: "text-weaker" })],
       actions: [
         iconButton("new-session", `New session in ${repoName(repo)}`, { key: `${key}:new`, reveal: true, onPress: () => newSession(repo) }),
@@ -392,7 +392,7 @@ export function sessionList(beside: boolean): UiNode {
   const toggleFilter = () => {
     if (fieldShown) return clearFilter()
     setFiltering(true)
-    task.delay(0.05, () => Layout.Focus(fieldKey))
+    task.delay(0.05, () => focusField(fieldKey))
   }
 
   const search = () =>

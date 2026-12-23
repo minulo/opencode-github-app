@@ -1,6 +1,6 @@
 import ui from "@opencode/ui"
 import { relativeTime } from "../shared/format"
-import { editor, services, clearText, typed } from "./kit"
+import { clearText, editor, focusField, services, typed } from "./kit"
 import { area, button, iconButton, muted, name, prose, rich, spacer, type Child } from "./parts"
 import { keep, kept } from "./remember"
 
@@ -69,7 +69,7 @@ export function commentBox(key: string, props: BoxProps): UiNode {
   }
   return ui.col({ key: `${key}:box`, gap: 6, w: "full" }, [
     area(key, {
-      label: props.submit,
+      label: props.placeholder ?? "Leave a comment (Markdown)",
       placeholder: props.placeholder ?? "Leave a comment (Markdown)",
       changed: (value) => {
         if (draft) keep(draft, value)
@@ -89,5 +89,5 @@ export function commentBox(key: string, props: BoxProps): UiNode {
 
 /** Puts the keyboard in a box that is about to be drawn. */
 export function focusSoon(key: string) {
-  task.delay(0.05, () => services().Layout.Focus(key))
+  task.delay(0.05, () => focusField(key))
 }

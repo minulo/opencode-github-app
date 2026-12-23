@@ -213,7 +213,7 @@ export function timeline(at: string, repo: string, entries: readonly Entry[], ac
         item.createdAt,
         url ? [iconButton("square-arrow-top-right", "Open the review on GitHub", { key: `${at}${item.id}:open`, onPress: () => System.OpenExternal(url) })] : [],
       ),
-      item.body.trim() && card([prose(`${at}${item.id}:body`, item.body, repo)]),
+      item.body.trim() !== "" && card([prose(`${at}${item.id}:body`, item.body, repo)]),
       ...threads.map((value) => thread(at, repo, value, actions)),
     ])
   })

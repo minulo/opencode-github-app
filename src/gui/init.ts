@@ -25,8 +25,11 @@ export = plugin.defineWindow((ctx) => {
   addCommands(toggleWork)
   addPills()
 
-  /** The GitHub tab is what the current session's side panel shows. */
-  const hubShown = () => !!Sessions.Routed() && Layout.PanelState("work") === "visible"
+  /**
+   * The GitHub tab is what the current session's side panel shows. A narrow window has no side panel, and doesn't say
+   * which of its views is on screen, so there the button always opens GitHub.
+   */
+  const hubShown = () => !Layout.Narrow() && !!Sessions.Routed() && Layout.PanelState("work") === "visible"
   /** Shows the GitHub panel, or hides the side panel when that is what it shows. */
   function toggleWork() {
     if (hubShown()) Layout.HidePanel("github", { instance: "work" })

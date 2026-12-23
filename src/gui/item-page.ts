@@ -61,7 +61,7 @@ export type HeaderProps = {
   menu: () => Entry[]
   /** What the author did: "opened this issue". */
   did: UiRichItem[]
-  /** What ends that line, after when it was updated. */
+  /** What follows on that line, before when it was updated. */
   more?: UiRichItem[]
   facts?: Child[]
   actions: Child[]
@@ -81,7 +81,7 @@ export function header({ at, item, busy, refresh, menu, did, more = [], facts: k
       menuButton(`${at}menu`, "More actions", menu),
     ]),
     facts([
-      rich([{ text: word, weight: "medium", color: meaning(tone) }, "  ", name(item.author), " ", ...did, { text: ` · updated ${relativeTime(item.updatedAt)}`, color: "text-weaker" }, ...more], { minW: 0, shrink: true }),
+      rich([{ text: word, weight: "medium", color: meaning(tone) }, "  ", name(item.author), " ", ...did, ...more, { text: ` · updated ${relativeTime(item.updatedAt)}`, color: "text-weaker" }], { minW: 0, shrink: true }),
       ...known,
     ], { align: "start" }),
     buttons.length > 0 && ui.row({ gap: 8, pt: 4, wrap: true, w: "full" }, buttons),

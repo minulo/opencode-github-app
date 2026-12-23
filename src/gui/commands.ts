@@ -97,13 +97,14 @@ type BranchPull = NonNullable<Awaited<ReturnType<typeof branchPull>>>
 /** The panel's commands, in the command palette and as slash commands in the message box. */
 export function addCommands(toggleWork: () => void) {
   const { Layout, Sessions } = services()
-  const add = (id: string, title: string, spec: Omit<CommandSpec, "id" | "title" | "group">) => app().AddCommand({ id, title: `GitHub: ${title}`, group: "GitHub", ...spec })
+  const add = (id: string, title: string, spec: Omit<CommandSpec, "id" | "title" | "group">) =>
+    app().AddCommand({ id, title: `GitHub: ${title}`, group: "GitHub", ...spec })
   /** A command about the pull request of the session's branch. */
-  const forBranch = (id: string, title: string, keywords: string, run: (found: BranchPull) => void, slash?: string) =>
+  const forBranch = (id: string, title: string, keywords: string, run: (found: BranchPull) => void, more: Partial<CommandSpec> = {}) =>
     add(id, title, {
       keywords,
       requiresSession: true,
-      ...(slash ? { slash: { name: slash } } : {}),
+      ...more,
       run: async () => {
         const found = await branchPull()
         if (found) run(found)
@@ -117,8 +118,12 @@ export function addCommands(toggleWork: () => void) {
     featured: true,
     run: toggleWork,
   })
-  forBranch("pull", "Open this branch's pull request", "github pr review checks ci", ({ pull }) => useState().openPull(pull), "pr")
+  forBranch("pull", "Open this branch's pull request", "github pr review checks ci", ({ pull }) => useState().openPull(pull), {
+    description: "Its conversation, checks and files",
+    slash: { name: "pr" },
+  })
   add("create-pull", "Create pull request", {
+    description: "From this session's branch",
     keywords: "github pr open push",
     slash: { name: "create-pr" },
     requiresSession: true,
@@ -128,16 +133,19 @@ export function addCommands(toggleWork: () => void) {
     },
   })
   add("issue", "Start a session from an issue…", {
+    description: "Pick one, or give its number or address",
     keywords: "github issue worktree branch new session",
     slash: { name: "issue", arguments: true },
     run: (input) => startFrom("issue", input),
   })
   add("pull-session", "Start a session from a pull request…", {
+    description: "Pick one, or give its number or address",
     keywords: "github pr checkout worktree new session",
     slash: { name: "pr-session", arguments: true },
     run: (input) => startFrom("pull", input),
   })
   add("review", "Review a pull request with the agent…", {
+    description: "Pick one for the agent to read and review",
     keywords: "github code review pr agent",
     slash: { name: "review-pr" },
     run: () => pickItem("pull", "review"),
