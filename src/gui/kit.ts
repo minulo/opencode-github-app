@@ -227,5 +227,8 @@ export function setText(key: string, text: string) {
 /** Empties a named field. */
 export const clearText = (key: string) => setText(key, "")
 
-/** Puts the keyboard in a named field, if it exists. */
-export const focusField = (key: string) => editors.get(key)?.Focus()
+/** Puts the keyboard in a named field, if it exists. The panel has to be drawn again for the field to take it. */
+export function focusField(key: string) {
+  editors.get(key)?.Focus()
+  changed()
+}

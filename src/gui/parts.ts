@@ -1,5 +1,5 @@
 import ui from "@opencode/ui"
-import { editor, onDark, services, type EditorHandlers } from "./kit"
+import { focusField, editor, onDark, services, type EditorHandlers } from "./kit"
 import { linkify } from "./markdown"
 import { parseUrl } from "./nav"
 import { useState } from "./state"
@@ -310,7 +310,7 @@ export function area(key: string, options: FieldOptions & { h?: number }): UiNod
       options.pressed?.(pressed)
     },
   })
-  return ui.field({
+  const box = ui.field({
     key,
     editor: content,
     multiline: true,
@@ -323,6 +323,9 @@ export function area(key: string, options: FieldOptions & { h?: number }): UiNod
     ...(options.onEscape ? { keys: ["Escape"] } : {}),
     ...(options.onSubmit ? { onSubmit: () => options.onSubmit!(content.Text()) } : {}),
   })
+  // The app takes a press only on the lines of text, so an empty box is covered with something to press as a whole.
+  const cover = content.Text() === "" && !options.disabled && ui.box({ key: `${key}:cover`, pin: { left: 0, top: 0, right: 0, bottom: 0 }, onPress: () => focusField(key) })
+  return ui.box({ w: "full" }, [box, cover])
 }
 
 /** What stands in for a list or a page that has nothing to show. */
