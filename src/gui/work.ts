@@ -94,9 +94,9 @@ export function itemRow(place: string, item: Item, options: { link?: SessionLink
       facts([
         fact(`${options.showRepo === false ? "" : `${repoName(item.repo)} `}#${item.number}`),
         pull && pull.checks !== "none" && muted(checkGlyph(pull.checks), { color: checkColor(pull.checks), help: checkLabel(pull.checks) }),
-        pull?.author && fact(`@${pull.author}`),
+        !!pull?.author && fact(`@${pull.author}`),
         fact(relativeTime(item.updatedAt)),
-        pull && reviewLabel(pull.reviewDecision) && fact(reviewLabel(pull.reviewDecision), reviewMeaning(pull.reviewDecision)),
+        !!pull && !!reviewLabel(pull.reviewDecision) && fact(reviewLabel(pull.reviewDecision), reviewMeaning(pull.reviewDecision)),
         pull?.isDraft && fact("Draft"),
         ...labels(item.labels ?? []),
         options.link && fact(session ? "session" : "worktree", "muted", { icon: "outline-worktree", help: options.link.branch }),

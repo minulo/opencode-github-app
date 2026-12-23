@@ -1,9 +1,11 @@
 import ui from "@opencode/ui"
 import { hub } from "./hub"
+import { issuePage } from "./issue"
 import { local, services, surface, version } from "./kit"
 import { navBar } from "./navbar"
-import type { Route } from "./nav"
+import type { PullTab, Route } from "./nav"
 import { place } from "./placement"
+import { pullPage } from "./pull"
 import { prefs, setPrefs } from "./remember"
 import { repoPage } from "./repo"
 import { sessionList } from "./sessions"
@@ -21,9 +23,14 @@ const within = (width: number) => Math.min(WIDEST, Math.max(NARROWEST, Math.roun
 
 /** The page of a route other than home, under the bar with the trail to it. */
 function page(route: Exclude<Route, { page: "home" }>): Child[] {
-  const { nav } = useState()
+  const { nav, popOut } = useState()
   if (route.page === "repo") return [navBar(), repoPage(route.repo, route.tab ?? "pulls", (tab) => nav.go({ ...route, tab }))]
-  return [navBar()]
+  if (route.page === "pull") return [navBar(), pullPage(route, route.tab ?? "conversation", (tab) => nav.go({ ...route, tab }), () => popOut(route))]
+  return [
+    navBar(),
+    // The address of a pull request written as an issue's: the page takes the issue's place in the history.
+    issuePage(route, { onPull: () => nav.replace({ page: "pull", repo: route.repo, number: route.number }), popOut: () => popOut(route) }),
+  ]
 }
 
 /** One view that goes from page to page, as a browser tab on github.com does. */
@@ -73,6 +80,21 @@ export function panel(view: View, props: { placement: "side" | "narrow" | "dialo
         },
         end ? [shell(), list] : [list, shell()],
       )
+    }),
+  )
+}
+
+/** A pull request or an issue in a tab of its own, next to the GitHub tab. */
+export function tabPage(view: View, item: { kind: "pull" | "issue"; repo: string; number: number }): UiNode | null {
+  const id = `${item.kind}:${item.repo}#${item.number}`
+  // The page reads which session is on screen, for its files to open in.
+  const at = [version(), view.dark, services().Sessions.Routed()?.id].join("|")
+  return view.Memo(id, at, () =>
+    surface(`tab:${id}`, view.dark, () => {
+      place("side", false)
+      if (item.kind === "issue") return ui.col({ w: "full", h: "full", minH: 0, pt: 8 }, [issuePage(item)])
+      const [tab, setTab] = local<PullTab>(`tab:${id}`, "conversation")
+      return ui.col({ w: "full", h: "full", minH: 0, pt: 8 }, [pullPage(item, tab(), (value) => void setTab(value))])
     }),
   )
 }

@@ -54,7 +54,7 @@ export function navBar(): UiNode {
       }),
     ),
     spacer(),
-    url && iconButton("copy", "Copy link", { key: "nav:copy", onPress: () => System.CopyText(url) }),
-    url && iconButton("square-arrow-top-right", "Open this page on GitHub", { key: "nav:open", onPress: () => System.OpenExternal(url) }),
+    !!url && iconButton("copy", "Copy link", { key: "nav:copy", onPress: () => System.CopyText(url) }),
+    !!url && iconButton("square-arrow-top-right", "Open this page on GitHub", { key: "nav:open", onPress: () => System.OpenExternal(url) }),
   ])
 }

@@ -1,4 +1,5 @@
 import ui from "@opencode/ui"
+import { panel } from "./frame"
 import { app, forget, leave, local, services, surface, version, type Setter } from "./kit"
 import { muted, text, type Child } from "./parts"
 
@@ -64,6 +65,14 @@ export function addDialogs() {
       },
     })
   }
+  // The GitHub panel in a dialog, for Home and other places with no session and so no side panel.
+  app().AddDialog({
+    id: "browser",
+    title: "GitHub",
+    size: "x-large",
+    render: (view) => panel(view, { placement: "dialog", width: 880 }),
+    onDismiss: () => leave("github:dialog"),
+  })
 }
 
 /** What a dialog is doing, and why it failed, with a way to run something that says both. */
@@ -135,7 +144,7 @@ export function status(progress: { busy: () => string | undefined; error: () => 
   const busy = progress.busy()
   const error = progress.error()
   return [
-    busy && ui.row({ gap: 8, align: "center", role: "status" }, [ui.loader({ size: 14 }), muted(busy, { wrap: true })]),
-    error && ui.row({ role: "alert", w: "full" }, [muted(error, { wrap: true, selectable: true, color: "status-danger" })]),
+    !!busy && ui.row({ gap: 8, align: "center", role: "status" }, [ui.loader({ size: 14 }), muted(busy, { wrap: true })]),
+    !!error && ui.row({ role: "alert", w: "full" }, [muted(error, { wrap: true, selectable: true, color: "status-danger" })]),
   ]
 }

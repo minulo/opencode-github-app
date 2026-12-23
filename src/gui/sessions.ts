@@ -110,7 +110,7 @@ function pullFact(key: string, pull: BranchPull, branch: string | undefined, onO
     [
       icon(look[tone].icon, meaning(look[tone].meaning), { size: 14 }),
       muted(`#${pull.number}`, { noWrap: true, tabular: true, hoverGroupColor: "text-strong" }),
-      word && muted(word, { noWrap: true, hoverGroupColor: "text-strong" }),
+      !!word && muted(word, { noWrap: true, hoverGroupColor: "text-strong" }),
       // Checks that are still running are the one thing here that moves.
       checked && ui.box({ shrink: false, ...(pull.checks === "pending" ? { loop: "blink:1.4:0.35" } : {}) }, [muted(checkGlyph(pull.checks), { color, noWrap: true })]),
       checked && tone === "open" && title(checkLabel(pull.checks), { size: 12, color }),
@@ -175,10 +175,10 @@ export function sessionRow(place: string, session: SessionNode, options: { showR
   // One quiet line, whatever the width. A pull request stands for its branch, whose name is then in its tooltip.
   const line: Child[] = [
     stateWordsNode(doing, live.background),
-    options.showRepo !== false && session.repo && fact(repoName(session.repo)),
+    options.showRepo !== false && !!session.repo && fact(repoName(session.repo)),
     session.pull
       ? pullFact(`${key}:pull`, session.pull, session.branch, () => openPull(session.pull!))
-      : session.branch && title(session.branch, { size: 12, color: "text-weak", help: `${session.branch}${session.worktree ? ", in a worktree of its own" : ""}` }),
+      : !!session.branch && title(session.branch, { size: 12, color: "text-weak", help: `${session.branch}${session.worktree ? ", in a worktree of its own" : ""}` }),
   ].filter(Boolean)
 
   return row({
@@ -206,7 +206,7 @@ export function sessionRow(place: string, session: SessionNode, options: { showR
           { wrap: false, clip: true },
         ),
       // It lies over the end of the last line, so the title and the time stay where they are as it comes and goes.
-      ui.box({ pin: { right: 0, bottom: 0 }, revealOnHover: true, radius: 6, fill: "bg-base" }, [
+      ui.box({ pin: { right: 0, bottom: 0 }, revealOnHover: true, radius: 6 }, [
         iconButton("archive", "Archive", { key: `${key}:archive`, onPress: () => void archiveSession(session) }),
       ]),
     ],
@@ -223,7 +223,7 @@ function useFolded(id: string): [boolean, () => void] {
 /** A group's header: its icon folds it, its name opens its page, and its actions show while it is pointed at. */
 function groupHeader(props: { key: string; name: string; icon: IconName; folded: boolean; onToggle: () => void; label: Child[]; onOpen?: () => void; selected?: boolean; actions: Child[] }): UiNode {
   const label = `${props.folded ? "Expand" : "Collapse"} ${props.name}`
-  return ui.box({ key: props.key, w: "full", px: 6, pt: 6, shrink: false }, [
+  return ui.box({ key: props.key, w: "full", px: 6, pt: 6, pb: 2, shrink: false }, [
     ui.row(
       {
         key: `${props.key}:header`,
@@ -345,7 +345,7 @@ function archivedList(): Child[] {
             title(session.title),
             facts([
               fact(session.repo ? repoName(session.repo) : "Chat"),
-              session.branch && title(session.branch, { size: 12, color: "text-weak" }),
+              !!session.branch && title(session.branch, { size: 12, color: "text-weak" }),
               fact(relativeTime(session.updatedAt)),
             ]),
           ],
@@ -471,7 +471,7 @@ export function sessionList(beside: boolean): UiNode {
         : [
             beside && link("pulls", icons.pull, "Pull requests", reviews),
             beside && link("issues", icons.issue, "Issues"),
-            state.repositoriesError() && problem("list:repositories", "Couldn't load your repositories.", state.repositoriesError(), () => void state.loadRepositories(true)),
+            !!state.repositoriesError() && problem("list:repositories", "Couldn't load your repositories.", state.repositoriesError(), () => void state.loadRepositories(true)),
             (tree.chats.length > 0 || !filter.trim()) && chatsSection(tree.chats),
             ...tree.folders.map(folderSection),
             !tree.chats.length &&

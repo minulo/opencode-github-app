@@ -453,8 +453,6 @@ export function createState() {
     changed()
   }
 
-  /** The last value each page loaded, so a page you come back to shows at once while it loads again. */
-  const pages = new Map<string, unknown>()
   /** Whether timelines show only what people said, leaving out commits and events. */
   const [talk, showTalk] = signal(remembered("gha.timeline") === "talk")
   /** Titles the lists have shown, by `owner/name#number`. */
@@ -559,7 +557,6 @@ export function createState() {
       clearText("list:filter")
       setHub({ filter: "" })
     },
-    pages,
     openPull: (ref: ItemRef & { title?: string }) => {
       if (ref.title) listed.set(itemKey(ref), ref.title)
       open({ page: "pull", repo: ref.repo, number: ref.number })

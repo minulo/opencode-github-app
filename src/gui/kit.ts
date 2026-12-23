@@ -218,8 +218,11 @@ export function typed(key: string) {
   return editors.get(key)?.Text() ?? ""
 }
 
-/** Empties a named field. */
-export function clearText(key: string) {
+/** Puts text in a named field, if it exists. */
+export function setText(key: string, text: string) {
   const field = editors.get(key)
-  if (field?.Text()) field.SetText("")
+  if (field && field.Text() !== text) field.SetText(text)
 }
+
+/** Empties a named field. */
+export const clearText = (key: string) => setText(key, "")

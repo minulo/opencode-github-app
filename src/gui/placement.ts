@@ -26,6 +26,9 @@ export function sessionsToggle(): Child {
   return iconButton("sidebar", "Show sessions", { key: "page:toggle", onPress: () => services().Layout.TogglePanelSidebar() })
 }
 
-/** A page's top bar. */
-export const bar = (children: Child[], props: UiBoxProps = {}) =>
-  ui.row({ h: 44, px: 8, gap: 4, align: "center", w: "full", shrink: false, ...props }, children)
+/** A page's top bar. In a dialog it ends with the button that closes it. */
+export const bar = (children: Child[]) =>
+  ui.row({ h: 44, px: 8, gap: 4, align: "center", w: "full", shrink: false }, [
+    ...children,
+    placement === "dialog" && iconButton("close", "Close", { key: "page:close", onPress: () => services().Dialog.Close() }),
+  ])

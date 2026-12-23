@@ -4,7 +4,8 @@ import { linkify } from "./markdown"
 import { parseUrl } from "./nav"
 import { useState } from "./state"
 
-export type Child = UiNode | false | null | undefined | "" | 0
+/** What a box may hold. OpenCode draws an empty text as an empty line, so a missing part must not be one. */
+export type Child = UiNode | false | null | undefined
 
 /** The panel's own icons, from gui/icons. The rest of the names it uses are OpenCode's. */
 export const icons = {
@@ -214,8 +215,8 @@ export function tabs<Id extends string>(
           align: "center",
           shrink: false,
           role: "tab",
-          label: entry.label,
-          selected: on,
+          // OpenCode's `selected` would fill the tab. Here the line under it says so, and its name does for screen readers.
+          label: on ? `${entry.label}, selected` : entry.label,
           focusable: true,
           hoverGroup: true,
           borderSides: [0, 0, 2, 0],
@@ -403,7 +404,7 @@ export function row(props: RowProps): UiNode {
 }
 
 /** The line of facts under a row's title. */
-export const facts = (children: Child[], props: UiBoxProps = {}) => ui.row({ gap: 8, align: "center", wrap: true, minW: 0, w: "full", ...props }, children)
+export const facts = (children: Child[], props: UiBoxProps = {}) => ui.row({ gap: 8, align: "center", wrap: true, minW: 0, w: "full", ...props }, children.filter(Boolean))
 
 /** Lines added and deleted. */
 export function diffStat(change: { additions: number; deletions: number }): UiNode {

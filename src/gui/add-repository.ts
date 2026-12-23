@@ -119,7 +119,7 @@ function addRepositoryDialog(view: DialogView): UiNode {
           button("Choose a folder…", { key: `${view.key}folder`, icon: "folder", disabled: busy(), onPress: () => void pick() }),
           muted("A folder you choose is added at once.", { wrap: true, shrink: true }),
         ]),
-      error() && muted(error()!, { color: "status-danger", wrap: true, selectable: true }),
+      !!error() && muted(error()!, { color: "status-danger", wrap: true, selectable: true }),
       ui.row({ gap: 8, align: "center", w: "full", shrink: false }, [
         field(`${view.key}search`, {
           label: "Filter repositories",
@@ -134,7 +134,7 @@ function addRepositoryDialog(view: DialogView): UiNode {
         ...group("On this computer", available.filter((repo) => repo.local)),
         ...group("On GitHub", available.filter((repo) => !repo.local)),
         ...group("Found on GitHub", found),
-        state.repoSearchError() && empty(state.repoSearchError()!),
+        !!state.repoSearchError() && empty(state.repoSearchError()!),
         !available.length &&
           !found.length &&
           !waiting &&

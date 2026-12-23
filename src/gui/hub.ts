@@ -6,7 +6,7 @@ import { relativeTime, repoName } from "../shared/format"
 import { newIssue, pickNewSession } from "./actions"
 import { choice, frame, openDialog, type DialogView } from "./dialogs"
 import { clearText, load, local, mounted, services, typed } from "./kit"
-import { ISSUE_VIEWS, PULL_VIEWS, type ListView } from "./model"
+import { ACTIVE_JOBS, ISSUE_VIEWS, PULL_VIEWS, type ListView } from "./model"
 import { navArrows } from "./navbar"
 import { button, chips, empty, fact, facts, field, GUTTER, heading, icon, iconButton, loading, muted, problem, row, scroll, spacer, tabs, text, title, type Child } from "./parts"
 import { bar, besideSessions, sessionsToggle } from "./placement"
@@ -18,8 +18,6 @@ import { itemRow, jobRow, openItem } from "./work"
 type HubView = "sessions" | "pulls" | "issues"
 
 const VIEW_LABELS: Record<HubView, string> = { sessions: "Sessions", pulls: "Pull requests", issues: "Issues" }
-
-const ACTIVE_JOBS = new Set(["watching", "fixing", "waiting-review", "ready", "merging", "blocked"])
 
 function notificationsDialog(view: DialogView): UiNode {
   const state = useState()
@@ -58,7 +56,7 @@ function notificationsDialog(view: DialogView): UiNode {
     children: [
       scroll(`${view.key}scroll`, [
         read.loading && loading(),
-        !read.loading && error && problem(`${view.key}error`, "Couldn't load notifications.", error, reload),
+        !read.loading && !!error && problem(`${view.key}error`, "Couldn't load notifications.", error, reload),
         !read.loading && !error && !items?.length && empty("No notifications."),
         ...(read.loading ? [] : (items ?? [])).map((item) =>
           row({
@@ -177,7 +175,7 @@ export function hub(): UiNode {
       ui.box({ w: 2 }, []),
       icon("github"),
       text("GitHub", { weight: "medium", color: "text-strong" }),
-      user && muted(`@${user}`, { noWrap: true, fadeOut: true, shrink: true, minW: 0 }),
+      !!user && muted(`@${user}`, { noWrap: true, fadeOut: true, shrink: true, minW: 0 }),
       spacer(),
       !beside && button("New session", { key: "hub:new", variant: "contrast", icon: "new-session", onPress: () => void pickNewSession() }),
       iconButton("notifications", "Notifications", { key: "hub:notifications", onPress: () => openDialog("list", notificationsDialog) }),

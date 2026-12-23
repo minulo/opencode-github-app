@@ -18,6 +18,9 @@ export const ISSUE_VIEWS: readonly ListView[] = [
   { id: "done", label: "Done", query: "is:closed is:issue involves:@me" },
 ]
 
+/** Where an Agent Merge job is still going, or waits for the user. */
+export const ACTIVE_JOBS: ReadonlySet<string> = new Set(["watching", "fixing", "waiting-review", "ready", "merging", "blocked"])
+
 /** A session with the newest pull request of its branch, when it has one. */
 export type SessionNode = SessionEntry & { pull?: BranchPull }
 
