@@ -7,6 +7,11 @@ pull requests, watch CI, and land changes.
 
 It works in the OpenCode desktop app and in the terminal UI, and talks to GitHub through your existing `gh` login.
 
+[![The GitHub panel in the OpenCode desktop app: a session started from an issue, the agent fixing it, a comment on a teammate's diff, and a pull request ready to merge](docs/demo/preview.gif)](docs/demo/demo.mp4)
+
+[Watch the full demo](docs/demo/demo.mp4) (80 seconds, captions, no sound). Recorded in OpenCode 2.5.1 with sample data
+and a scripted agent.
+
 ## Features
 
 - **GitHub panel**: a tab in the session's side panel, laid out like the Copilot app: the session list beside the
