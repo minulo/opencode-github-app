@@ -53,13 +53,13 @@
   "devDependencies": {
     "@opencode/plugin": "^2.6.7",
     "@opencode/theme": "^2.6.7",
-    "@opentui/core": "0.9.4",
-    "@opentui/solid": "0.9.4",
+    "@opentui/core": "0.9.19",
+    "@opentui/solid": "0.9.19",
     "@standard-schema/spec": "^1.1.0",
-    "@types/node": "24.12.2",
+    "@types/node": "26.6.12",
     "esbuild": "0.28.2",
-    "markdownlint-cli2": "0.24.2",
-    "solid-js": "1.9.17",
+    "markdownlint-cli2": "0.25.0",
+    "solid-js": "1.9.21",
     "typescript": "5.9.3",
     "vitest": "5.1.2"
   },
