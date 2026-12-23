@@ -14,6 +14,7 @@ export function start(ctx: WindowContext) {
   locals.clear()
   loads.clear()
   surfaces.clear()
+  places.clear()
   editors.clear()
   spare.length = 0
 }
@@ -150,8 +151,24 @@ export function load<T>(key: string, at: string | undefined, read: () => Promise
 }
 
 /** What is on screen in each place the panel draws in, so a view can tell when it comes on screen. */
-const surfaces = new Map<string, Set<string>>()
-let drawing: { before: ReadonlySet<string>; now: Set<string>; dark: boolean } | undefined
+const surfaces = new Map<string, { shown: Set<string>; visit: number }>()
+let drawing: { id: string; before: ReadonlySet<string>; now: Set<string>; dark: boolean; arriving: boolean } | undefined
+
+/** Counts the times another session came on screen. */
+let visit = 0
+let routed: string | undefined
+function currentVisit() {
+  const session = services().Sessions.Routed()?.id
+  if (session !== routed) visit++
+  routed = session
+  return visit
+}
+
+/** Another session is on screen: OpenCode makes every view anew for it, so all of them are drawn again. */
+export function sessionChanged() {
+  currentVisit()
+  changed()
+}
 
 /** Whether what is being drawn is on a dark theme. */
 export const onDark = () => drawing?.dark ?? true
@@ -159,10 +176,12 @@ export const onDark = () => drawing?.dark ?? true
 /** Draws one place: a panel tab, a dialog, a settings page. `mounted` and `onDark` work inside it. */
 export function surface<T>(id: string, dark: boolean, draw: () => T): T {
   const outer = drawing
-  drawing = { before: surfaces.get(id) ?? new Set(), now: new Set(), dark }
+  const last = surfaces.get(id)
+  const at = currentVisit()
+  drawing = { id, before: last?.shown ?? new Set(), now: new Set(), dark, arriving: !!last && last.visit !== at }
   try {
     const node = draw()
-    surfaces.set(id, drawing.now)
+    surfaces.set(id, { shown: drawing.now, visit: at })
     return node
   } finally {
     drawing = outer
@@ -179,6 +198,41 @@ export function mounted(key: string, run: () => void) {
 /** A place that is gone, such as a closed dialog: what it showed comes on screen anew the next time. */
 export function leave(id: string) {
   surfaces.delete(id)
+}
+
+const places = new Map<string, { y: number; returning: boolean }>()
+
+/** How long a scrolling part is held where it was, in seconds: long enough to be drawn there once. */
+const HOLD = 0.15
+
+/**
+ * Where a scrolling part is. OpenCode makes the panel anew for each session, which puts every scrolling part back at
+ * its top. While `returning` is true the part has just been made anew and belongs at `y`. A page has a place in each
+ * session, as each session has its own page; a part that is the `same` in every session has one place in all of them.
+ */
+export function scrolled(key: string, same = false) {
+  const id = [drawing?.id, same ? "" : routed, key].join("|")
+  const known = places.get(id) ?? { y: 0, returning: false }
+  places.set(id, known)
+  if (drawing) {
+    const name = `scroll:${key}`
+    const before = drawing.before.has(name)
+    drawing.now.add(name)
+    if (drawing.arriving && known.y > 0) {
+      known.returning = true
+      task.delay(HOLD, () => {
+        known.returning = false
+        changed()
+      })
+    } else if (!drawing.arriving && !before) known.y = 0
+  }
+  return {
+    y: known.y,
+    returning: known.returning,
+    moved: (y: number) => {
+      if (!known.returning) known.y = y
+    },
+  }
 }
 
 const editors = new Map<string, Editor>()

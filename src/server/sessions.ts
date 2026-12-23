@@ -36,7 +36,8 @@ export function toSessionEntry(
     worktree: found.worktree,
     agent: session.agent,
     createdAt: session.time.created,
-    updatedAt: session.time.updated,
+    // Not `time.updated`: OpenCode moves that on when a session is only opened, and the list goes by this time.
+    updatedAt: Math.max(session.time.created, busy ?? 0, idle ?? 0),
     item:
       meta?.kind && meta.number
         ? { kind: meta.kind === "issue" ? "issue" : "pull", number: meta.number, intent: meta.intent }

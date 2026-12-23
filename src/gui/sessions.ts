@@ -480,6 +480,8 @@ export function sessionList(beside: boolean): UiNode {
                 ? loading()
                 : empty(filter.trim() ? `Nothing matches “${filter.trim()}”.` : "No sessions yet. Start one with New session, or add a repository.")),
           ],
+      {},
+      true,
     ),
   ])
 }

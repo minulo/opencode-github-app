@@ -6,7 +6,7 @@ import { addCommands } from "./commands"
 import { addDialogs } from "./dialogs"
 import { keepPanel } from "./follow"
 import { panel, tabPage } from "./frame"
-import { changed, services, start, surface, version } from "./kit"
+import { changed, services, sessionChanged, start, surface, version } from "./kit"
 import { parseUrl, place } from "./nav"
 import { icons } from "./parts"
 import { addPills } from "./pills"
@@ -67,6 +67,7 @@ export = plugin.defineWindow((ctx) => {
 
   const follow = keepPanel()
   Sessions.RoutedChanged.Connect(follow)
+  Sessions.RoutedChanged.Connect(sessionChanged)
   ctx.AddTitlebarItem({
     id: "work",
     show: () => {

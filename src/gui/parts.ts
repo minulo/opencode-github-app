@@ -1,5 +1,5 @@
 import ui from "@opencode/ui"
-import { focusField, editor, onDark, services, type EditorHandlers } from "./kit"
+import { focusField, editor, onDark, scrolled, services, type EditorHandlers } from "./kit"
 import { linkify } from "./markdown"
 import { parseUrl } from "./nav"
 import { useState } from "./state"
@@ -351,9 +351,21 @@ export function heading(label: string, value?: number, gutter = GUTTER): UiNode 
   ])
 }
 
-/** A page's scrolling part. The host keeps its place by its key. */
-export function scroll(key: string, children: Child[], props: UiBoxProps = {}): UiNode {
-  return ui.col({ key, grow: 1, minH: 0, w: "full", scrollY: true, pb: 16, ...props }, children)
+/**
+ * A scrolling part of a view. When another session comes on screen it stays where it was: `same` says that it is the
+ * same part in every session, such as the session list.
+ *
+ * OpenCode can't be told where to scroll to, only to stay at the bottom. So a part that is made anew is first drawn just
+ * long enough for its bottom to be the place it was at: what is above that place, and one view. What it shows lies over
+ * that, and is what gives it its length from the next drawing on.
+ */
+export function scroll(key: string, children: Child[], props: UiBoxProps = {}, same = false): UiNode {
+  const { y, returning, moved } = scrolled(key, same)
+  return ui.col({ key, grow: 1, minH: 0, w: "full", scrollY: true, stickBottom: returning, onScroll: (event) => moved(event.y ?? 0) }, [
+    returning && ui.box({ key: "above", w: "full", h: y, shrink: false }, []),
+    returning && ui.box({ key: "view", w: "full", h: "full", shrink: false }, []),
+    ui.col({ key: "content", w: "full", shrink: false, pb: 16, ...props, ...(returning ? { pin: { top: 0, right: 0, bottom: 0, left: 0 }, clip: true } : {}) }, children),
+  ])
 }
 
 export type RowProps = {

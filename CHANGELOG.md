@@ -10,6 +10,8 @@
   comments and reviews, merging and Agent Merge, new sessions, the pills above the message box, the buttons in the chat,
   the commands and the settings. The terminal UI and the agents' tools are as they were.
 - The app asks before it runs the panel for the first time, and again after each update.
+- **Opening a session moves nothing.** The list goes by when a session's agent last ran, so a session you only open keeps
+  its place, and the list and pages stay scrolled where they were.
 
 ### What looks different
 
