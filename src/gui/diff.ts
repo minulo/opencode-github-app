@@ -3,7 +3,7 @@ import type { DraftComment, PullFile, PullFiles, ReviewComment } from "../shared
 import { commentAnchor, parsePatch, type DiffLine } from "../shared/format"
 import { comment, commentBox, focusSoon } from "./comments"
 import { local, services, version, type Loaded } from "./kit"
-import { button, count, diffStat, empty, GUTTER, icon, iconButton, loading, mono, muted, problem, spacer, title, type Child } from "./parts"
+import { arrow, button, count, diffStat, empty, GUTTER, icon, iconButton, loading, mono, muted, problem, spacer, title, type Child } from "./parts"
 import { errorMessage } from "../shared/errors"
 import { codeLine } from "./timeline"
 
@@ -69,14 +69,13 @@ function fileDiff(props: FilesProps, file: PullFile, open: boolean, onToggle: ()
       onPress: onToggle,
     },
     [
-      icon(open ? "chevron-down" : "chevron-right", "icon-weak"),
+      arrow(key, open),
       mono(status.letter, { color: status.color }),
       title(`${file.previousPath ? `${file.previousPath} → ` : ""}${file.path}`, { mono: true, size: 12, grow: 1 }),
-      written > 0 && ui.row({ gap: 4, align: "center", shrink: false, help: `${written} comment${written === 1 ? "" : "s"}` }, [icon("comment", "icon-weak", { size: 14 }), count(written)]),
+      written > 0 &&
+        ui.row({ gap: 4, align: "center", shrink: false, help: `${written} comment${written === 1 ? "" : "s"}` }, [icon("comment", "icon-weak", { size: 14 }), count(written)]),
       diffStat(file),
-      session &&
-        file.status !== "removed" &&
-        iconButton("open-file", "Open the file", { key: `${key}open`, onPress: () => Workspace.OpenFile(session, file.path) }),
+      session && file.status !== "removed" && iconButton("open-file", "Open the file", { key: `${key}open`, onPress: () => Workspace.OpenFile(session, file.path) }),
     ],
   )
   const frame = (children: Child[]) => [
@@ -94,10 +93,12 @@ function fileDiff(props: FilesProps, file: PullFile, open: boolean, onToggle: ()
   const known = new Set(anchors.map((anchor) => anchor?.key))
   const loose = comments.filter((entry) => entry.line === null || !known.has(anchorKey(entry.side, entry.line)))
 
-  const card = (entry: ReviewComment) =>
-    comment({ key: `${key}${entry.id}`, repo: props.repo, author: entry.author, body: entry.body, time: entry.createdAt, url: entry.url })
+  const card = (entry: ReviewComment) => comment({ key: `${key}${entry.id}`, repo: props.repo, author: entry.author, body: entry.body, time: entry.createdAt, url: entry.url })
   const under = (name: string, children: Child[]) =>
-    ui.frame({ direction: "col", key: `${key}${name}`, gap: 8, pl: 60, pr: GUTTER, py: 8, w: "full", fill: "surface-1", borderSides: [1, 0, 1, 0], border: "border-weak" }, children)
+    ui.frame(
+      { direction: "col", key: `${key}${name}`, gap: 8, pl: 60, pr: GUTTER, py: 8, w: "full", fill: "surface-1", borderSides: [1, 0, 1, 0], border: "border-weak" },
+      children,
+    )
 
   const row = (index: number): UiNode => {
     const line = lines[index]
@@ -195,6 +196,8 @@ export function filesView(props: FilesProps): Child[] {
       button("Expand all", { key: `${props.at}expand`, variant: "ghost", onPress: () => void setAll(true) }),
       button("Collapse all", { key: `${props.at}collapse`, variant: "ghost", onPress: () => void setAll(false) }),
     ]),
-    ...(files.length ? files.flatMap((file) => fileDiff(props, file, isOpen(file.path), () => void setChosen((all) => ({ ...all, [file.path]: !isOpen(file.path) })))) : [empty("No files changed.")]),
+    ...(files.length
+      ? files.flatMap((file) => fileDiff(props, file, isOpen(file.path), () => void setChosen((all) => ({ ...all, [file.path]: !isOpen(file.path) }))))
+      : [empty("No files changed.")]),
   ]
 }

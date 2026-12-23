@@ -117,7 +117,7 @@ async function open(on = "ses_chat", { answers, all = SESSIONS, ...options }: Op
   /** What a row says of its branch's pull request, and what it says on hover. */
   const chip = (id: string) => {
     const found = row(id).within(`list:${id}:pull`)
-    return found.nodes.length ? { text: found.text.replace(/\n/g, " "), help: found.nodes[0].props.help } : undefined
+    return found.nodes.length ? { text: found.text.replace(/\n/g, " "), name: found.nodes[0].props.label } : undefined
   }
   const shown = (id: string) => row(id).nodes.length > 0
   await until(() => shown(all[0].id), "the session list", () => app.panel().text)
@@ -136,8 +136,8 @@ describe("the session list", () => {
     expect(app.doing("ses_done")).toBe("Finished while you were away")
     expect(app.doing("ses_failed")).toBe("Failed")
     expect(app.doing("ses_chat")).toBe("Idle")
-    expect(app.chip("ses_work")!.help).toBe("Pull request #7 is open. Checks failing. Branch retry-upload.")
-    expect(app.chip("ses_done")!.help).toBe("Pull request #9 is merged. Checks passed. Branch issue-3-uploads.")
+    expect(app.chip("ses_work")!.name).toBe("Pull request #7 is open. Checks failing. Branch retry-upload.")
+    expect(app.chip("ses_done")!.name).toBe("Pull request #9 is merged. Checks passed. Branch issue-3-uploads.")
     expect(app.chip("ses_failed")).toBeUndefined()
   })
 
@@ -370,15 +370,6 @@ describe("the session list", () => {
     const hidden = header.nodes.filter((node) => node.props.revealOnHover)
     expect(hidden).toHaveLength(1)
     expect(hidden[0].props.pin).toEqual({ right: 0, top: 0 })
-  })
-
-  test("pointing at a title or a repository too long for the list shows all of it; a short one has no tooltip", async () => {
-    const long = "Retry the upload when the connection drops halfway"
-    const app = await open("ses_chat", { all: [...SESSIONS, entry("ses_long", { title: long, repo: "acme/app", branch: "retry", updatedAt: 9 })] })
-    const help = (id: string, title: string) => app.row(id).nodes.find((node) => node.words === title)!.props.help
-
-    expect(help("ses_long", long)).toBe(long)
-    expect(help("ses_work", "Retry uploads")).toBeUndefined()
   })
 
   test("a private repository keeps its lock, open or folded", async () => {

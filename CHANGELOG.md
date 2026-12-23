@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.7.0
+
+### The feel of 0.5.0 is back
+
+- **Long names slide.** Point at a row and a name too long for it slides to its end, and goes back when you leave. The
+  name of the session or repository you are in slides there and back by itself, with a rest of three seconds at each side.
+- **Lists give at their ends.** Scroll past the top or bottom and the rows go a little further, then ease back. With a
+  mouse wheel that has notches they do so as they reach an end, so that no notch is lost. A list's edge fades while there
+  is more beyond it.
+- **Cards on hover, as in the Copilot app.** Rest the pointer on a session, pull request, issue or repository and a card
+  beside it shows the whole name and what else is known: state, branch, checks, people, and how the description starts.
+- **Rows answer the pointer.** A repository's icon turns into an arrow that says which way it folds, changed lines and
+  times make way for the buttons, faces spread, and names brighten. Folding a repository glides instead of jumping, arrows
+  turn, buttons give a little under a press, and resolved conversations step back until you point at them.
+- With "reduce motion" on, names keep still and lists stop at their ends.
+
 ## 0.6.0
 
 ### The desktop panel, rebuilt for OpenCode 2.6

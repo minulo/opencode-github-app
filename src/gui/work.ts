@@ -1,10 +1,32 @@
 import ui from "@opencode/ui"
-import type { AgentMergeJob, Item, ItemRef, Label, Person, SessionLink } from "../shared/types"
+import type { AgentMergeJob, Item, ItemRef, Label, Person, PullSummary, SessionLink } from "../shared/types"
 import { itemKey } from "../shared/types"
 import { AGENT_MERGE_LABELS, agentMergeTone, checkGlyph, checkLabel, relativeTime, repoName, reviewLabel } from "../shared/format"
 import { startSession } from "./actions"
+import { itemCard } from "./cards"
 import { services, warm } from "./kit"
-import { count, diffStat, fact, facts, icon, iconButton, icons, label, meaning, menuButton, muted, quiet, row, title, type Child, type Entry, type Meaning } from "./parts"
+import { fade, pointing } from "./motion"
+import {
+  behind,
+  count,
+  diffStat,
+  fact,
+  facts,
+  icon,
+  iconButton,
+  icons,
+  label,
+  meaning,
+  menuButton,
+  muted,
+  quiet,
+  row,
+  rowName,
+  title,
+  type Child,
+  type Entry,
+  type Meaning,
+} from "./parts"
 import { checkColor } from "./sessions"
 import { useState } from "./state"
 
@@ -32,7 +54,10 @@ export function labels(values: readonly Label[]): Child[] {
 }
 
 function initials(person: Person) {
-  const words = (person.login ?? person.name).replace(/\[bot\]$/, "").split(/[\s._-]+/).filter(Boolean)
+  const words = (person.login ?? person.name)
+    .replace(/\[bot\]$/, "")
+    .split(/[\s._-]+/)
+    .filter(Boolean)
   return (words.length > 1 ? words[0]![0]! + words[1]![0]! : (words[0] ?? "?").slice(0, 2)).toUpperCase()
 }
 
@@ -45,20 +70,30 @@ export function avatar(person: Person, size = 18): UiNode {
   return ui.image({ src: person.avatar, w: size, h: size, radius: size / 2, fit: "cover" }, letters)
 }
 
-/** The people who worked on a pull request's branch: three faces that overlap, then how many more, all named on hover. */
-export function facepile(people: readonly Person[]): Child {
+/** The people who worked on a pull request's branch: three faces that overlap, and make room for each other while the row is pointed at, then how many more. */
+export function facepile(key: string, people: readonly Person[]): Child {
   if (!people.length) return undefined
+  const apart = fade(`${key}:faces`, pointing(key).over)
   const names = people.map((person) => (person.login ? `@${person.login}` : person.name)).join(", ")
   const rest = people.length - 3
-  return ui.row({ align: "center", shrink: false, role: "img", label: `Worked on by ${names}`, help: names, h: 20 }, [
-    ...people.slice(0, 3).map((person, index) =>
-      ui.box({ radius: 11, w: 22, h: 22, center: true, fill: "bg-base", shrink: false, ...(index ? { ml: -8 } : {}) }, [avatar(person)]),
-    ),
+  return ui.row({ align: "center", shrink: false, role: "img", label: `Worked on by ${names}`, h: 20 }, [
+    ...people
+      .slice(0, 3)
+      .map((person, index) => ui.box({ radius: 11, w: 22, h: 22, center: true, fill: "bg-base", shrink: false, ...(index ? { ml: -8 + 5 * apart } : {}) }, [avatar(person)])),
     rest > 0 && ui.box({ ml: 2 }, [count(`+${rest}`)]),
   ])
 }
 
 const reviewMeaning = (decision: string | null): Meaning => (decision === "APPROVED" ? "success" : decision === "CHANGES_REQUESTED" ? "danger" : "muted")
+
+/** How much of a row's name its two buttons lie over, when the row has nothing at its end. */
+const COVER = 54
+/** About how wide a pull request's faces and changed lines are at the end of its row, with the room before them. */
+function endWidth(pull: PullSummary) {
+  const people = pull.contributors?.length ?? 0
+  const faces = people ? 22 + 14 * (Math.min(people, 3) - 1) + (people > 3 ? 20 : 0) + 8 : 0
+  return faces + 8 + 5 + 7 * `+${pull.additions}-${pull.deletions}`.length
+}
 
 /** Opens a pull request's or an issue's page. */
 export function openItem(item: ItemRef & { kind: "pull" | "issue"; title?: string }) {
@@ -96,10 +131,10 @@ export function itemRow(place: string, item: Item, options: { link?: SessionLink
         return item.kind === "pull" ? state.gh().pull(ref) : state.gh().issue(ref)
       }),
     main: [
-      title(item.title),
+      rowName(key, item.title, { covered: pull ? Math.max(0, COVER - endWidth(pull)) : COVER }),
       facts([
         fact(`${options.showRepo === false ? "" : `${repoName(item.repo)} `}#${item.number}`),
-        pull && pull.checks !== "none" && muted(checkGlyph(pull.checks), { color: checkColor(pull.checks), help: checkLabel(pull.checks) }),
+        pull && pull.checks !== "none" && muted(checkGlyph(pull.checks), { color: checkColor(pull.checks) }),
         !!pull?.author && fact(`@${pull.author}`),
         fact(relativeTime(item.updatedAt)),
         !!pull && !!reviewLabel(pull.reviewDecision) && fact(reviewLabel(pull.reviewDecision), reviewMeaning(pull.reviewDecision)),
@@ -108,7 +143,8 @@ export function itemRow(place: string, item: Item, options: { link?: SessionLink
         options.link && fact(session ? "session" : "worktree", "muted", { icon: "outline-worktree", help: options.link.branch }),
       ]),
     ],
-    end: pull ? [facepile(pull.contributors ?? []), diffStat(pull)] : [],
+    end: pull ? [facepile(key, pull.contributors ?? []), behind(key, [diffStat(pull)])] : [],
+    card: () => itemCard(item),
     actions: [
       session
         ? iconButton("window-cursor", "Go to session", { key: `${key}:session`, onPress: () => state.openSession(session) })
@@ -130,7 +166,7 @@ export function jobRow(job: AgentMergeJob): UiNode {
     mark: icon(busy ? icons.working : icons.agent, meaning(tone), busy ? { spin: true } : {}),
     onPress: () => state.openPull(job),
     main: [
-      title(job.title),
+      rowName(key, job.title, { covered: 28 }),
       facts([fact(`${repoName(job.repo)} #${job.number}`), fact(AGENT_MERGE_LABELS[job.status], tone), title(job.detail, { size: 12, color: quiet() })], { wrap: false }),
     ],
     actions: [iconButton("window-cursor", "Go to session", { key: `${key}:session`, onPress: () => state.openSession(job.sessionID) })],

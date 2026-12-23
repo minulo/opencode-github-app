@@ -1,6 +1,6 @@
 import ui from "@opencode/ui"
 import { panel } from "./frame"
-import { app, forget, leave, local, services, surface, version, type Setter } from "./kit"
+import { app, forget, leave, local, services, surface, type Setter } from "./kit"
 import { muted, text, type Child } from "./parts"
 
 /** What a dialog's content is drawn with. */
@@ -46,18 +46,16 @@ export function addDialogs() {
       render: (view) => {
         const dialog = opened
         if (dialog?.size !== id) return undefined
-        return view.Memo(dialog.key, `${version()}|${view.dark}`, () =>
-          surface(dialog.key, view.dark, () =>
-            dialog.draw({
-              key: dialog.key,
-              close: () => {
-                // The dialog may have been closed, and another opened, while something it started was under way.
-                if (opened !== dialog) return
-                Dialog.Close()
-                clear(dialog)
-              },
-            }),
-          ),
+        return surface(view, dialog.key, [], () =>
+          dialog.draw({
+            key: dialog.key,
+            close: () => {
+              // The dialog may have been closed, and another opened, while something it started was under way.
+              if (opened !== dialog) return
+              Dialog.Close()
+              clear(dialog)
+            },
+          }),
         )
       },
       onDismiss: () => {
@@ -91,7 +89,18 @@ export function frame(props: { title: string; description?: string; children: Ch
     ui.col({ px: 16, pt: 4, pb: 16, gap: 14, w: "full", ...(props.fill ? { grow: 1, minH: 0 } : {}) }, props.children),
     props.footer &&
       ui.frame(
-        { direction: "row", gap: 8, px: 16, py: 12, align: "center", justify: "end", borderSides: [1, 0, 0, 0], border: "border-weak", w: "full", shrink: false },
+        {
+          direction: "row",
+          gap: 8,
+          px: 16,
+          py: 12,
+          align: "center",
+          justify: "end",
+          borderSides: [1, 0, 0, 0],
+          border: "border-weak",
+          w: "full",
+          shrink: false,
+        },
         props.footer,
       ),
   ])

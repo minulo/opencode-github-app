@@ -13,6 +13,7 @@ import { load, local, services, typed, type Loaded } from "./kit"
 import type { PullTab } from "./nav"
 import {
   area,
+  arrow,
   button,
   count,
   empty,
@@ -29,6 +30,7 @@ import {
   muted,
   problem,
   row,
+  rowName,
   scroll,
   spacer,
   tabs,
@@ -177,28 +179,35 @@ function mergeBox(at: string, pull: PullDetail, onTab: (tab: PullTab) => void, a
     ])
   return card(
     [
-      line(stateIcon(review, "review"), text(reviewLabel(pull.reviewDecision) || (pull.reviewers.length ? "Reviews" : "No reviews yet")), !!reviewers && muted(reviewers, { wrap: true })),
+      line(
+        stateIcon(review, "review"),
+        text(reviewLabel(pull.reviewDecision) || (pull.reviewers.length ? "Reviews" : "No reviews yet")),
+        !!reviewers && muted(reviewers, { wrap: true }),
+      ),
       line(
         stateIcon(checkMeaning(pull.checks), "dash"),
         ui.row({ key: `${at}to-checks`, role: "link", label: "Show the checks", focusable: true, hoverGroup: true, onPress: () => onTab("checks") }, [
           text(pull.checksSummary.total ? checkLabel(pull.checks, pull.checksSummary) : "No checks", { hoverGroupColor: "text-strong" }),
         ]),
         failing.length > 0 && muted(`Failing: ${failing.slice(0, 3).join(", ")}${failing.length > 3 ? ` and ${failing.length - 3} more` : ""}`, { wrap: true }),
-        pull.checksSummary.failed > 0 &&
-          button("Fix failing checks", { key: `${at}fix-checks`, icon: icons.agent, onPress: () => void sendPrompt(pull, "fix-checks", pull.link) }),
+        pull.checksSummary.failed > 0 && button("Fix failing checks", { key: `${at}fix-checks`, icon: icons.agent, onPress: () => void sendPrompt(pull, "fix-checks", pull.link) }),
       ),
       line(
         stateIcon(merge, "branch"),
         text(MERGE_STATE[pull.mergeStateStatus] ?? pull.mergeStateStatus.toLowerCase(), { wrap: true }),
         pull.autoMerge && muted("Auto-merge is on: GitHub merges it when everything passes.", { wrap: true }),
-        pull.mergeStateStatus === "BEHIND" &&
-          button("Update branch", { key: `${at}update`, busy: busy() === "update-branch", onPress: () => run("update-branch") }),
+        pull.mergeStateStatus === "BEHIND" && button("Update branch", { key: `${at}update`, busy: busy() === "update-branch", onPress: () => run("update-branch") }),
       ),
       ui.row({ gap: 8, px: 10, py: 10, wrap: true, w: "full" }, [
         pull.isDraft
           ? button("Ready for review", { key: `${at}ready`, variant: "contrast", busy: busy() === "ready", onPress: () => run("ready") })
           : // The one filled button is the thing to do next, and merging is that only once nothing stands in its way.
-            button("Merge…", { key: `${at}merge`, variant: merge === "success" ? "contrast" : "neutral", icon: icons.merged, onPress: () => mergePull({ repo: pull.repo, number: pull.number }) }),
+            button("Merge…", {
+              key: `${at}merge`,
+              variant: merge === "success" ? "contrast" : "neutral",
+              icon: icons.merged,
+              onPress: () => mergePull({ repo: pull.repo, number: pull.number }),
+            }),
         button("Agent Merge", { key: `${at}agent-merge`, icon: icons.agent, onPress: () => agentMergeFor(pull, pull.link) }),
       ]),
     ],
@@ -248,7 +257,11 @@ function conversationView(at: string, pull: PullDetail, conversation: Loaded<Con
           ]),
           text(job.detail, { wrap: true }),
           muted(
-            `${job.attempts}/${job.maxAttempts} agent attempts · ${[job.fixChecks && "fixes checks", job.addressFeedback && "addresses feedback", job.merge && `merges (${job.method})`]
+            `${job.attempts}/${job.maxAttempts} agent attempts · ${[
+              job.fixChecks && "fixes checks",
+              job.addressFeedback && "addresses feedback",
+              job.merge && `merges (${job.method})`,
+            ]
               .filter(Boolean)
               .join(", ")}`,
             { wrap: true },
@@ -299,10 +312,12 @@ function commitsView(at: string, read: Loaded<{ commits: PullCommit[] }>, onRetr
       row({
         key: `${at}row:${commit.sha}`,
         label: commit.message,
-        help: "Open the commit on GitHub",
         mark: icon(icons.commit, "icon-weak"),
         onPress: () => System.OpenExternal(commit.url),
-        main: [title(commit.message), facts([mono(commit.sha.slice(0, 7)), fact(commit.author), fact(relativeTime(commit.date)), commit.verified && fact("Verified", "success")])],
+        main: [
+          rowName(`${at}row:${commit.sha}`, commit.message),
+          facts([mono(commit.sha.slice(0, 7)), fact(commit.author), fact(relativeTime(commit.date)), commit.verified && fact("Verified", "success")]),
+        ],
       }),
     ),
   ]
@@ -344,11 +359,7 @@ function checksView(at: string, pull: PullDetail, act: Act): Child[] {
             hoverGroup: true,
             onPress: () => void setChosen((all) => ({ ...all, [group.id]: !open })),
           },
-          [
-            ui.box({ w: 16, center: true }, [icon(open ? "chevron-down" : "chevron-right", "icon-weak")]),
-            muted(group.label, { hoverGroupColor: "text-strong" }),
-            count(group.checks.length),
-          ],
+          [ui.box({ w: 16, center: true }, [arrow(`${at}group:${group.id}`, open)]), muted(group.label, { hoverGroupColor: "text-strong" }), count(group.checks.length)],
         ),
         ...(open ? group.checks : []).map((check, index) => {
           const { url } = check
@@ -356,7 +367,14 @@ function checksView(at: string, pull: PullDetail, act: Act): Child[] {
             key: `${at}check:${group.id}:${index}`,
             label: check.name,
             mark: stateIcon(checkMeaning(check.state), "dash"),
-            main: [title(check.name), facts([!!check.workflow && fact(check.workflow), fact(check.conclusion?.toLowerCase() ?? check.status.toLowerCase().replace("_", " ")), !!duration(check) && fact(duration(check))])],
+            main: [
+              rowName(`${at}check:${group.id}:${index}`, check.name),
+              facts([
+                !!check.workflow && fact(check.workflow),
+                fact(check.conclusion?.toLowerCase() ?? check.status.toLowerCase().replace("_", " ")),
+                !!duration(check) && fact(duration(check)),
+              ]),
+            ],
             end: url ? [iconButton("square-arrow-top-right", "Open details", { key: `${at}check:${group.id}:${index}:open`, onPress: () => System.OpenExternal(url) })] : [],
           })
         }),
@@ -410,9 +428,7 @@ export function pullPage(ref: ItemRef, tab: PullTab, onTab: (tab: PullTab) => vo
     const more: Entry[] = open
       ? [
           { label: "Review it with the agent", icon: "review", run: () => start("review") },
-          ...(feedback
-            ? [{ label: "Address the feedback with the agent", icon: "comment" as const, run: () => void sendPrompt(value, "address-feedback", value.link) }]
-            : []),
+          ...(feedback ? [{ label: "Address the feedback with the agent", icon: "comment" as const, run: () => void sendPrompt(value, "address-feedback", value.link) }] : []),
           "separator",
           value.isDraft
             ? { label: "Mark as ready for review", icon: "check", run: () => void act("ready") }
@@ -426,7 +442,7 @@ export function pullPage(ref: ItemRef, tab: PullTab, onTab: (tab: PullTab) => vo
   }
 
   const waiting = pending()
-  const body =
+  const body = () =>
     tab === "conversation"
       ? conversationView(at, value, conversation, { refresh, onTab, act })
       : tab === "commits"
@@ -452,11 +468,7 @@ export function pullPage(ref: ItemRef, tab: PullTab, onTab: (tab: PullTab) => vo
       refresh,
       menu,
       did: summary(value),
-      more: [
-        { text: " · " },
-        { text: `+${value.additions}`, color: "status-success" },
-        { text: ` −${value.deletions}`, color: "status-danger" },
-      ],
+      more: [{ text: " · " }, { text: `+${value.additions}`, color: "status-success" }, { text: ` −${value.deletions}`, color: "status-danger" }],
       actions: [
         open && button("Review", { key: `${at}review`, variant: waiting.length ? "neutral" : "contrast", icon: "review", onPress: review }),
         goToSession(at, value.link?.sessionID) || (open && button("New session", { key: `${at}start`, icon: "new-session", onPress: () => start() })),
@@ -482,9 +494,7 @@ export function pullPage(ref: ItemRef, tab: PullTab, onTab: (tab: PullTab) => vo
     open &&
       (tab === "files" || waiting.length > 0) &&
       ui.frame({ direction: "row", px: GUTTER, h: 44, gap: 8, align: "center", w: "full", shrink: false, borderSides: [1, 0, 0, 0], border: "border-weak" }, [
-        waiting.length
-          ? muted(`${waiting.length} pending comment${waiting.length === 1 ? "" : "s"}`, { color: "text-base" })
-          : muted("Hover a diff line and click + to comment."),
+        waiting.length ? muted(`${waiting.length} pending comment${waiting.length === 1 ? "" : "s"}`, { color: "text-base" }) : muted("Hover a diff line and click + to comment."),
         waiting.length > 0 && button("Discard", { key: `${at}discard`, variant: "ghost", onPress: () => setPending([]) }),
         spacer(),
         // Until there are comments to send, Review at the top of the page is the one to press.

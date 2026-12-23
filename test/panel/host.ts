@@ -88,7 +88,8 @@ export class Screen {
   /** Every node, in reading order. */
   get nodes(): Drawn[] {
     const all: Drawn[] = []
-    const walk = (node: Drawn) => (all.push(node), node.children.forEach(walk))
+    // What is drawn unseen, such as the copy of a name that is only there to be measured, is not on screen.
+    const walk = (node: Drawn) => void (node.props.opacity !== 0 && (all.push(node), node.children.forEach(walk)))
     if (this.root) walk(this.root)
     return all
   }
@@ -177,6 +178,9 @@ export type Options = {
   /** The app keeps inner sidebars at this edge. */
   side?: "start" | "end"
   narrow?: boolean
+  /** The user asked for less motion. */
+  still?: boolean
+  platform?: "macos" | "windows" | "linux"
   /** The background jobs the server says are running. */
   jobs?: Array<{ id: string; kind: string; sessionID: string; status: "running" }>
   /** What the panel kept the last time it ran. */
@@ -332,6 +336,7 @@ export async function start(options: Options = {}) {
     Theme: { Resolve: (color: string) => (color === "bg-base" ? "#161616FF" : "#A0A0A0FF"), Changed: event<[]>() },
     System: { OpenExternal: (url: string) => void external.push(url), CopyText: (text: string) => void copied.push(text) },
     Notifications: { Notify: () => undefined },
+    App: { Platform: options.platform ?? "macos" },
     Store: { Value: stored, Memory: stored },
   }
 
@@ -367,6 +372,7 @@ export async function start(options: Options = {}) {
   const memos = new Map<string, { version: unknown; node: Drawn }>()
   const viewOf = (place: string) => ({
     dark: true,
+    reducedMotion: !!options.still,
     Memo: (id: string, version: unknown, draw: () => Drawn) => {
       const known = memos.get(`${place}:${id}`)
       if (known && known.version === version) return known.node

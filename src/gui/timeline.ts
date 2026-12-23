@@ -4,7 +4,8 @@ import { relativeTime } from "../shared/format"
 import { card, comment, commentBox, focusSoon } from "./comments"
 import { hunkTail, type Entry, type HunkLine, type ThreadView } from "./conversation"
 import { local, services } from "./kit"
-import { button, chips, icon, iconButton, icons, meaning, mono, muted, name, prose, rich, spacer, quiet, title, type Child, type Meaning } from "./parts"
+import { fade, point, pointing } from "./motion"
+import { arrow, button, chips, icon, iconButton, icons, meaning, mono, muted, name, prose, rich, spacer, quiet, title, type Child, type Meaning } from "./parts"
 import { useState } from "./state"
 import { openItem } from "./work"
 
@@ -86,13 +87,16 @@ function thread(at: string, repo: string, value: ThreadView, actions?: ThreadAct
       onPress: () => setOpen(!open()),
     },
     [
-      icon(open() ? "chevron-down" : "chevron-right", "icon-weak"),
+      arrow(key, open()),
       title(path, { mono: true, size: 12, color: quiet(), hoverGroupColor: "text-strong" }),
       value.isOutdated && muted("Outdated"),
       value.isResolved && muted("Resolved", { color: "status-success" }),
     ],
   )
-  if (!open()) return card([header], { key: `${key}card`, py: 4 })
+  // What is settled steps back until it is pointed at.
+  const back = `${key}card`
+  const strength = value.isResolved ? { opacity: 0.75 + 0.25 * fade(back, pointing(back).over), onHover: (event: UiEvent) => point(back, !!event.entered) } : {}
+  if (!open()) return card([header], { key: `${key}card`, py: 4, ...strength })
 
   const controls = (does: ThreadActions) =>
     replying()
@@ -131,12 +135,10 @@ function thread(at: string, repo: string, value: ThreadView, actions?: ThreadAct
           lines.map((line) => codeLine(line.type, line.text)),
           { px: 0, py: 0, gap: 0, clip: true },
         ),
-      ...value.comments.map((entry) =>
-        comment({ key: `${key}${entry.id}`, repo, author: entry.author, body: entry.body, time: entry.createdAt, url: entry.url }),
-      ),
+      ...value.comments.map((entry) => comment({ key: `${key}${entry.id}`, repo, author: entry.author, body: entry.body, time: entry.createdAt, url: entry.url })),
       actions && controls(actions),
     ],
-    { key: `${key}card`, gap: 8 },
+    { key: `${key}card`, gap: 8, ...strength },
   )
 }
 
@@ -160,32 +162,34 @@ export function timeline(at: string, repo: string, entries: readonly Entry[], ac
     }
     if (entry.kind === "thread") return thread(at, repo, entry.thread, actions)
     if (entry.kind === "commits")
-      return ui.box({ key: `${at}commits:${entry.commits[0]?.sha}`, pl: 16, w: "full" }, [ui.frame(
-        { direction: "col", pl: 6, w: "full", borderSides: [0, 0, 0, 2], border: "border-weak" },
-        entry.commits.map((commit) =>
-          ui.row(
-            {
-              key: `${at}commit:${commit.sha}`,
-              gap: 8,
-              h: 26,
-              px: 6,
-              align: "center",
-              w: "full",
-              radius: 4,
-              role: "button",
-              label: commit.message,
-              help: "Open the commit on GitHub",
-              focusable: true,
-              hover: "surface-hover",
-              press: "surface-press",
-              onPress: () => {
-                if (commit.url) System.OpenExternal(commit.url)
+      return ui.box({ key: `${at}commits:${entry.commits[0]?.sha}`, pl: 16, w: "full" }, [
+        ui.frame(
+          { direction: "col", pl: 6, w: "full", borderSides: [0, 0, 0, 2], border: "border-weak" },
+          entry.commits.map((commit) =>
+            ui.row(
+              {
+                key: `${at}commit:${commit.sha}`,
+                gap: 8,
+                h: 26,
+                px: 6,
+                align: "center",
+                w: "full",
+                radius: 4,
+                role: "button",
+                label: commit.message,
+                help: "Open the commit on GitHub",
+                focusable: true,
+                hover: "surface-hover",
+                press: "surface-press",
+                onPress: () => {
+                  if (commit.url) System.OpenExternal(commit.url)
+                },
               },
-            },
-            [icon(icons.commit, "icon-weak", { size: 14 }), title(commit.message, { size: 12, color: quiet(), grow: 1 }), mono(commit.sha.slice(0, 7))],
+              [icon(icons.commit, "icon-weak", { size: 14 }), title(commit.message, { size: 12, color: quiet(), grow: 1 }), mono(commit.sha.slice(0, 7))],
+            ),
           ),
         ),
-      )])
+      ])
     if (entry.kind === "event") {
       const { item } = entry
       const { source } = item

@@ -123,7 +123,7 @@ export function repoPage(repo: string, tab: RepoTab, onTab: (tab: RepoTab) => vo
         },
       }),
     ]),
-    scroll(`${at}${tab}:scroll`, [
+    scroll(`${at}${tab}:scroll`, () => [
       // Beside the page, the session list already shows them.
       ...(!besideSessions() && sessions.length > 0 && filter() === "open" && !query()
         ? [

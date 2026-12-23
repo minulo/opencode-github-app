@@ -1,5 +1,6 @@
 import ui from "@opencode/ui"
-import { focusField, editor, onDark, scrolled, services, version, type EditorHandlers } from "./kit"
+import { focusField, editor, onDark, part, scrolled, services, version, type EditorHandlers } from "./kit"
+import { EDGE, fade, point, pointAside, pointing, press, scrollsAlone, slide, stretch } from "./motion"
 import { soften } from "../shared/colors"
 import { linkify } from "./markdown"
 import { parseUrl } from "./nav"
@@ -91,9 +92,53 @@ export function rich(items: UiRichItem[], props: UiTextProps = {}): UiNode {
 
 export const name = (login: string): UiRichSegment => ({ text: `@${login}`, color: "text-base" })
 
-/** A row's title. One too long for its row fades out at the edge. */
+/** One line of text. One too long for its place fades out at the edge. */
 export function title(content: string, props: UiTextProps = {}): UiNode {
   return text(content, { noWrap: true, fadeOut: true, minW: 0, shrink: true, ...props })
+}
+
+/** A colour that fades to nothing, as the colours of a gradient. */
+const fading = (color: Color): Color[] => {
+  const solid = services().Theme.Resolve(color) as HexColor
+  return [solid, `${solid.slice(0, 7)}00` as HexColor]
+}
+
+/** How wide the fade is where a name that has slid goes out of sight at its start, in points. */
+const LEAD = 12
+
+export type NameProps = UiTextProps & {
+  selected?: boolean
+  /** How much of the name's room the row's buttons lie over while the row is pointed at. */
+  covered?: number
+  /** Said more quietly after it, in the room it leaves. */
+  after?: string
+}
+
+/**
+ * The name on a row or a header. One too long for its place fades out at the edge, and slides to its end while the
+ * row is pointed at, past whatever the row's buttons cover. The name of what is selected slides there and back by
+ * itself. `key` is the row's, whose `onHover` tells `point`.
+ */
+export function rowName(key: string, content: string, { selected = false, covered = 0, after, ...props }: NameProps = {}): UiNode {
+  const { over } = pointing(key)
+  const { id, x, live, measured } = slide(key, over, selected)
+  const words = { noWrap: true, ...props }
+  const lead = { left: 0, top: 0, bottom: 0 }
+  const wash = (color: Color) => ui.box({ pin: lead, w: LEAD, gradient: fading(color), angle: 90 })
+  return ui.row({ key: `${key}:name`, grow: 1, minW: 0, h: props.lineHeight ?? 20, shrink: true, clip: true, ...(over && covered ? { pr: covered } : {}) }, [
+    // This grows as it moves to the start, so that the text's own fade stays at the edge until its last letter is there.
+    ui.row({ grow: 1, minW: 0, gap: 6, shrink: true, ...(x ? { ml: -x } : {}) }, [
+      text(content, { fadeOut: true, minW: 0, shrink: true, ...words }),
+      !!after && muted(after, { noWrap: true, fadeOut: true, w: 0, minW: 0, grow: 1 }),
+    ]),
+    x > 0 && ui.box({ pin: lead, w: LEAD, opacity: Math.min(1, x / LEAD) }, [wash("bg-base"), selected && wash("surface-selected"), over && wash("surface-hover")]),
+    // Only the app knows how wide a text is. It says so of what can scroll, so an unseen copy of the name can.
+    live &&
+      ui.row(
+        { key: `${key}:measure:${id}`, pin: { left: 0, top: 0, right: over ? covered : 0 }, h: 1, gap: 6, opacity: 0, scrollX: true, onScroll: (event) => measured(event.maxX ?? 0) },
+        [text(content, { ...words, shrink: false }), !!after && muted(after, { noWrap: true, shrink: false })],
+      ),
+  ])
 }
 
 /** An icon is as quiet as the words beside it, unless its colour says something. */
@@ -130,6 +175,7 @@ export function button(label: string, props: ButtonProps): UiNode {
       shrink: false,
       role: "button",
       label,
+      pressScale: 0.97,
       focusable: !off,
       disabled: off,
       opacity: off ? 0.5 : 1,
@@ -138,10 +184,7 @@ export function button(label: string, props: ButtonProps): UiNode {
         : { ...(variant === "ghost" ? {} : { fill: "surface-2" as const }), hover: "surface-hover" as const, press: "surface-press" as const }),
       ...(off ? {} : { onPress: () => props.onPress() }),
     },
-    [
-      props.busy ? ui.loader({ size: 14 }) : props.icon && icon(props.icon, ink, { size: 14 }),
-      text(label, { size: 12, color: ink, noWrap: true }),
-    ],
+    [props.busy ? ui.loader({ size: 14 }) : props.icon && icon(props.icon, ink, { size: 14 }), text(label, { size: 12, color: ink, noWrap: true })],
   )
 }
 
@@ -280,9 +323,10 @@ export function chips<Id extends string>(key: string, value: Id, entries: Readon
           ...(on ? { fill: "surface-selected" as const } : {}),
           hover: "surface-hover",
           press: "surface-press",
+          hoverGroup: true,
           onPress: () => onPick(entry.id),
         },
-        [title(entry.label, { size: 12, color: on ? "text-strong" : quiet() })],
+        [title(entry.label, { size: 12, color: on ? "text-strong" : quiet(), hoverGroupColor: "text-strong" })],
       )
     }),
   )
@@ -345,7 +389,8 @@ export function area(key: string, options: FieldOptions & { h?: number }): UiNod
   })
   // The app takes a press only on the lines of text, so an empty box is covered with something to press as a whole.
   const cover = content.Text() === "" && !options.disabled && ui.box({ key: `${key}:cover`, pin: { left: 0, top: 0, right: 0, bottom: 0 }, onPress: () => focusField(key) })
-  return ui.box({ w: "full" }, [box, cover])
+  // One with more lines than it shows scrolls by itself, so a list around it leaves it the wheel.
+  return ui.box({ w: "full", onHover: (event) => scrollsAlone(key, !!event.entered) }, [box, cover])
 }
 
 /** What stands in for a list or a page that has nothing to show. */
@@ -365,10 +410,7 @@ export function problem(key: string, what: string, why?: string, onRetry?: () =>
 
 /** The name of a group in a list, with how many it has. */
 export function heading(label: string, value?: number, gutter = GUTTER): UiNode {
-  return ui.row({ px: gutter, pt: 12, pb: 4, gap: 6, align: "center", role: "heading", label }, [
-    muted(label),
-    value !== undefined && count(value),
-  ])
+  return ui.row({ px: gutter, pt: 12, pb: 4, gap: 6, align: "center", role: "heading", label }, [muted(label), value !== undefined && count(value)])
 }
 
 /**
@@ -379,13 +421,46 @@ export function heading(label: string, value?: number, gutter = GUTTER): UiNode 
  * long enough for its bottom to be the place it was at: an empty stretch as tall as what is above that place, then one
  * view, which shows the content from that place on. From the next drawing on the content has its own length again.
  */
-export function scroll(key: string, children: Child[], props: UiBoxProps = {}, same = false): UiNode {
-  const { y, returning, moved } = scrolled(key, same)
-  return ui.col({ key, grow: 1, minH: 0, w: "full", scrollY: true, stickBottom: returning, onScroll: (event) => moved(event.y ?? 0) }, [
-    returning && ui.box({ key: "above", w: "full", h: y, shrink: false }, []),
-    ui.col({ key: "view", w: "full", shrink: false, ...(returning ? { h: "full", clip: true } : {}) }, [
-      ui.col({ key: "content", w: "full", shrink: false, pb: 16, ...props, ...(returning ? { pin: { top: -y, right: 0, left: 0 } } : {}) }, children),
-    ]),
+export function scroll(key: string, children: () => Child[], props: UiBoxProps = {}, same = false): UiNode {
+  const { id, y, returning, moved } = scrolled(key, same)
+  const { offset, above, below, scrolled: follow, wheel } = stretch(id)
+  const edge = (side: "top" | "bottom", h: number, more: number) =>
+    !returning &&
+    more > 0.5 &&
+    ui.box({
+      key: side,
+      pin: { left: 0, right: 0, [side]: 0 },
+      h,
+      opacity: Math.min(1, more / EDGE),
+      gradient: fading("bg-base"),
+      angle: side === "top" ? 180 : 0,
+    })
+  return ui.canvas({ key: `${key}:edge`, grow: 1, minH: 0, w: "full", ...(wheel ? { onScroll: wheel } : {}) }, [
+    ui.col(
+      {
+        key,
+        grow: 1,
+        minH: 0,
+        w: "full",
+        h: "full",
+        scrollY: true,
+        stickBottom: returning,
+        onScroll: (event) => {
+          moved(event.y ?? 0)
+          if (!returning) follow(event.y ?? 0, event.maxY)
+        },
+      },
+      [
+        returning && ui.box({ key: "above", w: "full", h: y, shrink: false }, []),
+        ui.col({ key: "view", w: "full", shrink: false, offset: { x: 0, y: offset }, ...(returning ? { h: "full", clip: true } : {}) }, [
+          ui.col({ key: "content", w: "full", shrink: false, ...(returning ? { pin: { top: -y, right: 0, left: 0 } } : {}) }, [
+            part(key, () => ui.col({ w: "full", pb: 16, ...props }, children())),
+          ]),
+        ]),
+      ],
+    ),
+    edge("top", 12, above),
+    edge("bottom", 24, below),
   ])
 }
 
@@ -404,23 +479,50 @@ export type RowProps = {
   /** Runs as the pointer comes over it, and with `false` as it leaves. */
   onHover?: (entered: boolean) => void
   selected?: boolean
-  help?: string
   gutter?: number
+  /** What a card beside the row says of it, once the pointer has rested on it. */
+  card?: () => UiNode
+  cardPlace?: CardPlace
+}
+
+/** Something the row's buttons lie over: it goes while they show, so that none of it is seen beside them. */
+export function behind(key: string, children: Child[]): UiNode {
+  return ui.row({ gap: 8, align: "center", shrink: false, opacity: 1 - fade(`${key}:behind`, pointing(key).over) }, children)
+}
+
+/** The arrow of something that folds: it turns down as that opens. */
+export const arrow = (key: string, open: boolean) => ui.box({ shrink: false, rotate: 90 * fade(`${key}:arrow`, open) }, [icon("chevron-right", "icon-base")])
+
+/** Beside which edge of a row its card shows. The app turns it over when there is no room there. */
+export type CardPlace = "below" | "left" | "right"
+
+/** The card of the row called `key`, once the pointer has rested on it. It belongs in the row, whose edge it hangs from. */
+export function preview(key: string, card: (() => UiNode) | undefined, place: CardPlace = "below"): Child {
+  if (!card || !pointing(key).rested) return undefined
+  const [pin, side, gap]: [UiPin, Side, number] =
+    place === "left" ? [{ left: 0, top: 0 }, "left", 10] : place === "right" ? [{ right: 0, top: 0 }, "right", 10] : [{ left: 26, bottom: 0 }, "bottom", 6]
+  return ui.tooltip({ key: `${key}:card`, pin, side, align: "start", gap, open: true }, [ui.box({ w: 1, h: 1 }), card()])
 }
 
 /**
  * What can be done with a row, laid over its end while the row is pointed at or has the keyboard. It hides what it
  * lies on, in the row's own colour, and takes no room while it is hidden.
  */
-export function overlay(children: Child[], pin: UiBoxProps["pin"], look: { h: number; selected?: boolean; plain?: boolean }): UiNode {
+export function overlay(children: Child[], pin: UiBoxProps["pin"], look: { row: string; h: number; selected?: boolean; plain?: boolean }): UiNode {
   const actions = ui.row({ h: look.h, px: 2, gap: 2, align: "center", radius: 6, ...(look.plain ? {} : { fill: "surface-hover" as const }) }, children)
-  return ui.box({ pin, revealOnHover: true, radius: 6, fill: "bg-base" }, [look.selected ? ui.box({ radius: 6, fill: "surface-selected" }, [actions]) : actions])
+  return ui.box({ pin, revealOnHover: true, radius: 6, fill: "bg-base", onHover: (event) => pointAside(look.row, !!event.entered) }, [
+    look.selected ? ui.box({ radius: 6, fill: "surface-selected" }, [actions]) : actions,
+  ])
 }
 
 /** A row of a list: a mark, a title over a line of facts, and what can be done with it. */
 export function row(props: RowProps): UiNode {
   const gutter = props.gutter ?? GUTTER
   const inset = 6
+  const hears = (event: UiEvent) => {
+    point(props.key, !!event.entered)
+    props.onHover?.(!!event.entered)
+  }
   return ui.box({ key: props.key, w: "full", px: inset, shrink: false }, [
     ui.row(
       {
@@ -433,18 +535,24 @@ export function row(props: RowProps): UiNode {
         radius: 6,
         hoverGroup: true,
         label: props.label,
-        ...(props.help ? { help: props.help } : {}),
         ...(props.selected ? { fill: "surface-selected" as const, selected: true } : {}),
-        ...(props.onHover ? { onHover: (event) => props.onHover!(!!event.entered) } : {}),
+        onHover: hears,
         ...(props.onPress
-          ? { role: "button" as const, focusable: true, hover: "surface-hover" as const, press: "surface-press" as const, onPress: () => props.onPress!() }
+          ? {
+              role: "button" as const,
+              focusable: true,
+              hover: "surface-hover" as const,
+              press: "surface-press" as const,
+              onPress: () => (press(props.key), props.onPress!()),
+            }
           : { role: "listitem" as const }),
       },
       [
         ui.box({ w: 16, h: 20, center: true, shrink: false }, [props.mark]),
         ui.col({ grow: 1, minW: 0, shrink: true }, props.main),
         ...(props.end ?? []),
-        props.actions && overlay(props.actions, { right: 6, top: 6 }, { h: 28, selected: !!props.selected }),
+        preview(props.key, props.card, props.cardPlace),
+        props.actions && overlay(props.actions, { right: 6, top: 6 }, { row: props.key, h: 28, selected: !!props.selected }),
       ],
     ),
   ])
@@ -454,9 +562,9 @@ export function row(props: RowProps): UiNode {
 export const facts = (children: Child[], props: UiBoxProps = {}) => ui.row({ gap: 8, align: "center", wrap: true, minW: 0, w: "full", ...props }, children.filter(Boolean))
 
 /** Lines added and deleted. */
-export function diffStat(change: { additions: number; deletions: number }): UiNode {
+export function diffStat(change: { additions: number; deletions: number }, help = true): UiNode {
   const lines = `${change.additions} line${change.additions === 1 ? "" : "s"} added, ${change.deletions} removed`
-  return ui.row({ gap: 5, align: "center", shrink: false, help: lines, label: lines }, [
+  return ui.row({ gap: 5, align: "center", shrink: false, ...(help ? { help: lines } : {}), label: lines }, [
     muted(`+${change.additions}`, { color: "status-success", tabular: true, noWrap: true }),
     muted(`−${change.deletions}`, { color: "status-danger", tabular: true, noWrap: true }),
   ])

@@ -8,7 +8,7 @@ import { choice, frame, openDialog, type DialogView } from "./dialogs"
 import { clearText, load, local, mounted, services, typed } from "./kit"
 import { ACTIVE_JOBS, ISSUE_VIEWS, PULL_VIEWS, type ListView } from "./model"
 import { navArrows } from "./navbar"
-import { button, chips, empty, fact, facts, field, GUTTER, heading, icon, iconButton, loading, muted, problem, row, scroll, spacer, tabs, text, title, type Child } from "./parts"
+import { button, chips, empty, fact, facts, field, GUTTER, heading, icon, iconButton, loading, muted, problem, row, rowName, scroll, spacer, tabs, text, type Child } from "./parts"
 import { bar, besideSessions, sessionsToggle } from "./placement"
 import { remember } from "./remember"
 import { sessionList } from "./sessions"
@@ -54,7 +54,7 @@ function notificationsDialog(view: DialogView): UiNode {
     description: "Unread activity from GitHub, newest first.",
     fill: true,
     children: [
-      scroll(`${view.key}scroll`, [
+      scroll(`${view.key}scroll`, () => [
         read.loading && loading(),
         !read.loading && !!error && problem(`${view.key}error`, "Couldn't load notifications.", error, reload),
         !read.loading && !error && !items?.length && empty("No notifications."),
@@ -66,7 +66,7 @@ function notificationsDialog(view: DialogView): UiNode {
             mark: ui.box({ w: 7, h: 7, radius: 4, ...(item.unread ? { fill: "status-info" as const } : {}) }, []),
             onPress: () => open(item),
             main: [
-              title(item.title, item.unread ? { color: "text-strong" } : {}),
+              rowName(`${view.key}${item.id}`, item.title, item.unread ? { color: "text-strong" } : {}),
               facts([fact(repoName(item.repo)), fact(item.reason.replace(/_/g, " ")), fact(relativeTime(item.updatedAt))]),
             ],
             end: [iconButton("square-arrow-top-right", "Open on GitHub", { key: `${view.key}${item.id}:open`, onPress: () => System.OpenExternal(item.url) })],
@@ -135,10 +135,14 @@ function listsView(kind: "pull" | "issue", views: readonly ListView[]): Child[] 
           setList({ found: undefined, ...(active === "search" ? { active: views[0].id } : {}) })
         },
       }),
-      iconButton("refresh", "Refresh this list", { key: `hub:${kind}:refresh`, busy: state.listLoading(`${kind}/${view.id}`), onPress: () => void state.loadList(kind, view, true) }),
+      iconButton("refresh", "Refresh this list", {
+        key: `hub:${kind}:refresh`,
+        busy: state.listLoading(`${kind}/${view.id}`),
+        onPress: () => void state.loadList(kind, view, true),
+      }),
       kind === "issue" && button("New issue", { key: "hub:new-issue", icon: "plus-small", onPress: () => newIssue() }),
     ]),
-    scroll(`hub:${kind}:${view.id}:scroll`, [
+    scroll(`hub:${kind}:${view.id}:scroll`, () => [
       jobs.length > 0 && heading("Agent Merge", jobs.length),
       ...jobs.map(jobRow),
       jobs.length > 0 && heading(view.label),
@@ -205,15 +209,7 @@ export function hub(): UiNode {
       },
     ),
     ...(status.latest?.ok === false
-      ? [
-          problem(
-            "hub:gh",
-            "The GitHub CLI isn't ready.",
-            status.latest.error,
-            check,
-            "Install it from cli.github.com and run gh auth login in a terminal, then try again.",
-          ),
-        ]
+      ? [problem("hub:gh", "The GitHub CLI isn't ready.", status.latest.error, check, "Install it from cli.github.com and run gh auth login in a terminal, then try again.")]
       : view === "sessions"
         ? [sessionList(false)]
         : view === "pulls"
