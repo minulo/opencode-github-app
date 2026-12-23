@@ -46,9 +46,14 @@ export function navBar(): UiNode {
                   focusable: true,
                   hover: "surface-hover",
                   press: "surface-press",
+                  hoverGroup: true,
                   onPress: () => nav.go(crumb.route),
                 },
-                [index === 0 ? icon("github") : muted(crumb.label, { noWrap: true, fadeOut: true, minW: 0, shrink: true })],
+                [
+                  index === 0
+                    ? icon("github", "icon-weak", { hoverGroupColor: "text-strong" })
+                    : muted(crumb.label, { noWrap: true, hoverGroupColor: "text-strong", fadeOut: true, minW: 0, shrink: true }),
+                ],
               ),
         ]
       }),

@@ -13,6 +13,7 @@ import { load, local, services, typed, type Loaded } from "./kit"
 import type { PullTab } from "./nav"
 import {
   area,
+  arrow,
   button,
   count,
   empty,
@@ -358,11 +359,7 @@ function checksView(at: string, pull: PullDetail, act: Act): Child[] {
             hoverGroup: true,
             onPress: () => void setChosen((all) => ({ ...all, [group.id]: !open })),
           },
-          [
-            ui.box({ w: 16, center: true }, [icon(open ? "chevron-down" : "chevron-right", "icon-weak")]),
-            muted(group.label, { hoverGroupColor: "text-strong" }),
-            count(group.checks.length),
-          ],
+          [ui.box({ w: 16, center: true }, [arrow(`${at}group:${group.id}`, open)]), muted(group.label, { hoverGroupColor: "text-strong" }), count(group.checks.length)],
         ),
         ...(open ? group.checks : []).map((check, index) => {
           const { url } = check

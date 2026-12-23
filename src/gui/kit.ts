@@ -15,6 +15,7 @@ export function start(ctx: WindowContext) {
   tick = ctx.CreateSignal()
   beat = ctx.CreateSignal()
   parts.clear()
+  beats.clear()
   locals.clear()
   loads.clear()
   surfaces.clear()
@@ -229,7 +230,9 @@ export const reduced = () => !!drawing?.view.reducedMotion
  */
 export function surface<T extends UiNode>(view: View, id: string, from: ReadonlyArray<string | number | boolean | undefined>, draw: () => T | null | undefined): UiNode | null {
   const at = [version(), view.dark, view.reducedMotion, ...from].join("|")
-  return view.Memo(id, `${at}|${beat?.Version() ?? 0}`, () => {
+  // Reading the signal has OpenCode ask for this place again whenever anything moves, and the count says whether it was here.
+  beat?.Version()
+  return view.Memo(id, `${at}|${beats.get(id) ?? 0}`, () => {
     const outer = drawing
     const last = surfaces.get(id)
     const seen = currentVisit()
@@ -276,9 +279,15 @@ export function part(key: string, draw: () => UiNode): UiNode | null {
 /** The part under way, for `touch` to draw again. */
 export const drawnPart = () => drawing?.part
 
-/** Something in this part has moved, or outside all of them. */
-export function touch(id?: string) {
-  const known = id === undefined ? undefined : parts.get(id)
+/** How often something has moved in each place. */
+const beats = new Map<string, number>()
+
+/** Something has moved in this part, or in the place that this name starts with: `place|name`. */
+export function touch(id: string | undefined) {
+  if (id === undefined) return
+  const [place] = id.split("|")
+  beats.set(place, (beats.get(place) ?? 0) + 1)
+  const known = parts.get(id)
   if (known) known.beat++
   beat?.Fire()
 }

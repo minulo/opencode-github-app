@@ -1,6 +1,6 @@
 import ui from "@opencode/ui"
 import { focusField, editor, onDark, part, scrolled, services, version, type EditorHandlers } from "./kit"
-import { EDGE, fade, point, pointAside, pointing, putAway, scrollsAlone, slide, stretch } from "./motion"
+import { EDGE, fade, point, pointAside, pointing, press, scrollsAlone, slide, stretch } from "./motion"
 import { soften } from "../shared/colors"
 import { linkify } from "./markdown"
 import { parseUrl } from "./nav"
@@ -323,9 +323,10 @@ export function chips<Id extends string>(key: string, value: Id, entries: Readon
           ...(on ? { fill: "surface-selected" as const } : {}),
           hover: "surface-hover",
           press: "surface-press",
+          hoverGroup: true,
           onPress: () => onPick(entry.id),
         },
-        [title(entry.label, { size: 12, color: on ? "text-strong" : quiet() })],
+        [title(entry.label, { size: 12, color: on ? "text-strong" : quiet(), hoverGroupColor: "text-strong" })],
       )
     }),
   )
@@ -484,6 +485,14 @@ export type RowProps = {
   cardPlace?: CardPlace
 }
 
+/** Something the row's buttons lie over: it goes while they show, so that none of it is seen beside them. */
+export function behind(key: string, children: Child[]): UiNode {
+  return ui.row({ gap: 8, align: "center", shrink: false, opacity: 1 - fade(`${key}:behind`, pointing(key).over) }, children)
+}
+
+/** The arrow of something that folds: it turns down as that opens. */
+export const arrow = (key: string, open: boolean) => ui.box({ shrink: false, rotate: 90 * fade(`${key}:arrow`, open) }, [icon("chevron-right", "icon-base")])
+
 /** Beside which edge of a row its card shows. The app turns it over when there is no room there. */
 export type CardPlace = "below" | "left" | "right"
 
@@ -534,7 +543,7 @@ export function row(props: RowProps): UiNode {
               focusable: true,
               hover: "surface-hover" as const,
               press: "surface-press" as const,
-              onPress: () => (putAway(), props.onPress!()),
+              onPress: () => (press(props.key), props.onPress!()),
             }
           : { role: "listitem" as const }),
       },

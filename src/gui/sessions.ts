@@ -6,10 +6,11 @@ import { listRepo, newChat, newSession, pickNewSession } from "./actions"
 import { addRepository } from "./add-repository"
 import { repoCard, sessionCard } from "./cards"
 import { focusField, load, local, mounted, onDark, services } from "./kit"
-import { fade, point, pointAside, pointing, putAway } from "./motion"
+import { fade, point, pointAside, pointing, press } from "./motion"
 import { sessionState, sessionTree, stateLabel, stateWords, type Background, type Folder, type SessionNode, type SessionState } from "./model"
 import { HOME, type Route } from "./nav"
 import {
+  behind,
   button,
   count,
   empty,
@@ -50,12 +51,12 @@ const STATE_MARKS: Partial<Record<SessionState, { mark: string; fill: Color }>> 
 }
 
 /**
- * What a session's agent is doing, as a mark the eye finds in a list, named for screen readers and on hover. Each
+ * What a session's agent is doing, as a mark the eye finds in a list, named for screen readers. Each
  * state has a shape of its own, and only what is happening now or waiting for you moves.
  */
 export function stateGlyph(state: SessionState, background?: Background): UiNode {
   const label = stateLabel(state, background)
-  const named = (props: UiBoxProps, children: Child[] = []) => ui.box({ w: 14, h: 14, center: true, shrink: false, radius: 7, role: "img", label, help: label, ...props }, children)
+  const named = (props: UiBoxProps, children: Child[] = []) => ui.box({ w: 14, h: 14, center: true, shrink: false, radius: 7, role: "img", label, ...props }, children)
   const mark = STATE_MARKS[state]
   if (mark)
     return named({ fill: mark.fill, ...(state === "failed" ? {} : { loop: "blink:2:0.75" }) }, [
@@ -110,7 +111,7 @@ function pullFact(key: string, pull: BranchPull, branch: string | undefined, onO
   const word = look[tone].word ?? (checked ? undefined : "Open")
   const color = checkColor(pull.checks)
   const help = `Pull request #${pull.number} is ${tone === "draft" ? "a draft" : tone}.${pull.checks === "none" ? "" : ` ${checkLabel(pull.checks)}.`}${branch ? ` Branch ${branch}.` : ""}`
-  return ui.row({ key, gap: 4, align: "center", role: "button", label: help, help, focusable: true, hoverGroup: true, shrink: true, minW: 0, onPress: onOpen }, [
+  return ui.row({ key, gap: 4, align: "center", role: "button", label: help, focusable: true, hoverGroup: true, shrink: true, minW: 0, onPress: onOpen }, [
     icon(look[tone].icon, meaning(look[tone].meaning), { size: 14 }),
     muted(`#${pull.number}`, { noWrap: true, tabular: true, hoverGroupColor: "text-strong" }),
     !!word && muted(word, { noWrap: true, hoverGroupColor: "text-strong" }),
@@ -179,7 +180,6 @@ export function sessionRow(place: string, session: SessionNode, options: { showR
         align: "center",
         role: "button",
         label: help,
-        help,
         focusable: true,
         hoverGroup: true,
         shrink: true,
@@ -201,6 +201,8 @@ export function sessionRow(place: string, session: SessionNode, options: { showR
       : !!session.branch && !usual && title(session.branch, { size: 12, color: quiet() }),
   ].filter(Boolean)
 
+  const alone = !line.length && !chat && !started.length
+  const time = muted(relativeTime(session.updatedAt), { noWrap: true, tabular: true })
   return row({
     key,
     label: `${session.title}. ${stateLabel(doing, live.background)}`,
@@ -213,7 +215,8 @@ export function sessionRow(place: string, session: SessionNode, options: { showR
     main: [
       ui.row({ gap: 8, align: "center", w: "full" }, [
         rowName(key, session.title, { selected: !!live.current, ...(doing === "unread" ? { color: "text-strong" } : {}) }),
-        muted(relativeTime(session.updatedAt), { noWrap: true, tabular: true }),
+        // With one line, Archive lies over the time.
+        alone ? behind(key, [time]) : time,
       ]),
       line.length > 0 && facts(line, { wrap: false, clip: true }),
       (chat || started.length > 0) &&
@@ -285,7 +288,7 @@ function groupHeader(props: GroupHeaderProps): UiNode {
   const label = `${props.folded ? "Expand" : "Collapse"} ${props.name}`
   const open = props.onOpen ?? props.onToggle
   const { over } = pointing(key)
-  const arrow = props.onToggle ? fade(`${key}:over`, over) : 0
+  const shows = props.onToggle ? fade(`${key}:over`, over) : 0
   const turned = fade(`${key}:open`, !props.folded)
   const header = ui.row(
     {
@@ -324,7 +327,7 @@ function groupHeader(props: GroupHeaderProps): UiNode {
               }
             : { onPress: open }),
         },
-        [ui.box({ opacity: 1 - arrow }, [icon(props.icon)]), arrow > 0 && ui.box({ pin: { left: 4, top: 4 }, opacity: arrow, rotate: 90 * turned }, [icon("chevron-right")])],
+        [ui.box({ opacity: 1 - shows }, [icon(props.icon)]), shows > 0 && ui.box({ pin: { left: 4, top: 4 }, opacity: shows, rotate: 90 * turned }, [icon("chevron-right", "icon-base")])],
       ),
       ui.row(
         {
@@ -336,7 +339,7 @@ function groupHeader(props: GroupHeaderProps): UiNode {
           align: "center",
           ...(props.onOpen ? { role: "button" as const, label: `Open ${props.name}`, focusable: true } : {}),
           onPress: () => {
-            putAway()
+            press(key)
             open?.()
           },
         },
@@ -383,7 +386,7 @@ function folderSection(folder: Folder): UiNode {
   const local = folder.entry?.local
   // A repository with no sessions is its header alone.
   const shown = !folded && !none
-  return ui.col({ key: `${key}:section`, w: "full", pb: shown ? 6 : 0, shrink: false }, [
+  return ui.col({ key: `${key}:section`, w: "full", pb: shown ? 6 : 0, shrink: false, layout: true }, [
     groupHeader({
       key,
       name: repo,
@@ -416,7 +419,7 @@ function chatsSection(chats: SessionNode[]): UiNode {
   const [folded, toggle] = useFolded("chats")
   const none = !chats.length
   const shown = !folded && !none
-  return ui.col({ key: "chats:section", w: "full", pt: 6, pb: shown ? 6 : 0, shrink: false }, [
+  return ui.col({ key: "chats:section", w: "full", pt: 6, pb: shown ? 6 : 0, shrink: false, layout: true }, [
     groupHeader({
       key: "chats",
       name: "Chats",
@@ -424,7 +427,9 @@ function chatsSection(chats: SessionNode[]): UiNode {
       folded,
       ...(none ? {} : { onToggle: toggle }),
       label: [text("Chats", { hoverGroupColor: "text-strong" })],
-      end: ui.box({ mr: -4, shrink: false }, [iconButton("plus", "New chat, in no repository", { key: "chats:new", onPress: () => void newChat() })]),
+      end: ui.box({ mr: -4, shrink: false, opacity: 0.65 + 0.35 * fade("chats:plus", pointing("chats").over) }, [
+        iconButton("plus", "New chat, in no repository", { key: "chats:new", onPress: () => void newChat() }),
+      ]),
     }),
     ...(shown ? chats.map((session) => sessionRow("list", session, { gutter: LIST_GUTTER })) : []),
   ])
@@ -552,13 +557,18 @@ export function sessionList(beside: boolean): UiNode {
           role: "link",
           label,
           selected: listShown(view),
+          hoverGroup: true,
           focusable: true,
           ...(listShown(view) ? { fill: "surface-selected" as const } : {}),
           hover: "surface-hover",
           press: "surface-press",
           onPress: () => showList(view),
         },
-        [icon(mark), text(label, { grow: 1 }), value > 0 && count(value, `${value} waiting for your review`)],
+        [
+          icon(mark, "icon-weak", { hoverGroupColor: "text-strong" }),
+          text(label, { grow: 1, hoverGroupColor: "text-strong" }),
+          value > 0 && count(value, `${value} waiting for your review`),
+        ],
       ),
     ])
 

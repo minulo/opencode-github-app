@@ -54,7 +54,7 @@ export function sessionCard(session: SessionNode): UiNode {
     line(stateGlyph(doing, live.background), [words(stateLabel(doing, live.background), "text-base"), fact(`Updated ${relativeTime(session.updatedAt)}`)]),
     !!session.repo && line(icon("folder"), [words(session.repo)]),
     !!session.branch && line(icon("branch"), [words(session.branch), session.worktree && fact("In a worktree")]),
-    pull && line(itemMark({ kind: "pull", state: pull.state, isDraft: pull.isDraft }), [words(`#${pull.number} ${pull.title}`), checks(pull.checks)]),
+    pull && line(itemMark({ kind: "pull", state: pull.state, isDraft: pull.isDraft }), [words(pull.title === session.title ? `#${pull.number}` : `#${pull.number} ${pull.title}`), words(pull.state === "MERGED" ? "Merged" : pull.state === "CLOSED" ? "Closed" : pull.isDraft ? "Draft" : "Open"), checks(pull.checks)]),
     chat && line(icon("comment"), [words(`Started from ${chat.title}`)]),
     started.length > 0 && line(icon("arrow-right"), [words(`Started ${started.map((entry) => entry.title).join(", ")}`)]),
   ])

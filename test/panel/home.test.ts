@@ -100,7 +100,7 @@ describe("the home page", () => {
     expect(pictures.map((image) => image.props.src)).toEqual(contributors.slice(0, 3).map((person) => person.avatar))
     expect(pictures[0].children[0].children[0].words).toBe("MI")
     expect(row(app).has("+1")).toBe(true)
-    expect(row(app).nodes.some((node) => node.props.help === "@minulo, @weiiwang01, @Thanhphan1147, @DeeKay3")).toBe(true)
+    expect(row(app).nodes.some((node) => node.props.label === "Worked on by @minulo, @weiiwang01, @Thanhphan1147, @DeeKay3")).toBe(true)
   })
 
   test("a list that fails shows why with a retry, and the retry loads it", async () => {

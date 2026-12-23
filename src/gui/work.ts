@@ -5,7 +5,28 @@ import { AGENT_MERGE_LABELS, agentMergeTone, checkGlyph, checkLabel, relativeTim
 import { startSession } from "./actions"
 import { itemCard } from "./cards"
 import { services, warm } from "./kit"
-import { count, diffStat, fact, facts, icon, iconButton, icons, label, meaning, menuButton, muted, quiet, row, rowName, title, type Child, type Entry, type Meaning } from "./parts"
+import { fade, pointing } from "./motion"
+import {
+  behind,
+  count,
+  diffStat,
+  fact,
+  facts,
+  icon,
+  iconButton,
+  icons,
+  label,
+  meaning,
+  menuButton,
+  muted,
+  quiet,
+  row,
+  rowName,
+  title,
+  type Child,
+  type Entry,
+  type Meaning,
+} from "./parts"
 import { checkColor } from "./sessions"
 import { useState } from "./state"
 
@@ -49,15 +70,16 @@ export function avatar(person: Person, size = 18): UiNode {
   return ui.image({ src: person.avatar, w: size, h: size, radius: size / 2, fit: "cover" }, letters)
 }
 
-/** The people who worked on a pull request's branch: three faces that overlap, then how many more, all named on hover. */
-export function facepile(people: readonly Person[]): Child {
+/** The people who worked on a pull request's branch: three faces that overlap, and make room for each other while the row is pointed at, then how many more. */
+export function facepile(key: string, people: readonly Person[]): Child {
   if (!people.length) return undefined
+  const apart = fade(`${key}:faces`, pointing(key).over)
   const names = people.map((person) => (person.login ? `@${person.login}` : person.name)).join(", ")
   const rest = people.length - 3
-  return ui.row({ align: "center", shrink: false, role: "img", label: `Worked on by ${names}`, help: names, h: 20 }, [
+  return ui.row({ align: "center", shrink: false, role: "img", label: `Worked on by ${names}`, h: 20 }, [
     ...people
       .slice(0, 3)
-      .map((person, index) => ui.box({ radius: 11, w: 22, h: 22, center: true, fill: "bg-base", shrink: false, ...(index ? { ml: -8 } : {}) }, [avatar(person)])),
+      .map((person, index) => ui.box({ radius: 11, w: 22, h: 22, center: true, fill: "bg-base", shrink: false, ...(index ? { ml: -8 + 5 * apart } : {}) }, [avatar(person)])),
     rest > 0 && ui.box({ ml: 2 }, [count(`+${rest}`)]),
   ])
 }
@@ -112,7 +134,7 @@ export function itemRow(place: string, item: Item, options: { link?: SessionLink
       rowName(key, item.title, { covered: pull ? Math.max(0, COVER - endWidth(pull)) : COVER }),
       facts([
         fact(`${options.showRepo === false ? "" : `${repoName(item.repo)} `}#${item.number}`),
-        pull && pull.checks !== "none" && muted(checkGlyph(pull.checks), { color: checkColor(pull.checks), help: checkLabel(pull.checks) }),
+        pull && pull.checks !== "none" && muted(checkGlyph(pull.checks), { color: checkColor(pull.checks) }),
         !!pull?.author && fact(`@${pull.author}`),
         fact(relativeTime(item.updatedAt)),
         !!pull && !!reviewLabel(pull.reviewDecision) && fact(reviewLabel(pull.reviewDecision), reviewMeaning(pull.reviewDecision)),
@@ -121,7 +143,7 @@ export function itemRow(place: string, item: Item, options: { link?: SessionLink
         options.link && fact(session ? "session" : "worktree", "muted", { icon: "outline-worktree", help: options.link.branch }),
       ]),
     ],
-    end: pull ? [facepile(pull.contributors ?? []), diffStat(pull)] : [],
+    end: pull ? [facepile(key, pull.contributors ?? []), behind(key, [diffStat(pull)])] : [],
     card: () => itemCard(item),
     actions: [
       session

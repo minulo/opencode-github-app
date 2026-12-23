@@ -26,6 +26,7 @@ export function still() {
   waiting = undefined
   pointed = undefined
   resting = undefined
+  pressed = undefined
   free.clear()
 }
 
@@ -68,6 +69,8 @@ async function run() {
 
 let pointed: { key: string; at: number } | undefined
 let resting: string | undefined
+/** The row pressed last: whoever pressed it has seen it, so it shows no card until another row was pointed at. */
+let pressed: string | undefined
 /** How long the pointer rests on a row before its card shows, in seconds. */
 const CARD_REST = 0.55
 
@@ -76,9 +79,10 @@ export function point(key: string, entered: boolean) {
   if (entered) {
     const at = Date.now()
     pointed = { key, at }
+    if (pressed !== key) pressed = undefined
     touch(partOf.get(key))
     task.delay(CARD_REST, () => {
-      if (pointed?.key !== key || pointed.at !== at) return
+      if (pointed?.key !== key || pointed.at !== at || pressed === key) return
       resting = key
       touch(partOf.get(key))
     })
@@ -107,7 +111,13 @@ export function pointing(key: string) {
   return { over: pointed?.key === key, rested: resting === key }
 }
 
-/** Puts a row's card away, as when the row is pressed or its list scrolls. */
+/** A row was pressed: its card goes away. */
+export function press(key: string) {
+  pressed = key
+  putAway()
+}
+
+/** Puts a row's card away, as when its list scrolls. */
 export function putAway() {
   if (!resting) return
   const key = resting
@@ -263,8 +273,11 @@ const HOLD_RETURN_MS = 340
 const HOLD_MS = 70
 /** Turns of the wheel smaller than this, such as the end of a trackpad's glide, don't hold the rows out. */
 const HOLD_DELTA = 3
-/** The rows ease toward where the pull puts them over about this long, so a mouse wheel's notch doesn't jump. */
-const FOLLOW_MS = 70
+/**
+ * The rows ease toward where the pull puts them in two steps of about this long, so a mouse wheel's notch doesn't jump
+ * and turns that come far apart don't make them tremble.
+ */
+const FOLLOW_MS = 42
 /** What is left of a list's speed as it reaches an end dies out over about this long. */
 const GLIDE_MS = 90
 /** How long a list at its end leaves the wheel to the app after it was turned the other way. */
@@ -282,7 +295,9 @@ type List = {
   speed: number
   /** Where the pull puts the rows: below their place when positive, above it when negative. */
   target: number
-  /** Where the rows are drawn, easing toward `target`. */
+  /** On its way to `target`. */
+  lag: number
+  /** Where the rows are drawn, easing toward `lag`. */
   shown: number
   heldAt: number
   glide: number
@@ -300,7 +315,7 @@ const free = new Set<string>()
 export function scrollsAlone(key: string, entered: boolean) {
   if (entered) free.add(key)
   else if (!free.delete(key)) return
-  touch()
+  for (const id of lists.keys()) touch(id)
 }
 
 /** Whether the wheel has notches, as a mouse's has, and not a trackpad's smooth distance. A Mac's is taken for smooth. */
@@ -313,7 +328,7 @@ const notched = () => (remembered(WHEEL) ?? (services().App.Platform === "macos"
  */
 export function stretch(id: string) {
   let list = lists.get(id)
-  if (!list) lists.set(id, (list = { y: 0, at: 0, speed: 0, target: 0, shown: 0, heldAt: 0, glide: 0, given: false, arrived: 0, turn: 0 }))
+  if (!list) lists.set(id, (list = { y: 0, at: 0, speed: 0, target: 0, lag: 0, shown: 0, heldAt: 0, glide: 0, given: false, arrived: 0, turn: 0 }))
   const known = list
   const top = known.y <= 0.5
   const bottom = known.end !== undefined && known.y >= known.end - 0.5
@@ -347,11 +362,11 @@ function follow(id: string, list: List, y: number, end = list.end) {
     list.arrived = now
     if (!reduced()) {
       list.glide = list.speed
-      move(`list:${id}`, (step) => spring(list, step))
-      if (notched()) task.delay(NOTCHED + 0.05, () => touch())
+      move(`list:${id}`, (step) => spring(id, list, step))
+      if (notched()) task.delay(NOTCHED + 0.05, () => touch(id))
     }
-    touch()
-  } else if (was.end !== list.end || Math.min(was.y, y) < EDGE || Math.min(last - was.y, last - y) < EDGE) touch()
+    touch(id)
+  } else if (was.end !== list.end || Math.min(was.y, y) < EDGE || Math.min(last - was.y, last - y) < EDGE) touch(id)
 }
 
 /** How close to an end the fade at that edge of a list starts to go. */
@@ -372,11 +387,11 @@ function pull(id: string, list: List, event: UiEvent) {
     list.given = true
     list.glide = 0
     const turn = ++list.turn
-    touch()
+    touch(id)
     task.delay(HAND_BACK, () => {
       if (list.turn !== turn) return
       list.given = false
-      touch()
+      touch(id)
     })
     return
   }
@@ -385,7 +400,7 @@ function pull(id: string, list: List, event: UiEvent) {
   list.arrived = Date.now()
   tug(list, direction * past)
   if (past >= HOLD_DELTA) list.heldAt = Date.now()
-  move(`list:${id}`, (step) => spring(list, step))
+  move(`list:${id}`, (step) => spring(id, list, step))
 }
 
 /** Pulls the rows by this much of the wheel: down when positive. The further out they are, the less they follow. */
@@ -397,17 +412,19 @@ function tug(list: List, distance: number) {
   list.target = direction * Math.min(Math.abs(list.target) + Math.abs(distance) * GIVE * resistance, LIMIT - 0.5)
 }
 
-function spring(list: List, elapsed: number): number {
+function spring(id: string, list: List, elapsed: number): number {
   if (list.glide) {
     tug(list, -list.glide * elapsed)
     list.glide *= Math.exp(-elapsed / GLIDE_MS)
     if (Math.abs(list.glide) < 0.02) list.glide = 0
   }
   list.target *= Math.exp(-elapsed / (Date.now() - list.heldAt < HOLD_MS ? HOLD_RETURN_MS : RETURN_MS))
-  list.shown += (list.target - list.shown) * (1 - Math.exp(-elapsed / FOLLOW_MS))
-  touch()
+  const follow = 1 - Math.exp(-elapsed / FOLLOW_MS)
+  list.lag += (list.target - list.lag) * follow
+  list.shown += (list.lag - list.shown) * follow
+  touch(id)
   if (Math.abs(list.target) < 0.25 && Math.abs(list.shown) < 0.25 && !list.glide) {
-    list.target = list.shown = 0
+    list.target = list.lag = list.shown = 0
     return DONE
   }
   return 0
