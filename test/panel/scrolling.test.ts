@@ -57,3 +57,16 @@ test("a page you go to in the same session starts at its top", async () => {
 
   expect(await startsAt(app, "conversation:scroll")).toBe(0)
 })
+
+test("what the list shows is in view while it is put back in its place, so it never goes blank", async () => {
+  const app = await start({ sessions: [SESSION, CHAT] })
+  await scrollTo(app, "list:scroll", 300)
+
+  app.route(CHAT.id)
+
+  // The view is all there is under the empty stretch, and cuts off what is outside it: its content has to start 300 above.
+  const [above, view] = (await part(app, "list:scroll")).children
+  expect(above.props).toMatchObject({ h: 300 })
+  expect(view.props).toMatchObject({ h: "full", clip: true })
+  expect(view.children[0].props.pin).toMatchObject({ top: -300 })
+})

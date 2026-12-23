@@ -356,15 +356,16 @@ export function heading(label: string, value?: number, gutter = GUTTER): UiNode 
  * same part in every session, such as the session list.
  *
  * OpenCode can't be told where to scroll to, only to stay at the bottom. So a part that is made anew is first drawn just
- * long enough for its bottom to be the place it was at: what is above that place, and one view. What it shows lies over
- * that, and is what gives it its length from the next drawing on.
+ * long enough for its bottom to be the place it was at: an empty stretch as tall as what is above that place, then one
+ * view, which shows the content from that place on. From the next drawing on the content has its own length again.
  */
 export function scroll(key: string, children: Child[], props: UiBoxProps = {}, same = false): UiNode {
   const { y, returning, moved } = scrolled(key, same)
   return ui.col({ key, grow: 1, minH: 0, w: "full", scrollY: true, stickBottom: returning, onScroll: (event) => moved(event.y ?? 0) }, [
     returning && ui.box({ key: "above", w: "full", h: y, shrink: false }, []),
-    returning && ui.box({ key: "view", w: "full", h: "full", shrink: false }, []),
-    ui.col({ key: "content", w: "full", shrink: false, pb: 16, ...props, ...(returning ? { pin: { top: 0, right: 0, bottom: 0, left: 0 }, clip: true } : {}) }, children),
+    ui.col({ key: "view", w: "full", shrink: false, ...(returning ? { h: "full", clip: true } : {}) }, [
+      ui.col({ key: "content", w: "full", shrink: false, pb: 16, ...props, ...(returning ? { pin: { top: -y, right: 0, left: 0 } } : {}) }, children),
+    ]),
   ])
 }
 
