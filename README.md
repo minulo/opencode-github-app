@@ -85,7 +85,8 @@ It works in the OpenCode desktop app and in the terminal UI, and talks to GitHub
 
 ## Requirements
 
-- OpenCode 2.4 or later
+- OpenCode 2.6.4 or later. The desktop app was rebuilt in 2.6 and takes panels of another kind, so on 2.4 and 2.5 use the
+  last release for them: `"opencode-github-app@0.5.0"`.
 - The [GitHub CLI](https://cli.github.com), signed in with `gh auth login`
 - [Node.js](https://nodejs.org) 22.12 or later, only to build it from a clone
 
@@ -101,11 +102,15 @@ Add the plugin to your global `~/.config/opencode/opencode.jsonc`, the one the d
 ```
 
 OpenCode installs it from npm and reloads plugins when the config changes. Pin a release with
-`"opencode-github-app@0.5.0"`. The plugin then appears under **Settings → Extensions → Plugins**.
+`"opencode-github-app@0.6.0"`. The plugin then appears under **Settings → Extensions → Plugins**.
+
+The desktop app asks *Enable plugin "GitHub"?* before it runs the panel for the first time, and again after each update,
+because the answer holds for the plugin's files as they are. The panel asks for one permission, `server-rpc`: to talk to
+this plugin's own server part, which is what runs `gh`.
 
 ### From a clone
 
-To run your own copy, for example to work on it, build the desktop bundle and point the config at the folder instead:
+To run your own copy, for example to work on it, build the desktop panel and point the config at the folder instead:
 
 ```bash
 npm run setup     # npm install, npm run build, then prints the line below with this folder's path filled in
@@ -118,7 +123,8 @@ npm run setup     # npm install, npm run build, then prints the line below with 
 }
 ```
 
-Run `npm run dev` while developing: it rebuilds the desktop bundle on every change, and the desktop app reloads it.
+Run `npm run dev` while developing: it rebuilds the desktop panel on every change. Then press **Reload** in **Settings →
+Extensions → Plugins**, or start the desktop app with `--plugin-hot` and it reloads the panel by itself.
 
 OpenCode reloads the server part (`src/index.ts` and the files it imports) whenever one of them is saved. If a reload
 fails with `Export named '…' not found in module '…'`, the entry file was loaded before the module that gained the
@@ -203,14 +209,15 @@ src/
 ├── rpc.ts          Typed RPC contract shared by every part
 ├── server/         gh and git, GitHub queries, worktrees, prompts, agent tools (tools.ts), Agent Merge
 ├── shared/         Types and formatting shared by the UIs
-├── gui.tsx         Desktop entry (built to dist/gui-experimental.cjs)
-├── gui/            Desktop panel: frame.tsx puts sidebar.tsx (the session list) beside shell.tsx, which shows one
-│                   page at a time (hub, repo, pull, issue); nav.ts is each session's history, model.ts the list and
-│                   states, conversation.ts orders a timeline as GitHub does; dialogs, composer pill, settings
+├── gui/            Desktop panel, in OpenCode's own `ui.*` elements: init.ts adds everything to the window; frame.ts puts
+│                   sessions.ts (the session list) beside one page at a time (hub, repo, pull, issue); kit.ts holds what
+│                   the panel knows and draws it again when that changes, parts.ts the buttons, rows and fields; nav.ts is
+│                   each session's history, model.ts the list and states, conversation.ts orders a timeline as GitHub does
 ├── tui.tsx         Terminal entry
 └── tui/            Terminal pages, sidebar, session panel
-test/               Tests that need no running OpenCode: the logic, and the desktop views against a stand-in host (host.tsx)
-scripts/            What `npm run setup` prints
+gui/                The panel's manifest (plugin.toml) and icons, and init.js, which `npm run build` makes from src/gui
+test/               Tests that need no running OpenCode: the logic, and in panel/ the built panel in a stand-in for the app
+scripts/            The panel's build, what `npm run setup` prints, and the release's publish step
 ```
 
 ## Contributing
@@ -223,4 +230,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). The code is under the [MIT License](LICE
   session list in the panel's inner sidebar. The plugin uses only the registries OpenCode documents and never reads or
   changes the app's own page structure.
 - The GUI plugin API is experimental and may change between OpenCode releases.
+- The panel is drawn by the app itself, so its text is in the interface and code fonts chosen in OpenCode's settings.
+- A diff's long lines go on below instead of scrolling sideways.
 - Cloud sessions and canvases from the Copilot app aren't part of this plugin.

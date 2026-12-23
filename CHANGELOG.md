@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.6.0
+
+### The desktop panel, rebuilt for OpenCode 2.6
+
+- **Needs OpenCode 2.6.4 or later.** The desktop app was rebuilt in 2.6 and no longer loads panels made for 2.4 and 2.5:
+  0.5.0 shows nothing there. On 2.4 and 2.5, stay on `"opencode-github-app@0.5.0"`.
+- **Everything the panel did, it does here**: the session list, pull requests and issues with their conversations, line
+  comments and reviews, merging and Agent Merge, new sessions, the pills above the message box, the buttons in the chat,
+  the commands and the settings. The terminal UI and the agents' tools are as they were.
+- The app asks before it runs the panel for the first time, and again after each update.
+
+### What looks different
+
+- The app draws the panel now, so its text is in OpenCode's interface font, not your system's.
+- Lists scroll as the app's own do, without the stretch at their ends, and a long title fades out without sliding.
+- Long lines of a diff go on below instead of scrolling sideways.
+
 ## 0.5.0
 
 ### Calmer lists and type

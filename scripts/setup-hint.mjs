@@ -13,7 +13,8 @@ export function hint(directory) {
     "",
     `  "plugins": [${JSON.stringify(directory)}]`,
     "",
-    "OpenCode reloads its plugins when that file changes. Then run `npm run dev` while you work.",
+    "OpenCode reloads its plugins when that file changes. The desktop app asks once whether to",
+    "enable the panel. `npm run dev` builds it again as you work.",
     "",
   ].join("\n")
 }
