@@ -70,7 +70,7 @@ function fileDiff(props: FilesProps, file: PullFile, open: boolean, onToggle: ()
     },
     [
       icon(open ? "chevron-down" : "chevron-right", "icon-weak"),
-      mono(status.letter, { color: status.color, weight: "medium" }),
+      mono(status.letter, { color: status.color }),
       title(`${file.previousPath ? `${file.previousPath} → ` : ""}${file.path}`, { mono: true, size: 12, grow: 1 }),
       written > 0 && ui.row({ gap: 4, align: "center", shrink: false, help: `${written} comment${written === 1 ? "" : "s"}` }, [icon("comment", "icon-weak", { size: 14 }), count(written)]),
       diffStat(file),

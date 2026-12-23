@@ -50,7 +50,7 @@ export function opening(at: string, ref: ItemRef, error: unknown, refresh: () =>
 }
 
 const heading = (title: string, number: number) =>
-  rich([{ text: title, color: "text-strong", weight: "medium" }, { text: ` #${number}` }], { size: 16, lineHeight: 24, grow: 1, minW: 0, shrink: true, selectable: true })
+  rich([{ text: title, color: "text-strong" }, { text: ` #${number}` }], { size: 16, lineHeight: 24, grow: 1, minW: 0, shrink: true, selectable: true })
 
 const STATE_MEANING: Record<string, Meaning> = { Open: "success", Merged: "merged", Closed: "danger", Draft: "muted" }
 
@@ -82,7 +82,7 @@ export function header({ at, item, busy, refresh, menu, did, more = [], facts: k
       menuButton(`${at}menu`, "More actions", menu),
     ]),
     facts([
-      rich([{ text: word, weight: "medium", color: meaning(tone) }, "  ", name(item.author), " ", ...did, ...more, { text: ` · updated ${relativeTime(item.updatedAt)}`, color: "text-weaker" }], { minW: 0, shrink: true }),
+      rich([{ text: word, color: meaning(tone) }, "  ", name(item.author), " ", ...did, ...more, { text: ` · updated ${relativeTime(item.updatedAt)}` }], { minW: 0, shrink: true }),
       ...known,
     ], { align: "start" }),
     buttons.length > 0 && ui.row({ gap: 8, pt: 4, wrap: true, w: "full" }, buttons),
@@ -109,7 +109,7 @@ export function knownFacts(entries: ReadonlyArray<[label: string, value: Child[]
   const shown = entries.filter((entry): entry is [string, Child[]] => !!entry)
   if (!shown.length) return undefined
   return ui.col({ gap: 6, w: "full" }, shown.map(([label, value]) =>
-    ui.row({ gap: 12, align: "start", w: "full" }, [ui.box({ w: 72, shrink: false }, [muted(label, { color: "text-weaker" })]), facts(value, { grow: 1, shrink: true })]),
+    ui.row({ gap: 12, align: "start", w: "full" }, [ui.box({ w: 72, shrink: false }, [muted(label)]), facts(value, { grow: 1, shrink: true })]),
   ))
 }
 

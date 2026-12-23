@@ -4,7 +4,7 @@ import { itemKey } from "../shared/types"
 import { AGENT_MERGE_LABELS, agentMergeTone, checkGlyph, checkLabel, relativeTime, repoName, reviewLabel } from "../shared/format"
 import { startSession } from "./actions"
 import { services, warm } from "./kit"
-import { count, diffStat, fact, facts, icon, iconButton, icons, label, meaning, menuButton, muted, row, title, type Child, type Entry, type Meaning } from "./parts"
+import { count, diffStat, fact, facts, icon, iconButton, icons, label, meaning, menuButton, muted, quiet, row, title, type Child, type Entry, type Meaning } from "./parts"
 import { checkColor } from "./sessions"
 import { useState } from "./state"
 
@@ -39,7 +39,7 @@ function initials(person: Person) {
 /** A person's picture; their initials when it has none, or until it loads. */
 export function avatar(person: Person, size = 18): UiNode {
   const letters = ui.box({ w: size, h: size, radius: size / 2, center: true, fill: "surface-3", shrink: false }, [
-    muted(initials(person), { size: Math.round(size * 0.45), lineHeight: size, weight: "medium" }),
+    muted(initials(person), { size: Math.round(size * 0.45), lineHeight: size }),
   ])
   if (!person.avatar) return letters
   return ui.image({ src: person.avatar, w: size, h: size, radius: size / 2, fit: "cover" }, letters)
@@ -131,7 +131,7 @@ export function jobRow(job: AgentMergeJob): UiNode {
     onPress: () => state.openPull(job),
     main: [
       title(job.title),
-      facts([fact(`${repoName(job.repo)} #${job.number}`), fact(AGENT_MERGE_LABELS[job.status], tone), title(job.detail, { size: 12, color: "text-weak" })], { wrap: false }),
+      facts([fact(`${repoName(job.repo)} #${job.number}`), fact(AGENT_MERGE_LABELS[job.status], tone), title(job.detail, { size: 12, color: quiet() })], { wrap: false }),
     ],
     actions: [iconButton("window-cursor", "Go to session", { key: `${key}:session`, onPress: () => state.openSession(job.sessionID) })],
   })

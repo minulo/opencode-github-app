@@ -28,9 +28,9 @@ export function navBar(): UiNode {
       trail.flatMap((crumb, index) => {
         const last = index === trail.length - 1
         return [
-          index > 0 && muted("/", { color: "text-weaker" }),
+          index > 0 && muted("/"),
           last
-            ? ui.box({ px: 4 }, [text(crumb.label, { size: 12, noWrap: true, weight: "medium", color: "text-strong" })])
+            ? ui.box({ px: 4 }, [text(crumb.label, { size: 12, noWrap: true, color: "text-strong" })])
             : ui.row(
                 {
                   key: `crumb:${index}`,

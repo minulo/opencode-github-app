@@ -231,6 +231,6 @@ See [CONTRIBUTING.md](CONTRIBUTING.md). The code is under the [MIT License](LICE
   changes the app's own page structure.
 - The GUI plugin API is experimental and may change between OpenCode releases.
 - The panel is drawn by the app itself, so its text is in the interface and code fonts chosen in OpenCode's settings.
-  For the Copilot app's typeface on a Mac, type SF Pro in Settings, under Appearance, UI Font.
+  To change it, type a font's name in Settings, under Appearance, UI Font, such as Ubuntu or SF Pro.
 - A diff's long lines go on below instead of scrolling sideways.
 - Cloud sessions and canvases from the Copilot app aren't part of this plugin.

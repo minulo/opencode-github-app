@@ -540,7 +540,7 @@ function agentMergeDialog(view: DialogView, item: ItemRef, target: Target) {
     children: [
       job &&
         ui.col({ gap: 2 }, [
-          text(AGENT_MERGE_LABELS[job.status], { weight: "medium" }),
+          text(AGENT_MERGE_LABELS[job.status]),
           muted(job.detail, { wrap: true }),
           muted(`${job.attempts} of ${job.maxAttempts} agent attempts used`),
         ]),

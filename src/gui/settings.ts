@@ -15,7 +15,7 @@ const TOOL_KINDS: Record<ToolSummary["kind"], string> = {
 /** The settings a search in OpenCode's settings finds. */
 export const SETTING_ENTRIES: SettingEntry[] = [
   { id: "github-app-gh", title: "GitHub CLI connection", keywords: "gh auth login" },
-  { id: "github-app-font", title: "Typeface of the GitHub panel", keywords: "font SF Pro Inter appearance text" },
+  { id: "github-app-font", title: "Typeface of the GitHub panel", keywords: "font Ubuntu SF Pro Inter appearance text" },
   { id: "github-app-mode", title: "Default session mode", keywords: "agent autopilot plan interactive" },
   { id: "github-app-roots", title: "Where to look for clones", keywords: "repositories folders checkout" },
   { id: "github-app-method", title: "Agent Merge method", keywords: "squash rebase merge" },
@@ -86,7 +86,7 @@ export function settingsPage(): UiNode {
       row(
         "font",
         "Typeface",
-        "The panel is in OpenCode's UI font. For the look of the Copilot app on a Mac, open Appearance and type SF Pro in UI Font.",
+        "The panel is in OpenCode's UI font. To change it, open Appearance and type a font's name in UI Font, such as Ubuntu or SF Pro.",
         undefined,
       ),
     ]),

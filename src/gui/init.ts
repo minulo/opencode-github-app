@@ -19,7 +19,9 @@ export = plugin.defineWindow((ctx) => {
   start(ctx)
   const state = createState()
   onPrefs(changed)
-  const { Layout, Sessions } = services()
+  const { Layout, Sessions, Theme } = services()
+  // The colour of secondary text is worked out from the theme's.
+  Theme.Changed.Connect(changed)
 
   addDialogs()
   addCommands(toggleWork)

@@ -26,6 +26,7 @@ import {
   muted,
   overlay,
   problem,
+  quiet,
   row,
   scroll,
   spacer,
@@ -82,7 +83,7 @@ const WORDS_MEANING: Partial<Record<SessionState, Meaning>> = { approval: "warni
 function stateWordsNode(state: SessionState, background?: Background): Child {
   const words = stateWords(state, background)
   if (!words) return undefined
-  if (state === "working" || state === "background") return ui.shimmer(words, { size: 12, lineHeight: 20, color: "text-weak", noWrap: true })
+  if (state === "working" || state === "background") return ui.shimmer(words, { size: 12, lineHeight: 20, color: quiet(), noWrap: true })
   return fact(words, WORDS_MEANING[state] ?? "muted")
 }
 
@@ -179,7 +180,7 @@ export function sessionRow(place: string, session: SessionNode, options: { showR
   const link = (id: string, mark: IconName, label: string, help: string, target: string) =>
     ui.row({ key: `${key}:${id}`, gap: 4, align: "center", role: "button", label: help, help, focusable: true, hoverGroup: true, shrink: true, minW: 0, onPress: () => state.openSession(target) }, [
       icon(mark, "icon-weak", { size: 14 }),
-      title(label, { size: 12, color: "text-weak", hoverGroupColor: "text-strong" }),
+      title(label, { size: 12, color: quiet(), hoverGroupColor: "text-strong" }),
     ])
 
   const inTree = place === "list"
@@ -191,7 +192,7 @@ export function sessionRow(place: string, session: SessionNode, options: { showR
     options.showRepo !== false && !!session.repo && fact(repoName(session.repo)),
     session.pull
       ? pullFact(`${key}:pull`, session.pull, session.branch, () => openPull(session.pull!))
-      : !!session.branch && !usual && title(session.branch, { size: 12, color: "text-weak", help: `${session.branch}${session.worktree ? ", in a worktree of its own" : ""}` }),
+      : !!session.branch && !usual && title(session.branch, { size: 12, color: quiet(), help: `${session.branch}${session.worktree ? ", in a worktree of its own" : ""}` }),
   ].filter(Boolean)
 
   return row({
@@ -203,8 +204,8 @@ export function sessionRow(place: string, session: SessionNode, options: { showR
     onPress: () => state.openSession(session.id),
     main: [
       ui.row({ gap: 8, align: "center", w: "full" }, [
-        title(session.title, { grow: 1, ...(inTree ? whole(session.title, 80) : {}), ...(doing === "unread" ? { weight: "medium", color: "text-strong" } : {}) }),
-        muted(relativeTime(session.updatedAt), { noWrap: true, color: "text-weaker", tabular: true }),
+        title(session.title, { grow: 1, ...(inTree ? whole(session.title, 80) : {}), ...(doing === "unread" ? { color: "text-strong" } : {}) }),
+        muted(relativeTime(session.updatedAt), { noWrap: true, tabular: true }),
       ]),
       line.length > 0 && facts(line, { wrap: false, clip: true }),
       (chat || started.length > 0) &&
@@ -346,7 +347,7 @@ function folderSection(folder: Folder): UiNode {
       onOpen: () => state.open({ page: "repo", repo }),
       selected: route.page === "repo" && route.repo === repo,
       // The name comes first: its owner has only the room that the name leaves.
-      label: [title(repoName(repo), { hoverGroupColor: "text-strong" }), muted(owner, { noWrap: true, fadeOut: true, w: 0, minW: 0, grow: 1, color: "text-weaker" })],
+      label: [title(repoName(repo), { hoverGroupColor: "text-strong" }), muted(owner, { noWrap: true, fadeOut: true, w: 0, minW: 0, grow: 1 })],
       end: folded && foldedMark(folder.sessions),
       actions: [
         iconButton("new-session", `New session in ${repoName(repo)}`, { key: `${key}:new`, onPress: () => newSession(repo) }),
@@ -410,7 +411,7 @@ function archivedList(): Child[] {
             title(session.title),
             facts([
               fact(session.repo ? repoName(session.repo) : "Chat"),
-              !!session.branch && title(session.branch, { size: 12, color: "text-weak" }),
+              !!session.branch && title(session.branch, { size: 12, color: quiet() }),
               fact(relativeTime(session.updatedAt)),
             ]),
           ],
@@ -519,7 +520,7 @@ export function sessionList(beside: boolean): UiNode {
       ui.row({ h: 44, pl: LIST_GUTTER - 4, pr: 8, gap: 2, align: "center", w: "full", shrink: false }, [
         iconButton("sidebar-active", "Hide sessions", { key: "list:toggle", onPress: () => Layout.TogglePanelSidebar() }),
         ui.box({ w: 4 }, []),
-        text("Sessions", { weight: "medium", noWrap: true, color: "text-strong" }),
+        text("Sessions", { noWrap: true, color: "text-strong" }),
         state.sessionsLoading() && ui.box({ pl: 6 }, [ui.loader({ size: 14 })]),
         spacer(),
         iconButton("magnifying-glass", fieldShown ? "Stop filtering" : "Filter sessions", { key: "list:filtering", pressed: fieldShown, onPress: toggleFilter }),

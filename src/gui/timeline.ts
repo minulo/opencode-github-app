@@ -4,7 +4,7 @@ import { relativeTime } from "../shared/format"
 import { card, comment, commentBox, focusSoon } from "./comments"
 import { hunkTail, type Entry, type HunkLine, type ThreadView } from "./conversation"
 import { local, services } from "./kit"
-import { button, chips, icon, iconButton, icons, meaning, mono, muted, name, prose, rich, spacer, title, type Child, type Meaning } from "./parts"
+import { button, chips, icon, iconButton, icons, meaning, mono, muted, name, prose, rich, spacer, quiet, title, type Child, type Meaning } from "./parts"
 import { useState } from "./state"
 import { openItem } from "./work"
 
@@ -47,7 +47,7 @@ export function codeLine(type: HunkLine["type"], content: string, before: Child[
   return ui.row({ w: "full", align: "start", pr: 8 }, [
     look.tint && ui.box({ pin: { left: 0, right: 0, top: 0, bottom: 0 }, fill: look.tint, opacity: 0.14 }, []),
     ...before,
-    mono(look.mark, { w: 20, textAlign: "center", color: "text-weaker" }),
+    mono(look.mark, { w: 20, textAlign: "center" }),
     mono(content || " ", { wrap: true, grow: 1, minW: 0, shrink: true, color: "text-base", selectable: true }),
   ])
 }
@@ -87,7 +87,7 @@ function thread(at: string, repo: string, value: ThreadView, actions?: ThreadAct
     },
     [
       icon(open() ? "chevron-down" : "chevron-right", "icon-weak"),
-      title(path, { mono: true, size: 12, color: "text-weak", hoverGroupColor: "text-strong" }),
+      title(path, { mono: true, size: 12, color: quiet(), hoverGroupColor: "text-strong" }),
       value.isOutdated && muted("Outdated"),
       value.isResolved && muted("Resolved", { color: "status-success" }),
     ],
@@ -144,7 +144,7 @@ function thread(at: string, repo: string, value: ThreadView, actions?: ThreadAct
 function happened(key: string, look: [IconName, Meaning], words: UiRichItem[], when: string, end: Child[] = [], onLink?: () => void): UiNode {
   return ui.row({ key, gap: 8, align: "start", w: "full", pl: 10, minH: 24 }, [
     ui.box({ h: 20, center: true, shrink: false }, [icon(look[0], look[1] === "muted" ? "icon-weak" : meaning(look[1]), { size: 14 })]),
-    rich([...words, { text: `  ${relativeTime(when)}`, color: "text-weaker" }], { minW: 0, shrink: true, ...(onLink ? { onLink } : {}) }),
+    rich([...words, { text: `  ${relativeTime(when)}` }], { minW: 0, shrink: true, ...(onLink ? { onLink } : {}) }),
     spacer(),
     ...end,
   ])
@@ -182,7 +182,7 @@ export function timeline(at: string, repo: string, entries: readonly Entry[], ac
                 if (commit.url) System.OpenExternal(commit.url)
               },
             },
-            [icon(icons.commit, "icon-weak", { size: 14 }), title(commit.message, { size: 12, color: "text-weak", grow: 1 }), mono(commit.sha.slice(0, 7), { color: "text-weaker" })],
+            [icon(icons.commit, "icon-weak", { size: 14 }), title(commit.message, { size: 12, color: quiet(), grow: 1 }), mono(commit.sha.slice(0, 7))],
           ),
         ),
       )])

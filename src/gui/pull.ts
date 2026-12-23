@@ -242,9 +242,9 @@ function conversationView(at: string, pull: PullDetail, conversation: Loaded<Con
         [
           ui.row({ gap: 6, align: "center", w: "full" }, [
             icon(running ? icons.working : icons.agent, tone === "muted" ? "icon-weak" : meaning(tone), running ? { spin: true } : {}),
-            text(`Agent Merge · ${AGENT_MERGE_LABELS[job.status]}`, { weight: "medium", color: tone === "muted" ? "text-base" : meaning(tone) }),
+            text(`Agent Merge · ${AGENT_MERGE_LABELS[job.status]}`, { color: tone === "muted" ? "text-base" : meaning(tone) }),
             spacer(),
-            muted(`updated ${relativeTime(job.updatedAt)}`, { color: "text-weaker" }),
+            muted(`updated ${relativeTime(job.updatedAt)}`),
           ]),
           text(job.detail, { wrap: true }),
           muted(
@@ -346,7 +346,7 @@ function checksView(at: string, pull: PullDetail, act: Act): Child[] {
           },
           [
             ui.box({ w: 16, center: true }, [icon(open ? "chevron-down" : "chevron-right", "icon-weak")]),
-            muted(group.label, { weight: "medium", hoverGroupColor: "text-strong" }),
+            muted(group.label, { hoverGroupColor: "text-strong" }),
             count(group.checks.length),
           ],
         ),
@@ -453,7 +453,7 @@ export function pullPage(ref: ItemRef, tab: PullTab, onTab: (tab: PullTab) => vo
       menu,
       did: summary(value),
       more: [
-        { text: " · ", color: "text-weaker" },
+        { text: " · " },
         { text: `+${value.additions}`, color: "status-success" },
         { text: ` −${value.deletions}`, color: "status-danger" },
       ],

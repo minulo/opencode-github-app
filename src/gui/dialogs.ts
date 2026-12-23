@@ -100,7 +100,7 @@ export function frame(props: { title: string; description?: string; children: Ch
 /** A name over what it names, with a line of help. */
 export function labelled(label: string, control: Child, hint?: string): UiNode {
   return ui.col({ gap: 6, w: "full" }, [
-    text(label, { weight: "medium", size: 12 }),
+    text(label, { size: 12 }),
     // A field grows along a row, so it takes the dialog's width in one.
     ui.row({ w: "full" }, [control]),
     hint && muted(hint, { wrap: true }),
@@ -132,7 +132,7 @@ export function select<Value extends string>(
 export function toggle(key: string, label: string, checked: boolean, onChange: (checked: boolean) => void, description?: string): UiNode {
   return ui.row({ gap: 12, align: "center", w: "full" }, [
     ui.col({ key: `${key}:text`, grow: 1, minW: 0, shrink: true, onPress: () => onChange(!checked) }, [
-      text(label, { weight: "medium", size: 12, wrap: true }),
+      text(label, { size: 12, wrap: true }),
       description && muted(description, { wrap: true }),
     ]),
     ui.switch({ key, label, checked, onChange: (event) => onChange(event.checked ?? !checked) }),

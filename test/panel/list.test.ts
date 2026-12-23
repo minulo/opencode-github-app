@@ -232,11 +232,11 @@ describe("the session list", () => {
 
   test("only a session that finished while you were away has a title that stands out", async () => {
     const app = await open()
-    const weight = (id: string, title: string) => app.row(id).nodes.find((node) => node.words === title)!.props.weight
+    const color = (id: string, title: string) => app.row(id).nodes.find((node) => node.words === title)!.props.color
 
-    expect(weight("ses_done", "Fix #3")).toBe("medium")
-    expect(weight("ses_work", "Retry uploads")).toBeUndefined()
-    expect(weight("ses_chat", "What does the limiter do?")).toBeUndefined()
+    expect(color("ses_done", "Fix #3")).toBe("text-strong")
+    expect(color("ses_work", "Retry uploads")).toBe("text-base")
+    expect(color("ses_chat", "What does the limiter do?")).toBe("text-base")
   })
 
   test("a pull request stands for its branch; a session without one shows its branch, and a quiet chat only its title and time", async () => {

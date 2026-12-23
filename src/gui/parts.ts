@@ -1,5 +1,6 @@
 import ui from "@opencode/ui"
-import { focusField, editor, onDark, scrolled, services, type EditorHandlers } from "./kit"
+import { focusField, editor, onDark, scrolled, services, version, type EditorHandlers } from "./kit"
+import { soften } from "../shared/colors"
 import { linkify } from "./markdown"
 import { parseUrl } from "./nav"
 import { useState } from "./state"
@@ -29,6 +30,23 @@ export const LIST_GUTTER = 12
 /** How wide the session list is until its edge is dragged. */
 export const LIST_WIDTH = 260
 
+/** How strongly secondary text stands out from the page, as a contrast ratio: soft, and still easy to read. */
+const QUIET = 4.7
+let known: { at: string; color: HexColor } | undefined
+
+/**
+ * The colour of secondary text: a theme's own text, softened towards its page. A theme's weak text is often too faint
+ * to read in a light typeface, and its strength differs from one theme to the next. This one is the same in all.
+ */
+export function quiet(): HexColor {
+  const at = `${version()}|${onDark()}`
+  if (known?.at !== at) {
+    const { Theme } = services()
+    known = { at, color: soften(Theme.Resolve("text-base"), Theme.Resolve("bg-base"), QUIET) }
+  }
+  return known.color
+}
+
 /**
  * What a colour says. Colour is for meaning: open and passed, failed, waiting for you, asked or linked, merged.
  * Nothing else has a hue.
@@ -49,29 +67,29 @@ export function meaning(value: Meaning): Color {
     case "merged":
       return onDark() ? "#CDB2FB" : "#6A41B8"
     case "muted":
-      return "text-weak"
+      return quiet()
     case "plain":
       return "text-base"
   }
 }
 
 /**
- * Text as the Copilot app sets it: 13 points in the regular weight, on a 20-point line whatever the size, so a title,
- * a branch and a time on one row share a baseline. The medium weight is for what is new or names the page.
+ * Text is 13 points on a 20-point line whatever the size, so a title, a branch and a time on one row share a baseline.
+ * It has one weight. What is new or names the page is brighter or larger, and what matters less is `quiet`.
  */
 export function text(content: string | number, props: UiTextProps = {}): UiNode {
   return ui.text(content, { size: 13, lineHeight: 20, color: "text-base", ...props })
 }
 
-export const muted = (content: string | number, props: UiTextProps = {}) => text(content, { size: 12, color: "text-weak", ...props })
+export const muted = (content: string | number, props: UiTextProps = {}) => text(content, { size: 12, color: quiet(), ...props })
 export const mono = (content: string | number, props: UiTextProps = {}) => muted(content, { mono: true, ...props })
 
 /** Text in one paragraph with parts that differ, such as a name that stands out. */
 export function rich(items: UiRichItem[], props: UiTextProps = {}): UiNode {
-  return ui.rich(items, { size: 12, lineHeight: 20, color: "text-weak", wrap: true, ...props })
+  return ui.rich(items, { size: 12, lineHeight: 20, color: quiet(), wrap: true, ...props })
 }
 
-export const name = (login: string): UiRichSegment => ({ text: `@${login}`, weight: "medium", color: "text-base" })
+export const name = (login: string): UiRichSegment => ({ text: `@${login}`, color: "text-base" })
 
 /** A row's title. One too long for its row fades out at the edge. */
 export function title(content: string, props: UiTextProps = {}): UiNode {
@@ -122,7 +140,7 @@ export function button(label: string, props: ButtonProps): UiNode {
     },
     [
       props.busy ? ui.loader({ size: 14 }) : props.icon && icon(props.icon, ink, { size: 14 }),
-      text(label, { weight: "medium", size: 12, color: ink, noWrap: true }),
+      text(label, { size: 12, color: ink, noWrap: true }),
     ],
   )
 }
@@ -194,7 +212,7 @@ export function fact(content: string, tone: Meaning = "muted", props: UiTextProp
 }
 
 /** How many of something there are, beside its name. */
-export const count = (value: number | string, help?: string) => muted(value, { tabular: true, color: "text-weaker", ...(help ? { help } : {}) })
+export const count = (value: number | string, help?: string) => muted(value, { tabular: true, ...(help ? { help } : {}) })
 
 /** Tabs across the top of a page, the one on screen with a line under it. */
 export function tabs<Id extends string>(
@@ -226,13 +244,13 @@ export function tabs<Id extends string>(
           onPress: () => onPick(entry.id),
         },
         [
-          text(entry.label, { noWrap: true, color: on ? "text-strong" : "text-weak", hoverGroupColor: "text-strong" }),
+          text(entry.label, { noWrap: true, color: on ? "text-strong" : quiet(), hoverGroupColor: "text-strong" }),
           entry.badge !== undefined &&
             entry.badge !== "" &&
             muted(entry.badge, {
               noWrap: true,
               tabular: true,
-              color: entry.tone && entry.tone !== "muted" ? meaning(entry.tone) : "text-weaker",
+              color: entry.tone && entry.tone !== "muted" ? meaning(entry.tone) : quiet(),
               ...(entry.help ? { help: entry.help } : {}),
             }),
         ],
@@ -264,7 +282,7 @@ export function chips<Id extends string>(key: string, value: Id, entries: Readon
           press: "surface-press",
           onPress: () => onPick(entry.id),
         },
-        [title(entry.label, { size: 12, color: on ? "text-strong" : "text-weak" })],
+        [title(entry.label, { size: 12, color: on ? "text-strong" : quiet() })],
       )
     }),
   )
@@ -338,7 +356,7 @@ export const loading = (label = "Loading") => ui.row({ w: "full", py: 32, justif
 /** Something that could not be loaded or done: what, why, and another try. */
 export function problem(key: string, what: string, why?: string, onRetry?: () => void, more?: string): UiNode {
   return ui.col({ px: GUTTER, py: 16, gap: 6, w: "full", align: "start", role: "alert" }, [
-    text(what, { weight: "medium", wrap: true }),
+    text(what, { wrap: true }),
     why && muted(why, { wrap: true, selectable: true }),
     more && muted(more, { wrap: true, selectable: true }),
     onRetry && ui.box({ pt: 4 }, [button("Try again", { key: `${key}:retry`, onPress: onRetry })]),
@@ -348,7 +366,7 @@ export function problem(key: string, what: string, why?: string, onRetry?: () =>
 /** The name of a group in a list, with how many it has. */
 export function heading(label: string, value?: number, gutter = GUTTER): UiNode {
   return ui.row({ px: gutter, pt: 12, pb: 4, gap: 6, align: "center", role: "heading", label }, [
-    muted(label, { weight: "medium" }),
+    muted(label),
     value !== undefined && count(value),
   ])
 }
@@ -452,7 +470,8 @@ export function prose(key: string, source: string, repo: string): UiNode {
   return ui.markdown({
     key,
     source: linkify(source, repo),
-    size: "normal",
+    // Text to read, not to scan, is a step larger on a taller line.
+    size: "large",
     w: "full",
     selectable: true,
     onLink: (event) => {

@@ -59,7 +59,7 @@ export function chatCard(action: ChatAction, directory: string | undefined): UiN
         disabled: !run,
         ...(run ? { focusable: true, hover: "surface-hover" as const, press: "surface-press" as const, onPress: () => run() } : { opacity: 0.6 }),
       },
-      [icon(card.icon), text(card.label, { weight: "medium", noWrap: true, color: "text-strong" }), muted(card.detail, { noWrap: true, fadeOut: true, minW: 0, shrink: true })],
+      [icon(card.icon), text(card.label, { noWrap: true, color: "text-strong" }), muted(card.detail, { noWrap: true, fadeOut: true, minW: 0, shrink: true })],
     ),
   ])
 }

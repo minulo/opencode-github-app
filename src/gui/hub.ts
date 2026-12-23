@@ -66,7 +66,7 @@ function notificationsDialog(view: DialogView): UiNode {
             mark: ui.box({ w: 7, h: 7, radius: 4, ...(item.unread ? { fill: "status-info" as const } : {}) }, []),
             onPress: () => open(item),
             main: [
-              title(item.title, item.unread ? { weight: "medium", color: "text-strong" } : {}),
+              title(item.title, item.unread ? { color: "text-strong" } : {}),
               facts([fact(repoName(item.repo)), fact(item.reason.replace(/_/g, " ")), fact(relativeTime(item.updatedAt))]),
             ],
             end: [iconButton("square-arrow-top-right", "Open on GitHub", { key: `${view.key}${item.id}:open`, onPress: () => System.OpenExternal(item.url) })],
@@ -174,7 +174,7 @@ export function hub(): UiNode {
       ...navArrows(),
       ui.box({ w: 2 }, []),
       icon("github"),
-      text("GitHub", { weight: "medium", color: "text-strong" }),
+      text("GitHub", { color: "text-strong" }),
       !!user && muted(`@${user}`, { noWrap: true, fadeOut: true, shrink: true, minW: 0 }),
       spacer(),
       !beside && button("New session", { key: "hub:new", variant: "contrast", icon: "new-session", onPress: () => void pickNewSession() }),

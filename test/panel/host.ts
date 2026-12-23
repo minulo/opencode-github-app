@@ -329,6 +329,7 @@ export async function start(options: Options = {}) {
     Tabs: { Open: ({ sessionId }: { sessionId: string }) => route(sessionId) },
     Composer: { Active: () => !!routed, SetText: (text: string) => void (composed[routed!] = text) },
     Workspace: { OpenFile: (session: string, path: string) => void files.push({ session, path }), PickDirectoryAsync: async () => folder },
+    Theme: { Resolve: (color: string) => (color === "bg-base" ? "#161616FF" : "#A0A0A0FF"), Changed: event<[]>() },
     System: { OpenExternal: (url: string) => void external.push(url), CopyText: (text: string) => void copied.push(text) },
     Notifications: { Notify: () => undefined },
     Store: { Value: stored, Memory: stored },

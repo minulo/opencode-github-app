@@ -71,7 +71,7 @@ describe("the settings page", () => {
   test("says where to choose the panel's typeface", async () => {
     const app = await mount()
 
-    expect(app.settings().has("type SF Pro in UI Font")).toBe(true)
+    expect(app.settings().has("in UI Font, such as Ubuntu or SF Pro")).toBe(true)
   })
 
   test("lists the tools agents have for the panel, and which of them ask first", async () => {

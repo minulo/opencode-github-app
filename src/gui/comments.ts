@@ -30,7 +30,7 @@ export function comment(props: CommentProps): UiNode {
       ui.row({ gap: 6, align: "center", w: "full", minH: 24 }, [
         rich([name(props.author), props.note && ` ${props.note}`], { wrap: false }),
         props.pending && muted("Pending", { color: "status-warning" }),
-        props.time && muted(relativeTime(props.time), { color: "text-weaker" }),
+        props.time && muted(relativeTime(props.time)),
         spacer(),
         url && iconButton("square-arrow-top-right", "Open on GitHub", { key: `${props.key}:open`, onPress: () => services().System.OpenExternal(url) }),
         onRemove && iconButton("trash", "Remove", { key: `${props.key}:remove`, onPress: onRemove }),
@@ -78,7 +78,7 @@ export function commentBox(key: string, props: BoxProps): UiNode {
       ...(onCancel ? { onEscape: onCancel } : {}),
     }),
     ui.row({ gap: 8, align: "center", justify: "end", wrap: true, w: "full" }, [
-      muted("Ctrl+Enter or ⌘↵ to submit", { color: "text-weaker", noWrap: true }),
+      muted("Ctrl+Enter or ⌘↵ to submit", { noWrap: true }),
       spacer(),
       onCancel && button("Cancel", { key: `${key}:cancel`, variant: "ghost", onPress: onCancel }),
       aside && button(aside.label(written), { key: `${key}:aside`, busy: !!aside.busy, onPress: () => void send(aside.run, typed(key).trim()) }),

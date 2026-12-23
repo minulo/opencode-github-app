@@ -64,7 +64,7 @@ export function repoPage(repo: string, tab: RepoTab, onTab: (tab: RepoTab) => vo
     ui.col({ px: GUTTER, pt: 4, pb: 10, gap: 2, w: "full", shrink: false }, [
       ui.row({ gap: 8, align: "center", w: "full" }, [
         icon(entry?.isPrivate ? "lock" : "folder"),
-        text(repo, { size: 16, lineHeight: 24, weight: "medium", color: "text-strong", noWrap: true, fadeOut: true, minW: 0, grow: 1, shrink: true }),
+        text(repo, { size: 16, lineHeight: 24, color: "text-strong", noWrap: true, fadeOut: true, minW: 0, grow: 1, shrink: true }),
         // The page's actions are icons beside Refresh, as in the session list's header. GitHub is in the bar above, and
         // Remove from the list in the repository's menu in the list.
         entry?.local
