@@ -4,7 +4,9 @@ import type { BranchPull, SessionEntry } from "../shared/types"
 import { checkGlyph, checkLabel, relativeTime, repoName } from "../shared/format"
 import { listRepo, newChat, newSession, pickNewSession } from "./actions"
 import { addRepository } from "./add-repository"
+import { repoCard, sessionCard } from "./cards"
 import { focusField, load, local, mounted, onDark, services } from "./kit"
+import { fade, point, pointAside, pointing, putAway } from "./motion"
 import { sessionState, sessionTree, stateLabel, stateWords, type Background, type Folder, type SessionNode, type SessionState } from "./model"
 import { HOME, type Route } from "./nav"
 import {
@@ -19,7 +21,6 @@ import {
   iconButton,
   icons,
   LIST_GUTTER,
-  LIST_WIDTH,
   loading,
   meaning,
   menuButton,
@@ -27,11 +28,14 @@ import {
   overlay,
   problem,
   quiet,
+  preview,
   row,
+  rowName,
   scroll,
   spacer,
   text,
   title,
+  type CardPlace,
   type Child,
   type Meaning,
 } from "./parts"
@@ -62,9 +66,7 @@ export function stateGlyph(state: SessionState, background?: Background): UiNode
       return named({}, [ui.icon(icons.working, { size: 14, color: "text-base", spin: true })])
     case "background":
       return named({}, [
-        ui.box({ w: 11, h: 11, radius: 6, center: true, border: "icon-weaker", borderWidth: 1.5 }, [
-          ui.box({ w: 5, h: 5, radius: 3, fill: "text-base", loop: "blink:1.4:0.35" }),
-        ]),
+        ui.box({ w: 11, h: 11, radius: 6, center: true, border: "icon-weaker", borderWidth: 1.5 }, [ui.box({ w: 5, h: 5, radius: 3, fill: "text-base", loop: "blink:1.4:0.35" })]),
       ])
     case "stopped":
       return named({}, [ui.box({ w: 11, h: 11, radius: 6, center: true, border: "icon-weaker", borderWidth: 1.5 }, [ui.box({ w: 4, h: 4, radius: 1, fill: "icon-weak" })])])
@@ -108,17 +110,14 @@ function pullFact(key: string, pull: BranchPull, branch: string | undefined, onO
   const word = look[tone].word ?? (checked ? undefined : "Open")
   const color = checkColor(pull.checks)
   const help = `Pull request #${pull.number} is ${tone === "draft" ? "a draft" : tone}.${pull.checks === "none" ? "" : ` ${checkLabel(pull.checks)}.`}${branch ? ` Branch ${branch}.` : ""}`
-  return ui.row(
-    { key, gap: 4, align: "center", role: "button", label: help, help, focusable: true, hoverGroup: true, shrink: true, minW: 0, onPress: onOpen },
-    [
-      icon(look[tone].icon, meaning(look[tone].meaning), { size: 14 }),
-      muted(`#${pull.number}`, { noWrap: true, tabular: true, hoverGroupColor: "text-strong" }),
-      !!word && muted(word, { noWrap: true, hoverGroupColor: "text-strong" }),
-      // Checks that are still running are the one thing here that moves.
-      checked && ui.box({ shrink: false, ...(pull.checks === "pending" ? { loop: "blink:1.4:0.35" } : {}) }, [muted(checkGlyph(pull.checks), { color, noWrap: true })]),
-      checked && tone === "open" && title(checkLabel(pull.checks), { size: 12, color }),
-    ],
-  )
+  return ui.row({ key, gap: 4, align: "center", role: "button", label: help, help, focusable: true, hoverGroup: true, shrink: true, minW: 0, onPress: onOpen }, [
+    icon(look[tone].icon, meaning(look[tone].meaning), { size: 14 }),
+    muted(`#${pull.number}`, { noWrap: true, tabular: true, hoverGroupColor: "text-strong" }),
+    !!word && muted(word, { noWrap: true, hoverGroupColor: "text-strong" }),
+    // Checks that are still running are the one thing here that moves.
+    checked && ui.box({ shrink: false, ...(pull.checks === "pending" ? { loop: "blink:1.4:0.35" } : {}) }, [muted(checkGlyph(pull.checks), { color, noWrap: true })]),
+    checked && tone === "open" && title(checkLabel(pull.checks), { size: 12, color }),
+  ])
 }
 
 /** The colour of a check's state: passed, failed, running, or none. */
@@ -149,13 +148,8 @@ export async function archiveSession(session: Pick<SessionEntry, "id" | "title">
   return true
 }
 
-/**
- * The whole of a name as its tooltip, when the list is likely too narrow to show it. OpenCode doesn't say whether a text
- * was cut, so this goes by a letter's usual width, and `taken` is the room that the rest of the row takes.
- */
-function whole(name: string, taken: number): { help?: string } {
-  return name.length * 6.4 > (prefs().listWidth ?? LIST_WIDTH) - taken ? { help: name } : {}
-}
+/** Beside the list, not over it, so the rows around the one pointed at can still be read. */
+const beside = (): CardPlace => (services().Layout.PanelSidebar().side === "end" ? "left" : "right")
 
 /**
  * A session: what its agent is doing, as a mark and in words, its title and branch, and its pull request. It opens
@@ -178,10 +172,22 @@ export function sessionRow(place: string, session: SessionNode, options: { showR
     state.openSession(session.id)
   }
   const link = (id: string, mark: IconName, label: string, help: string, target: string) =>
-    ui.row({ key: `${key}:${id}`, gap: 4, align: "center", role: "button", label: help, help, focusable: true, hoverGroup: true, shrink: true, minW: 0, onPress: () => state.openSession(target) }, [
-      icon(mark, "icon-weak", { size: 14 }),
-      title(label, { size: 12, color: quiet(), hoverGroupColor: "text-strong" }),
-    ])
+    ui.row(
+      {
+        key: `${key}:${id}`,
+        gap: 4,
+        align: "center",
+        role: "button",
+        label: help,
+        help,
+        focusable: true,
+        hoverGroup: true,
+        shrink: true,
+        minW: 0,
+        onPress: () => state.openSession(target),
+      },
+      [icon(mark, "icon-weak", { size: 14 }), title(label, { size: 12, color: quiet(), hoverGroupColor: "text-strong" })],
+    )
 
   const inTree = place === "list"
   // Most sessions without work of their own are on the default branch, so its name says nothing about this one.
@@ -192,7 +198,7 @@ export function sessionRow(place: string, session: SessionNode, options: { showR
     options.showRepo !== false && !!session.repo && fact(repoName(session.repo)),
     session.pull
       ? pullFact(`${key}:pull`, session.pull, session.branch, () => openPull(session.pull!))
-      : !!session.branch && !usual && title(session.branch, { size: 12, color: quiet(), help: `${session.branch}${session.worktree ? ", in a worktree of its own" : ""}` }),
+      : !!session.branch && !usual && title(session.branch, { size: 12, color: quiet() }),
   ].filter(Boolean)
 
   return row({
@@ -202,9 +208,11 @@ export function sessionRow(place: string, session: SessionNode, options: { showR
     selected: !!live.current,
     mark: stateGlyph(doing, live.background),
     onPress: () => state.openSession(session.id),
+    card: () => sessionCard(session),
+    ...(inTree ? { cardPlace: beside() } : {}),
     main: [
       ui.row({ gap: 8, align: "center", w: "full" }, [
-        title(session.title, { grow: 1, ...(inTree ? whole(session.title, 80) : {}), ...(doing === "unread" ? { color: "text-strong" } : {}) }),
+        rowName(key, session.title, { selected: !!live.current, ...(doing === "unread" ? { color: "text-strong" } : {}) }),
         muted(relativeTime(session.updatedAt), { noWrap: true, tabular: true }),
       ]),
       line.length > 0 && facts(line, { wrap: false, clip: true }),
@@ -214,13 +222,32 @@ export function sessionRow(place: string, session: SessionNode, options: { showR
             chat && link("chat", "comment", "chat", `Started from the chat “${chat.title}”`, chat.id),
             ...started
               .slice(0, 2)
-              .map((entry) => link(`started:${entry.id}`, "arrow-right", entry.repo ? repoName(entry.repo) : entry.title, `Started “${entry.title}”${entry.repo ? ` in ${entry.repo}` : ""}`, entry.id)),
-            started.length > 2 && count(`+${started.length - 2}`, started.slice(2).map((entry) => entry.title).join(", ")),
+              .map((entry) =>
+                link(
+                  `started:${entry.id}`,
+                  "arrow-right",
+                  entry.repo ? repoName(entry.repo) : entry.title,
+                  `Started “${entry.title}”${entry.repo ? ` in ${entry.repo}` : ""}`,
+                  entry.id,
+                ),
+              ),
+            started.length > 2 &&
+              count(
+                `+${started.length - 2}`,
+                started
+                  .slice(2)
+                  .map((entry) => entry.title)
+                  .join(", "),
+              ),
           ],
           { wrap: false, clip: true },
         ),
       // It lies over the end of the last line, so nothing moves as it comes and goes. With one line it covers the time.
-      overlay([iconButton("archive", "Archive", { key: `${key}:archive`, onPress: () => void archiveSession(session) })], { right: -4, bottom: -2 }, { h: 24, selected: !!live.current }),
+      overlay(
+        [iconButton("archive", "Archive", { key: `${key}:archive`, onPress: () => void archiveSession(session) })],
+        { right: -4, bottom: -2 },
+        { row: key, h: 24, selected: !!live.current },
+      ),
     ],
   })
 }
@@ -240,7 +267,7 @@ type GroupHeaderProps = {
   /** Folds the group. A group with nothing in it has nothing to fold. */
   onToggle?: () => void
   label: Child[]
-  help?: string
+  card?: () => UiNode
   onOpen?: () => void
   selected?: boolean
   /** What stays at its end. */
@@ -249,60 +276,79 @@ type GroupHeaderProps = {
   actions?: Child[]
 }
 
-/** A group's header: its icon folds it, its name opens its page, and its actions show while it is pointed at. */
+/**
+ * A group's header: its icon folds it, its name opens its page, and its actions show while it is pointed at. The icon
+ * then turns into an arrow that says which way it folds.
+ */
 function groupHeader(props: GroupHeaderProps): UiNode {
+  const { key } = props
   const label = `${props.folded ? "Expand" : "Collapse"} ${props.name}`
   const open = props.onOpen ?? props.onToggle
-  return ui.box({ key: props.key, w: "full", px: 6, pt: 2, shrink: false }, [
-    ui.row(
-      {
-        key: `${props.key}:header`,
-        w: "full",
-        h: 30,
-        pl: LIST_GUTTER - 6 - 4,
-        pr: LIST_GUTTER - 6,
-        gap: 4,
-        align: "center",
-        radius: 6,
-        hoverGroup: true,
-        ...(props.selected ? { fill: "surface-selected" as const } : {}),
-      },
-      [
-        ui.box(
-          {
-            key: `${props.key}:fold`,
-            w: 24,
-            h: 24,
-            center: true,
-            radius: 6,
-            shrink: false,
-            ...(props.onToggle
-              ? { role: "button" as const, label, help: label, focusable: true, hover: "surface-hover" as const, press: "surface-press" as const, onPress: props.onToggle }
-              : { onPress: open }),
+  const { over } = pointing(key)
+  const arrow = props.onToggle ? fade(`${key}:over`, over) : 0
+  const turned = fade(`${key}:open`, !props.folded)
+  const header = ui.row(
+    {
+      key: `${key}:header`,
+      w: "full",
+      h: 30,
+      pl: LIST_GUTTER - 6 - 4,
+      pr: LIST_GUTTER - 6,
+      gap: 4,
+      align: "center",
+      radius: 6,
+      hoverGroup: true,
+      hover: "surface-hover",
+      onHover: (event) => point(key, !!event.entered),
+      ...(props.selected ? { fill: "surface-selected" as const } : {}),
+    },
+    [
+      ui.box(
+        {
+          key: `${key}:fold`,
+          w: 24,
+          h: 24,
+          center: true,
+          radius: 6,
+          shrink: false,
+          ...(props.onToggle
+            ? {
+                role: "button" as const,
+                label,
+                help: label,
+                focusable: true,
+                hover: "surface-hover" as const,
+                press: "surface-press" as const,
+                onHover: (event: UiEvent) => pointAside(key, !!event.entered),
+                onPress: props.onToggle,
+              }
+            : { onPress: open }),
+        },
+        [ui.box({ opacity: 1 - arrow }, [icon(props.icon)]), arrow > 0 && ui.box({ pin: { left: 4, top: 4 }, opacity: arrow, rotate: 90 * turned }, [icon("chevron-right")])],
+      ),
+      ui.row(
+        {
+          key: `${key}:open`,
+          grow: 1,
+          minW: 0,
+          h: 28,
+          gap: 6,
+          align: "center",
+          ...(props.onOpen ? { role: "button" as const, label: `Open ${props.name}`, focusable: true } : {}),
+          onPress: () => {
+            putAway()
+            open?.()
           },
-          [icon(props.icon)],
-        ),
-        ui.row(
-          {
-            key: `${props.key}:open`,
-            grow: 1,
-            minW: 0,
-            h: 28,
-            gap: 6,
-            align: "center",
-            ...(props.help ? { help: props.help } : {}),
-            ...(props.onOpen ? { role: "button" as const, label: `Open ${props.name}`, focusable: true } : {}),
-            onPress: open,
-          },
-          props.label,
-        ),
-        props.end,
-        // Over the end of the row, not beside it, so the name has the whole row while they are hidden.
-        !!props.actions?.length &&
-          overlay(props.actions, { right: 0, top: 0 }, { h: 30, selected: !!props.selected, plain: true }),
-      ],
-    ),
-  ])
+        },
+        props.label,
+      ),
+      props.end,
+      preview(key, props.card, beside()),
+      // Over the end of the row, not beside it, so the name has the whole row while they are hidden.
+      !!props.actions?.length && overlay(props.actions, { right: 0, top: 0 }, { row: key, h: 30, selected: !!props.selected }),
+    ],
+  )
+  return ui.box({ key, w: "full", px: 6, pt: 2, shrink: false }, [header])
 }
 
 /** What a folded group's sessions are doing, most urgent first: what a session shows only while its row is there. */
@@ -311,7 +357,9 @@ const FOLDED_STATES: readonly SessionState[] = ["approval", "question", "working
 /** The mark of the most urgent session in a folded group, so that folding a repository away hides nothing that needs you. */
 function foldedMark(sessions: readonly SessionNode[]): Child {
   const state = useState()
-  const doing = sessions.map((session) => ({ session, live: state.live(session.id) })).map(({ session, live }) => ({ state: sessionState(session, live), background: live.background }))
+  const doing = sessions
+    .map((session) => ({ session, live: state.live(session.id) }))
+    .map(({ session, live }) => ({ state: sessionState(session, live), background: live.background }))
   for (const kind of FOLDED_STATES) {
     const found = doing.find((entry) => entry.state === kind)
     if (found) return stateGlyph(kind, found.background)
@@ -343,24 +391,20 @@ function folderSection(folder: Folder): UiNode {
       icon: folder.entry?.isPrivate ? "lock" : shown ? icons.folderOpen : "folder",
       folded,
       ...(none ? {} : { onToggle: toggle }),
-      ...whole(repo, 52),
+      card: () => repoCard(folder),
       onOpen: () => state.open({ page: "repo", repo }),
       selected: route.page === "repo" && route.repo === repo,
       // The name comes first: its owner has only the room that the name leaves.
-      label: [title(repoName(repo), { hoverGroupColor: "text-strong" }), muted(owner, { noWrap: true, fadeOut: true, w: 0, minW: 0, grow: 1 })],
+      label: [rowName(key, repoName(repo), { hoverGroupColor: "text-strong", selected: route.page === "repo" && route.repo === repo, covered: 50, after: owner })],
       end: folded && foldedMark(folder.sessions),
       actions: [
         iconButton("new-session", `New session in ${repoName(repo)}`, { key: `${key}:new`, onPress: () => newSession(repo) }),
-        menuButton(
-          `${key}:menu`,
-          `Actions for ${repo}`,
-          () => [
-            { label: "Remove from the list", icon: "minus", run: () => void listRepo(repo, false) },
-            { label: "Open on GitHub", icon: "square-arrow-top-right", run: () => System.OpenExternal(folder.entry?.url ?? `https://github.com/${repo}`) },
-            { label: "Copy repository name", icon: "copy", run: () => System.CopyText(repo) },
-            ...(local ? [{ label: "Copy checkout path", icon: "copy" as const, run: () => System.CopyText(local.directory) }] : []),
-          ],
-        ),
+        menuButton(`${key}:menu`, `Actions for ${repo}`, () => [
+          { label: "Remove from the list", icon: "minus", run: () => void listRepo(repo, false) },
+          { label: "Open on GitHub", icon: "square-arrow-top-right", run: () => System.OpenExternal(folder.entry?.url ?? `https://github.com/${repo}`) },
+          { label: "Copy repository name", icon: "copy", run: () => System.CopyText(repo) },
+          ...(local ? [{ label: "Copy checkout path", icon: "copy" as const, run: () => System.CopyText(local.directory) }] : []),
+        ]),
       ],
     }),
     ...(shown ? folder.sessions.map((session) => sessionRow("list", session, { showRepo: false, gutter: LIST_GUTTER })) : []),
@@ -408,7 +452,7 @@ function archivedList(): Child[] {
           gutter: LIST_GUTTER,
           mark: icon("archive", "icon-weak"),
           main: [
-            title(session.title),
+            rowName(`archived:${session.id}`, session.title),
             facts([
               fact(session.repo ? repoName(session.repo) : "Chat"),
               !!session.branch && title(session.branch, { size: 12, color: quiet() }),
@@ -472,7 +516,10 @@ export function sessionList(beside: boolean): UiNode {
     })
   const add = () => iconButton("folder-add-left", "Add repository", { key: "list:add", onPress: addRepository })
   const archive = () =>
-    iconButton(archived() ? "arrow-left" : "archive", archived() ? "Back to sessions" : "Archived sessions", { key: "list:archived", onPress: () => setArchived(!archived()) })
+    iconButton(archived() ? "arrow-left" : "archive", archived() ? "Back to sessions" : "Archived sessions", {
+      key: "list:archived",
+      onPress: () => setArchived(!archived()),
+    })
 
   const tree = sessionTree({
     sessions: state.sessions(),
@@ -523,29 +570,39 @@ export function sessionList(beside: boolean): UiNode {
         text("Sessions", { noWrap: true, color: "text-strong" }),
         state.sessionsLoading() && ui.box({ pl: 6 }, [ui.loader({ size: 14 })]),
         spacer(),
-        iconButton("magnifying-glass", fieldShown ? "Stop filtering" : "Filter sessions", { key: "list:filtering", pressed: fieldShown, onPress: toggleFilter }),
+        iconButton("magnifying-glass", fieldShown ? "Stop filtering" : "Filter sessions", {
+          key: "list:filtering",
+          pressed: fieldShown,
+          onPress: toggleFilter,
+        }),
         add(),
         archive(),
         iconButton("new-session", "New session", { key: "list:new", onPress: () => void pickNewSession() }),
       ]),
     fieldShown &&
-      ui.row({ px: LIST_GUTTER, py: beside ? 4 : 10, gap: 6, align: "center", w: "full", shrink: false }, [search(), !beside && state.sessionsLoading() && ui.loader({ size: 14 }), !beside && add(), !beside && archive()]),
+      ui.row({ px: LIST_GUTTER, py: beside ? 4 : 10, gap: 6, align: "center", w: "full", shrink: false }, [
+        search(),
+        !beside && state.sessionsLoading() && ui.loader({ size: 14 }),
+        !beside && add(),
+        !beside && archive(),
+      ]),
     scroll(
       archived() ? "list:archive-scroll" : "list:scroll",
-      archived()
-        ? archivedList()
-        : [
-            beside && link("pulls", icons.pull, "Pull requests", reviews),
-            beside && link("issues", icons.issue, "Issues"),
-            !!state.repositoriesError() && problem("list:repositories", "Couldn't load your repositories.", state.repositoriesError(), () => void state.loadRepositories(true)),
-            (tree.chats.length > 0 || !filter.trim()) && chatsSection(tree.chats),
-            ...tree.folders.map(folderSection),
-            !tree.chats.length &&
-              !tree.folders.length &&
-              (state.repositoriesLoading() || state.sessionsLoading()
-                ? loading()
-                : empty(filter.trim() ? `Nothing matches “${filter.trim()}”.` : "No sessions yet. Start one with New session, or add a repository.")),
-          ],
+      () =>
+        archived()
+          ? archivedList()
+          : [
+              beside && link("pulls", icons.pull, "Pull requests", reviews),
+              beside && link("issues", icons.issue, "Issues"),
+              !!state.repositoriesError() && problem("list:repositories", "Couldn't load your repositories.", state.repositoriesError(), () => void state.loadRepositories(true)),
+              (tree.chats.length > 0 || !filter.trim()) && chatsSection(tree.chats),
+              ...tree.folders.map(folderSection),
+              !tree.chats.length &&
+                !tree.folders.length &&
+                (state.repositoriesLoading() || state.sessionsLoading()
+                  ? loading()
+                  : empty(filter.trim() ? `Nothing matches “${filter.trim()}”.` : "No sessions yet. Start one with New session, or add a repository.")),
+            ],
       {},
       true,
     ),

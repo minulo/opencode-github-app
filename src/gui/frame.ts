@@ -1,7 +1,7 @@
 import ui from "@opencode/ui"
 import { hub } from "./hub"
 import { issuePage } from "./issue"
-import { local, services, surface, version } from "./kit"
+import { local, services, surface } from "./kit"
 import { navBar } from "./navbar"
 import type { PullTab, Route } from "./nav"
 import { place } from "./placement"
@@ -24,7 +24,16 @@ const within = (width: number) => Math.min(WIDEST, Math.max(NARROWEST, Math.roun
 function page(route: Exclude<Route, { page: "home" }>): Child[] {
   const { nav, popOut } = useState()
   if (route.page === "repo") return [navBar(), repoPage(route.repo, route.tab ?? "pulls", (tab) => nav.go({ ...route, tab }))]
-  if (route.page === "pull") return [navBar(), pullPage(route, route.tab ?? "conversation", (tab) => nav.go({ ...route, tab }), () => popOut(route))]
+  if (route.page === "pull")
+    return [
+      navBar(),
+      pullPage(
+        route,
+        route.tab ?? "conversation",
+        (tab) => nav.go({ ...route, tab }),
+        () => popOut(route),
+      ),
+    ]
   return [
     navBar(),
     // The address of a pull request written as an issue's: the page takes the issue's place in the history.
@@ -49,51 +58,46 @@ export function panel(view: View, props: { placement: "side" | "narrow" | "dialo
   const session = Sessions.Routed()?.id
   const { listWidth, collapsed } = prefs()
   const opened = props.placement === "side" && sidebar.opened
-  const at = [version(), view.dark, session, props.placement, Math.round(props.width), opened, sidebar.side, listWidth, collapsed.join()].join("|")
-  return view.Memo("github", at, () =>
-    surface(`github:${props.placement}`, view.dark, () => {
-      place(props.placement, opened)
-      if (!opened) return shell()
-      if (props.width < ROOM) return sessionList(true)
-      const [dragged, setDragged] = local<number | undefined>("frame:width", undefined)
-      const width = within(dragged() ?? listWidth ?? LIST_WIDTH)
-      const list = ui.box({ key: "list", w: "full", h: "full", minH: 0 }, [sessionList(true)])
-      const end = sidebar.side === "end"
-      const resize = (size: number) => {
-        const next = within(end ? props.width - size : size)
-        setDragged(next)
-        if (next !== prefs().listWidth) setPrefs({ listWidth: next })
-      }
-      return ui.splitPane(
-        {
-          key: `split:${sidebar.side}`,
-          w: "full",
-          h: "full",
-          dir: "horizontal",
-          size: end ? props.width - width : width,
-          minSize: end ? Math.max(0, props.width - WIDEST) : NARROWEST,
-          maxSize: end ? props.width - NARROWEST : WIDEST,
-          onResize: (event) => {
-            if (event.size !== undefined) resize(event.size)
-          },
+  const from = [session, props.placement, Math.round(props.width), opened, sidebar.side, listWidth, collapsed.join()]
+  return surface(view, `github:${props.placement}`, from, () => {
+    place(props.placement, opened)
+    if (!opened) return shell()
+    if (props.width < ROOM) return sessionList(true)
+    const [dragged, setDragged] = local<number | undefined>("frame:width", undefined)
+    const width = within(dragged() ?? listWidth ?? LIST_WIDTH)
+    const list = ui.box({ key: "list", w: "full", h: "full", minH: 0 }, [sessionList(true)])
+    const end = sidebar.side === "end"
+    const resize = (size: number) => {
+      const next = within(end ? props.width - size : size)
+      setDragged(next)
+      if (next !== prefs().listWidth) setPrefs({ listWidth: next })
+    }
+    return ui.splitPane(
+      {
+        key: `split:${sidebar.side}`,
+        w: "full",
+        h: "full",
+        dir: "horizontal",
+        size: end ? props.width - width : width,
+        minSize: end ? Math.max(0, props.width - WIDEST) : NARROWEST,
+        maxSize: end ? props.width - NARROWEST : WIDEST,
+        onResize: (event) => {
+          if (event.size !== undefined) resize(event.size)
         },
-        end ? [shell(), list] : [list, shell()],
-      )
-    }),
-  )
+      },
+      end ? [shell(), list] : [list, shell()],
+    )
+  })
 }
 
 /** A pull request or an issue in a tab of its own, next to the GitHub tab. */
 export function tabPage(view: View, item: { kind: "pull" | "issue"; repo: string; number: number }): UiNode | null {
   const id = `${item.kind}:${item.repo}#${item.number}`
   // The page reads which session is on screen, for its files to open in.
-  const at = [version(), view.dark, services().Sessions.Routed()?.id].join("|")
-  return view.Memo(id, at, () =>
-    surface(`tab:${id}`, view.dark, () => {
-      place("side", false)
-      if (item.kind === "issue") return ui.col({ w: "full", h: "full", minH: 0, pt: 8 }, [issuePage(item)])
-      const [tab, setTab] = local<PullTab>(`tab:${id}`, "conversation")
-      return ui.col({ w: "full", h: "full", minH: 0, pt: 8 }, [pullPage(item, tab(), (value) => void setTab(value))])
-    }),
-  )
+  return surface(view, `tab:${id}`, [services().Sessions.Routed()?.id], () => {
+    place("side", false)
+    if (item.kind === "issue") return ui.col({ w: "full", h: "full", minH: 0, pt: 8 }, [issuePage(item)])
+    const [tab, setTab] = local<PullTab>(`tab:${id}`, "conversation")
+    return ui.col({ w: "full", h: "full", minH: 0, pt: 8 }, [pullPage(item, tab(), (value) => void setTab(value))])
+  })
 }

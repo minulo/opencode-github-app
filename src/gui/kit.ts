@@ -6,11 +6,15 @@
 
 let host: WindowContext | undefined
 let tick: ScriptSignal | undefined
+/** Fires for what only moves: the panel is drawn again, but not the parts of it that stay as they are. */
+let beat: ScriptSignal | undefined
 
 /** Takes the context OpenCode hands the panel. Called once, before anything else runs. */
 export function start(ctx: WindowContext) {
   host = ctx
   tick = ctx.CreateSignal()
+  beat = ctx.CreateSignal()
+  parts.clear()
   locals.clear()
   loads.clear()
   surfaces.clear()
@@ -95,6 +99,7 @@ export function local<T>(key: string, initial: T | (() => T)): [() => T, Setter<
 export function forget(prefix: string) {
   for (const key of [...locals.keys()]) if (key.startsWith(prefix)) locals.delete(key)
   for (const key of [...loads.keys()]) if (key.startsWith(prefix)) loads.delete(key)
+  for (const key of [...parts.keys()]) if (key.includes(`|${prefix}`)) parts.delete(key)
   for (const [key, editor] of [...editors]) {
     if (!key.startsWith(prefix)) continue
     editors.delete(key)
@@ -150,6 +155,9 @@ export function load<T>(key: string, at: string | undefined, read: () => Promise
   return known
 }
 
+/** What `load` or `warm` has read under this name, if it has. */
+export const peek = <T>(key: string) => loads.get(key)?.latest as T | undefined
+
 /** How long the pointer rests on something before what it opens is read, in seconds: passing over a list reads nothing. */
 const REST = 0.2
 let pointed: string | undefined
@@ -182,7 +190,17 @@ export function warm(key: string, entered: boolean, read: () => Promise<unknown>
 
 /** What is on screen in each place the panel draws in, so a view can tell when it comes on screen. */
 const surfaces = new Map<string, { shown: Set<string>; visit: number }>()
-let drawing: { id: string; before: ReadonlySet<string>; now: Set<string>; dark: boolean; arriving: boolean } | undefined
+type Drawing = {
+  id: string
+  before: ReadonlySet<string>
+  now: Set<string>
+  view: View
+  /** Changes with everything but motion that this place is drawn from. */
+  at: string
+  arriving: boolean
+  part?: string
+}
+let drawing: Drawing | undefined
 
 /** Counts the times another session came on screen. */
 let visit = 0
@@ -201,21 +219,68 @@ export function sessionChanged() {
 }
 
 /** Whether what is being drawn is on a dark theme. */
-export const onDark = () => drawing?.dark ?? true
+export const onDark = () => drawing?.view.dark ?? true
+/** Whether whoever looks at what is being drawn has asked for less motion. */
+export const reduced = () => !!drawing?.view.reducedMotion
 
-/** Draws one place: a panel tab, a dialog, a settings page. `mounted` and `onDark` work inside it. */
-export function surface<T>(id: string, dark: boolean, draw: () => T): T {
-  const outer = drawing
-  const last = surfaces.get(id)
-  const at = currentVisit()
-  drawing = { id, before: last?.shown ?? new Set(), now: new Set(), dark, arriving: !!last && last.visit !== at }
-  try {
-    const node = draw()
-    surfaces.set(id, { shown: drawing.now, visit: at })
-    return node
-  } finally {
-    drawing = outer
-  }
+/**
+ * Draws one place, such as a panel tab, a dialog or a settings page, when something it is drawn from has changed: the
+ * panel's own values, or one of those in `from`. `mounted`, `onDark` and `part` work inside it.
+ */
+export function surface<T extends UiNode>(view: View, id: string, from: ReadonlyArray<string | number | boolean | undefined>, draw: () => T | null | undefined): UiNode | null {
+  const at = [version(), view.dark, view.reducedMotion, ...from].join("|")
+  return view.Memo(id, `${at}|${beat?.Version() ?? 0}`, () => {
+    const outer = drawing
+    const last = surfaces.get(id)
+    const seen = currentVisit()
+    drawing = { id, before: last?.shown ?? new Set(), now: new Set(), view, at, arriving: !!last && last.visit !== seen }
+    try {
+      const node = draw()
+      surfaces.set(id, { shown: drawing.now, visit: seen })
+      return node
+    } finally {
+      drawing = outer
+    }
+  })
+}
+
+const parts = new Map<string, { beat: number; shown: string[] }>()
+
+/**
+ * Draws a part of a place that is drawn again only when something it shows has changed, or something in it moves. So a
+ * name that slides in a list doesn't draw the page beside the list, sixty times a second.
+ */
+export function part(key: string, draw: () => UiNode): UiNode | null {
+  const place = drawing
+  if (!place) return draw()
+  const id = `${place.id}|${key}`
+  const known = parts.get(id) ?? { beat: 0, shown: [] }
+  parts.set(id, known)
+  const node = place.view.Memo(`part:${key}`, `${place.at}|${known.beat}`, () => {
+    const [outer, now] = [place.part, place.now]
+    place.part = id
+    place.now = new Set()
+    try {
+      return draw()
+    } finally {
+      known.shown = [...place.now]
+      place.part = outer
+      place.now = now
+    }
+  })
+  // What was not drawn again is still on screen.
+  for (const name of known.shown) place.now.add(name)
+  return node
+}
+
+/** The part under way, for `touch` to draw again. */
+export const drawnPart = () => drawing?.part
+
+/** Something in this part has moved, or outside all of them. */
+export function touch(id?: string) {
+  const known = id === undefined ? undefined : parts.get(id)
+  if (known) known.beat++
+  beat?.Fire()
 }
 
 /** Runs `run` when the view named `key` comes on screen: it was not in the last drawing of the place it is in. */
@@ -257,6 +322,7 @@ export function scrolled(key: string, same = false) {
     } else if (!drawing.arriving && !before) known.y = 0
   }
   return {
+    id,
     y: known.y,
     returning: known.returning,
     moved: (y: number) => {

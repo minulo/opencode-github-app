@@ -130,7 +130,7 @@ function addRepositoryDialog(view: DialogView): UiNode {
         }),
         waiting && ui.loader({ size: 14 }),
       ]),
-      scroll(`${view.key}scroll`, [
+      scroll(`${view.key}scroll`, () => [
         ...group("On this computer", available.filter((repo) => repo.local)),
         ...group("On GitHub", available.filter((repo) => !repo.local)),
         ...group("Found on GitHub", found),

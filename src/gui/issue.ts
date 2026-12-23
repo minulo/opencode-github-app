@@ -67,7 +67,7 @@ export function issuePage(ref: ItemRef, options: { onPull?: () => void; popOut?:
     }),
     scroll(
       `${at}scroll`,
-      [
+      () => [
         knownFacts([value.assignees.length > 0 && ["Assignees", [muted(value.assignees.map((login) => `@${login}`).join(", "), { wrap: true })]]]),
         comment({ key: `${at}description`, repo: value.repo, author: value.author, body: value.body, url: value.url, note: "opened this issue" }),
         !!conversation.error && incomplete(at, "issue", conversation.error, refresh),

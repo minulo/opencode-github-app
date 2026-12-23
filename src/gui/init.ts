@@ -7,6 +7,7 @@ import { addDialogs } from "./dialogs"
 import { keepPanel } from "./follow"
 import { panel, tabPage } from "./frame"
 import { changed, services, sessionChanged, start, surface, version } from "./kit"
+import { still } from "./motion"
 import { parseUrl, place } from "./nav"
 import { icons } from "./parts"
 import { addPills } from "./pills"
@@ -17,6 +18,7 @@ import { createState, parseTabId } from "./state"
 /** The GitHub panel for the desktop app: everything it adds to a window. */
 export = plugin.defineWindow((ctx) => {
   start(ctx)
+  still()
   const state = createState()
   onPrefs(changed)
   const { Layout, Sessions, Theme } = services()
@@ -95,7 +97,7 @@ export = plugin.defineWindow((ctx) => {
       const action = parseChatAction(code)
       if (!action) return undefined
       const directory = sessionId ? Sessions.Get(sessionId)?.directory : undefined
-      return view.Memo("action", `${version()}|${view.dark}|${directory}|${code}`, () => surface(`chat:${sessionId}:${code}`, view.dark, () => chatCard(action, directory)))
+      return surface(view, `chat:${sessionId}:${code}`, [directory], () => chatCard(action, directory))
     },
   })
 
@@ -159,6 +161,6 @@ export = plugin.defineWindow((ctx) => {
     description: "My Work, pull requests, sessions from issues, and Agent Merge.",
     icon: "github",
     entries: SETTING_ENTRIES,
-    render: (view) => view.Memo("settings", `${version()}|${view.dark}`, () => surface("settings", view.dark, settingsPage)),
+    render: (view) => surface(view, "settings", [], settingsPage),
   })
 })
