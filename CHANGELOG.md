@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- **Git keeps working after an Xcode update on a Mac.** Apple's `/usr/bin/git` refuses to run until Xcode's new licence is
+  accepted, and the panel then couldn't tell which repository a folder belongs to. The plugin and `gh` now use another
+  git first when there is one, such as Homebrew's or the one in Apple's Command Line Tools.
+
 ## 0.7.0
 
 ### The feel of 0.5.0 is back
