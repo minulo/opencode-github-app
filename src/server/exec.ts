@@ -27,14 +27,31 @@ const home = homedir()
 const extraPath = ["/opt/homebrew/bin", "/usr/local/bin", join(home, ".local/bin"), "/usr/bin", "/bin", "/usr/sbin"]
 
 /**
- * The environment for child processes. Desktop apps start with a minimal PATH, so add the usual locations of gh and
- * git, and keep every tool non-interactive.
+ * Where child processes look for tools: the PATH, then the usual locations of gh and git. On a Mac, /usr/bin/git only
+ * starts the git inside Xcode, and after an Xcode update that one refuses to run until its new licence is accepted. So
+ * a folder with another git goes first: one from the list, or else that of Apple's Command Line Tools. gh finds its git
+ * the same way.
+ */
+export function toolFolders(
+  path: string,
+  platform: NodeJS.Platform = process.platform,
+  exists: (file: string) => boolean = existsSync,
+): string[] {
+  const folders = [...new Set([...path.split(delimiter).filter(Boolean), ...extraPath])]
+  if (platform !== "darwin") return folders
+  const other = [...folders.filter((folder) => folder !== "/usr/bin"), "/Library/Developer/CommandLineTools/usr/bin"]
+    .find((folder) => exists(join(folder, "git")))
+  return other ? [...new Set([other, ...folders])] : folders
+}
+
+/**
+ * The environment for child processes. Desktop apps start with a minimal PATH, so toolFolders adds to it, and every tool
+ * stays non-interactive.
  */
 export function childEnv(): NodeJS.ProcessEnv {
-  const path = [...new Set([...(process.env.PATH ?? "").split(delimiter).filter(Boolean), ...extraPath])].join(delimiter)
   return {
     ...process.env,
-    PATH: path,
+    PATH: toolFolders(process.env.PATH ?? "").join(delimiter),
     GH_PROMPT_DISABLED: "1",
     GH_NO_UPDATE_NOTIFIER: "1",
     GH_SPINNER_DISABLED: "1",
